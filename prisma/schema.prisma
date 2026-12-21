@@ -62,6 +62,7 @@ model Yard {
   jobRuns            JobRun[]
   jobBests           JobBest[]
   machines           Machine[]
+  ownedGear          OwnedGear[]
   defenseRuns        DefenseRun[]
 
   @@schema("yk_base")
@@ -80,6 +81,18 @@ model Machine {
   upgradeAt   DateTime?
 
   @@unique([yardId, brandId])
+  @@schema("yk_base")
+}
+
+model OwnedGear {
+  id               String   @id @default(cuid())
+  yardId           String
+  yard             Yard     @relation(fields: [yardId], references: [id], onDelete: Cascade)
+  gearId           String
+  equippedBrandId  String?
+  createdAt        DateTime @default(now())
+
+  @@index([yardId])
   @@schema("yk_base")
 }
 

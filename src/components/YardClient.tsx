@@ -9,6 +9,7 @@ import { LOTS, REGION_META, type RegionId, type RegionStatus } from "@/src/lib/l
 import { canAfford, type CollectKind, type Cost } from "@/src/lib/materials";
 import type { CameraCue } from "@/src/game/yard/YardCamera";
 import type { SelectTarget } from "@/src/game/yard/YardCanvas";
+import Image from "next/image";
 import { BrandLogo } from "./BrandLogo";
 
 const YardCanvas = dynamic(
@@ -126,6 +127,24 @@ type YardState = {
       upgrading: boolean;
       upgradingUntil: string | null;
     }>;
+    slots: Array<{
+      gearId: string;
+      name: string;
+      effect: string;
+      image: string;
+      equippedId: string | null;
+      spareId: string | null;
+    }>;
+  }>;
+  shop: Array<{
+    gearId: string;
+    name: string;
+    effect: string;
+    image: string;
+    cost: Cost;
+    costLabel: string;
+    affordable: boolean;
+    owned: number;
   }>;
   excavator: {
     level: number;
@@ -205,6 +224,7 @@ export function YardClient({ nickname }: { nickname: string }) {
   const [now, setNow] = useState(Date.now());
   const [celebrate, setCelebrate] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [shopOpen, setShopOpen] = useState(false);
   const [unlocking, setUnlocking] = useState(false);
   const [cameraCue, setCameraCue] = useState<CameraCue | null>(null);
   const [revealRegion, setRevealRegion] = useState<string | null>(null);
@@ -434,6 +454,28 @@ export function YardClient({ nickname }: { nickname: string }) {
     if (data) applyState(data as YardState);
   }
 
+  async function buyGear(gearId: string) {
+    const data = await post("/api/yard/shop", { gearId });
+    if (data) {
+      applyState(data as YardState);
+      showToast("장비를 구매했습니다");
+    }
+  }
+
+  async function toggleGear(brandId: string, gearId: string, equipped: boolean, spare: boolean) {
+    if (!equipped && !spare) {
+      showToast("상점에서 먼저 구매하세요");
+      setShopOpen(true);
+      return;
+    }
+    const data = await post("/api/yard/gear", {
+      brandId,
+      gearId,
+      action: equipped ? "unequip" : "equip",
+    });
+    if (data) applyState(data as YardState);
+  }
+
   async function collect(kind: CollectKind) {
     if (state && state.energy.stamina < state.energy.collectCost) {
       showToast("행동력이 부족합니다.");
@@ -603,7 +645,7 @@ export function YardClient({ nickname }: { nickname: string }) {
 
       <div className="absolute inset-x-0 bottom-0 p-3">
         {selected === "excavator" ? (
-          <div className="yk-panel mb-2 px-4 py-3">
+          <div className="yk-panel yk-machine-panel mb-2 overflow-y-auto px-4 py-3">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h2 className="text-lg font-black">얀마 굴착기</h2>
@@ -615,6 +657,21 @@ export function YardClient({ nickname }: { nickname: string }) {
             </div>
             <p className="mt-2 text-sm font-bold">장비 레벨 {state.excavator.level}</p>
             <Compare preview={state.excavator.preview} />
+            <div className="yk-gear-grid mt-2">
+              {(state.machines.find((machine) => machine.brandId === "yanmar")?.slots ?? []).map((slot) => (
+                <button
+                  key={slot.gearId}
+                  type="button"
+                  className="yk-gear-slot"
+                  onClick={() =>
+                    void toggleGear("yanmar", slot.gearId, Boolean(slot.equippedId), Boolean(slot.spareId))
+                  }
+                >
+                  <Image src={slot.image} alt={slot.name} width={96} height={64} />
+                  <span>{slot.equippedId ? `${slot.name} 장착` : slot.name}</span>
+                </button>
+              ))}
+            </div>
             <div className="mt-2 grid gap-2">
               {(state.machines.find((machine) => machine.brandId === "yanmar")?.parts ?? []).map((part) => (
                 <button
@@ -637,7 +694,7 @@ export function YardClient({ nickname }: { nickname: string }) {
         ) : null}
 
         {selectedBuilding ? (
-          <div className="yk-panel mb-2 px-4 py-3">
+          <div className="yk-panel yk-machine-panel mb-2 overflow-y-auto px-4 py-3">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h2 className="text-lg font-black">{BUILDING_META[selectedBuilding.id].name}</h2>
@@ -666,7 +723,7 @@ export function YardClient({ nickname }: { nickname: string }) {
               </button>
             )}
             {selectedBuilding.id === "hangar" && selectedBuilding.built ? (
-              <div className="mt-2 grid max-h-48 gap-2 overflow-y-auto">
+              <div className="mt-2 grid max-h-72 gap-2 overflow-y-auto">
                 {state.machines
                   .filter((machine) => machine.brandId !== "yanmar")
                   .map((machine) => (
@@ -675,6 +732,26 @@ export function YardClient({ nickname }: { nickname: string }) {
                         {machine.brandEn} {machine.category}
                       </p>
                       <p className="text-[11px] text-slate-700">{machine.blurb}</p>
+                      <div className="yk-gear-grid mt-1">
+                        {machine.slots.map((slot) => (
+                          <button
+                            key={slot.gearId}
+                            type="button"
+                            className="yk-gear-slot"
+                            onClick={() =>
+                              void toggleGear(
+                                machine.brandId,
+                                slot.gearId,
+                                Boolean(slot.equippedId),
+                                Boolean(slot.spareId),
+                              )
+                            }
+                          >
+                            <Image src={slot.image} alt={slot.name} width={96} height={64} />
+                            <span>{slot.equippedId ? `${slot.name} 장착` : slot.name}</span>
+                          </button>
+                        ))}
+                      </div>
                       <div className="mt-1 grid grid-cols-2 gap-1">
                         {machine.parts.map((part) => (
                           <button
@@ -698,7 +775,51 @@ export function YardClient({ nickname }: { nickname: string }) {
           </div>
         ) : null}
 
+        {shopOpen ? (
+          <div className="yk-panel yk-shop-panel mb-2 overflow-y-auto px-3 py-3">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="text-lg font-black">YK건기 장비 상점</h2>
+                <p className="text-xs text-slate-700">구매한 장비는 중장비에 장착합니다</p>
+              </div>
+              <button className="text-sm font-black" type="button" onClick={() => setShopOpen(false)}>
+                닫기
+              </button>
+            </div>
+            <div className="yk-gear-grid mt-2">
+              {state.shop.map((item) => (
+                <div key={item.gearId} className="yk-shop-card">
+                  <Image src={item.image} alt={item.name} width={96} height={64} />
+                  <span>
+                    {item.name} · 보유 {item.owned}
+                  </span>
+                  <p>{item.effect}</p>
+                  <button
+                    type="button"
+                    className="yk-btn w-full text-[11px]"
+                    disabled={!item.affordable}
+                    onClick={() => void buyGear(item.gearId)}
+                  >
+                    {item.costLabel}
+                  </button>
+                </div>
+              ))}
+            </div>
+            {error ? <p className="mt-1 text-sm font-bold text-red-700">{error}</p> : null}
+          </div>
+        ) : null}
+
         <div className="yk-game-actions">
+          <button
+            type="button"
+            className="yk-btn col-span-2"
+            onClick={() => {
+              setSelected(null);
+              setShopOpen((open) => !open);
+            }}
+          >
+            장비 상점
+          </button>
           {state.energy.tickets > 0 ? (
             <Link
               href="/defense"

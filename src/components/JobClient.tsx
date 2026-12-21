@@ -57,9 +57,9 @@ export function JobClient({ jobId }: { jobId: JobId }) {
   const [excavatorLevel, setExcavatorLevel] = useState(1);
   const [hangarBuilt, setHangarBuilt] = useState(true);
   const [power, setPower] = useState<Power>({
-    perfectWindow: 0.18,
-    goodWindow: 0.36,
-    sweepMs: 1750,
+    perfectWindow: 0.08,
+    goodWindow: 0.16,
+    sweepMs: 1050,
   });
   const [marker, setMarker] = useState(0);
   const [flash, setFlash] = useState<"perfect" | "good" | "miss" | null>(null);

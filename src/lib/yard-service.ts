@@ -51,6 +51,14 @@ import {
 } from "./balance";
 import { BRAND_LINEUP } from "./company";
 import {
+  EMPTY_GEAR_BONUS,
+  GEAR_CATALOG,
+  GEAR_IDS,
+  bonusForBrand,
+  isGearId,
+  type GearBonus,
+} from "./gear";
+import {
   LOTS,
   REGION_IDS,
   REGION_META,
@@ -103,8 +111,8 @@ function partsOf(machine: Machine | undefined, fallback: number): PartLevels {
   };
 }
 
-function powerInput(yard: Yard, yanmar?: Machine): YardPowerInput {
-  const parts = partsOf(yanmar, yard.excavatorLevel);
+function powerInput(yard: Yard, machine: Machine | undefined, gear: GearBonus = EMPTY_GEAR_BONUS): YardPowerInput {
+  const parts = partsOf(machine, yard.excavatorLevel);
   return {
     officeLevel: yard.officeLevel,
     hangarLevel: yard.hangarLevel,
@@ -119,6 +127,12 @@ function powerInput(yard: Yard, yanmar?: Machine): YardPowerInput {
     hangarBuilt: yard.hangarBuilt,
     workshopBuilt: yard.workshopBuilt,
     warehouseBuilt: yard.warehouseBuilt,
+    gearWindow: gear.window,
+    gearSlow: gear.slow,
+    gearLoad: gear.load,
+    gearHarvest: gear.harvest,
+    gearCollect: gear.collect,
+    gearIdle: gear.idle,
   };
 }
 
@@ -128,6 +142,17 @@ async function loadMachines(yardId: string) {
 
 function yanmarOf(machines: Machine[]) {
   return machines.find((machine) => machine.brandId === "yanmar");
+}
+
+function machineForBrand(machines: Machine[], brandId: string) {
+  return machines.find((machine) => machine.brandId === brandId) ?? yanmarOf(machines);
+}
+
+async function loadGear(yardId: string) {
+  return prisma.ownedGear.findMany({
+    where: { yardId },
+    orderBy: { createdAt: "asc" },
+  });
 }
 
 function layoutOf(yard: Yard): LayoutSnapshot {
@@ -246,20 +271,38 @@ function settleBank(opts: {
   return { bank, lastAt };
 }
 
-function settleIdle(yard: Yard, now: Date, yanmar?: Machine) {
-  const power = powerInput(yard, yanmar);
+function settleIdle(
+  yard: Yard,
+  now: Date,
+  machines: Machine[] = [],
+  gearItems: Array<{ gearId: string; equippedBrandId: string | null }> = [],
+) {
+  const yanmar = yanmarOf(machines);
+  const gravelMachine = machineForBrand(machines, "wirtgen");
+  const steelMachine = machineForBrand(machines, "manitou");
+  const power = powerInput(yard, yanmar, bonusForBrand(gearItems, yanmar?.brandId ?? "yanmar"));
+  const gravelPower = powerInput(
+    yard,
+    gravelMachine,
+    bonusForBrand(gearItems, gravelMachine?.brandId ?? "yanmar"),
+  );
+  const steelPower = powerInput(
+    yard,
+    steelMachine,
+    bonusForBrand(gearItems, steelMachine?.brandId ?? "yanmar"),
+  );
   const cap = warehouseCap(yard.warehouseLevel, yard.warehouseBuilt);
   const pileCap = collectorCap(power);
   const workshopOpen = yard.unlockedRegions.includes("workshop");
   const hangarOpen = yard.unlockedRegions.includes("hangar");
   const dirtRate = idleRatePerSec(power);
-  const gravelRate = gravelRatePerSec(power, workshopOpen);
-  const steelRate = steelRatePerSec(power, hangarOpen);
+  const gravelRate = gravelRatePerSec(gravelPower, workshopOpen);
+  const steelRate = steelRatePerSec(steelPower, hangarOpen);
   const truckRate = truckRatePerSec(power);
   const dirtPile = collectorCap(power);
   const truckPile = truckCap(power);
-  const gravelPile = regionPileCap(power);
-  const steelPile = regionPileCap(power);
+  const gravelPile = regionPileCap(gravelPower);
+  const steelPile = regionPileCap(steelPower);
 
   const dirt = settleBank({
     bank: yard.idleBank ?? 0,
@@ -437,9 +480,9 @@ export async function settleYard(yardId: string) {
     }
   }
   machines = await loadMachines(yardId);
-  const yanmar = yanmarOf(machines);
+  const gearItems = await loadGear(yardId);
   const powered = { ...afterBuild, excavatorLevel: (data.excavatorLevel as number | undefined) ?? afterBuild.excavatorLevel };
-  const idle = settleIdle(powered, now, yanmar);
+  const idle = settleIdle(powered, now, machines, gearItems);
 
   const stamina = regenMeter(
     afterBuild.stamina,
@@ -498,9 +541,10 @@ export async function getYardState(userId: string) {
   const yard = await ensureYard(userId);
   const machines = await ensureMachines(yard);
   const yanmar = yanmarOf(machines);
+  const gearItems = await loadGear(yard.id);
   const bests = await prisma.jobBest.findMany({ where: { yardId: yard.id } });
   const bestByJob = new Map(bests.map((row) => [row.jobId, row.bestMs]));
-  const powerIn = powerInput(yard, yanmar);
+  const powerIn = powerInput(yard, yanmar, bonusForBrand(gearItems, yanmar?.brandId ?? "yanmar"));
   const power = jobPower(powerIn);
   const cap = warehouseCap(yard.warehouseLevel, yard.warehouseBuilt);
   const unlockedBrands = BRAND_LINEUP.filter(
@@ -512,7 +556,7 @@ export async function getYardState(userId: string) {
   const nextBuild = nextBuildTarget(layout);
   const unlockable = nextUnlockableRegion(layout);
   const now = new Date();
-  const idle = settleIdle(yard, now, yanmar);
+  const idle = settleIdle(yard, now, machines, gearItems);
   const unlockedRegions = unlockedList(yard);
   const stock = stockOf(yard);
   const stamina = regenMeter(
@@ -533,9 +577,11 @@ export async function getYardState(userId: string) {
   const jobs = JOB_IDS.map((id) => {
     const job = JOBS[id];
     const open = unlockedRegions.includes(job.region);
+    const machine = machineForBrand(machines, job.brandId);
+    const jobStats = jobPower(powerInput(yard, machine, bonusForBrand(gearItems, machine?.brandId ?? "yanmar")));
     return {
       ...job,
-      ...power,
+      ...jobStats,
       unlocked: open,
       bestMs: bestByJob.get(id) ?? null,
     };
@@ -657,8 +703,41 @@ export async function getYardState(userId: string) {
             upgradingUntil: machine.upgradePart === part ? machine.upgradeAt?.toISOString() ?? null : null,
           };
         }),
+        slots: GEAR_IDS.map((gearId) => {
+          const equipped = gearItems.find(
+            (item) => item.equippedBrandId === machine.brandId && item.gearId === gearId,
+          );
+          const spare = gearItems.find((item) => item.gearId === gearId && !item.equippedBrandId);
+          return {
+            gearId,
+            name: GEAR_CATALOG[gearId].name,
+            effect: GEAR_CATALOG[gearId].effect,
+            image: GEAR_CATALOG[gearId].image,
+            equippedId: equipped?.id ?? null,
+            spareId: spare?.id ?? null,
+          };
+        }),
       };
     }),
+    shop: GEAR_IDS.map((gearId) => {
+      const item = GEAR_CATALOG[gearId];
+      const need = gatedCost(item.price, yard);
+      return {
+        gearId,
+        name: item.name,
+        effect: item.effect,
+        image: item.image,
+        cost: need,
+        costLabel: formatCost(need),
+        affordable: canAfford(stock, need),
+        owned: gearItems.filter((row) => row.gearId === gearId).length,
+      };
+    }),
+    gear: gearItems.map((item) => ({
+      id: item.id,
+      gearId: item.gearId,
+      equippedBrandId: item.equippedBrandId,
+    })),
     excavator: {
       level: yard.excavatorLevel,
       cost: gatedCost(excavatorUpgradeCost(yard.excavatorLevel), yard),
@@ -859,7 +938,7 @@ export async function collectYard(userId: string, kind: CollectKind = "dirt") {
   const yard = await ensureYard(userId);
   const now = new Date();
   const machines = await ensureMachines(yard);
-  const idle = settleIdle(yard, now, yanmarOf(machines));
+  const idle = settleIdle(yard, now, machines, await loadGear(yard.id));
   const cap = idle.cap;
 
   if (kind === "salvage") {
@@ -1036,6 +1115,8 @@ export async function startJob(userId: string, jobId: string) {
   const now = new Date();
   await spendStamina(yard, STAMINA_JOB_COST, now);
   const machines = await ensureMachines(yard);
+  const gearItems = await loadGear(yard.id);
+  const machine = machineForBrand(machines, job.brandId);
   const run = await prisma.jobRun.create({
     data: { yardId: yard.id, jobId },
   });
@@ -1043,7 +1124,7 @@ export async function startJob(userId: string, jobId: string) {
     sessionId: run.id,
     startedAt: run.startedAt.toISOString(),
     job,
-    power: jobPower(powerInput(yard, yanmarOf(machines))),
+    power: jobPower(powerInput(yard, machine, bonusForBrand(gearItems, machine?.brandId ?? "yanmar"))),
     excavatorLevel: yard.excavatorLevel,
     hangarLevel: yard.hangarBuilt ? yard.hangarLevel : 1,
     hangarBuilt: yard.hangarBuilt,
@@ -1068,7 +1149,9 @@ export async function finishJob(
   const job = JOBS[run.jobId as JobId];
 
   const machines = await ensureMachines(yard);
-  const power = jobPower(powerInput(yard, yanmarOf(machines)));
+  const gearItems = await loadGear(yard.id);
+  const machine = machineForBrand(machines, job.brandId);
+  const power = jobPower(powerInput(yard, machine, bonusForBrand(gearItems, machine?.brandId ?? "yanmar")));
   const safeLoads = Math.max(0, Math.min(job.targetLoads + 2, Math.floor(loads)));
   const rawMs = Math.max(0, Math.floor(clearedMs));
   const safeMs = Math.max(5000, Math.min(180000, rawMs));
@@ -1078,8 +1161,8 @@ export async function finishJob(
   const success = safeLoads >= job.targetLoads && !tooFast;
   const skillBonus = safePerfects * 2 + safeGoods;
   const reward = success
-    ? power.rewardBase + Math.max(0, 8 - Math.floor(safeMs / 10000)) + skillBonus
-    : Math.max(4, Math.floor(power.rewardBase / 3));
+    ? power.rewardBase * power.loadSize + Math.max(0, 8 - Math.floor(safeMs / 10000)) + skillBonus
+    : Math.max(4, Math.floor((power.rewardBase * power.loadSize) / 3));
   const wanted = jobRewardAmounts(run.jobId, reward);
   const cap = warehouseCap(yard.warehouseLevel, yard.warehouseBuilt);
   const dirt = addCapped(yard.materials, wanted.dirt, cap);
@@ -1139,4 +1222,64 @@ export async function finishJob(
     goods: safeGoods,
     state: await getYardState(userId),
   };
+}
+
+export async function buyGear(userId: string, gearId: string) {
+  if (!isGearId(gearId)) throw new Error("상점에 없는 장비입니다.");
+  const yard = await ensureYard(userId);
+  const need = gatedCost(GEAR_CATALOG[gearId].price, yard);
+  assertAfford(yard, need);
+  await prisma.$transaction([
+    prisma.yard.update({
+      where: { id: yard.id },
+      data: spend(yard, need),
+    }),
+    prisma.ownedGear.create({
+      data: { yardId: yard.id, gearId },
+    }),
+  ]);
+  return getYardState(userId);
+}
+
+export async function equipGear(userId: string, brandId: string, gearId: string) {
+  if (!isGearId(gearId)) throw new Error("장착할 수 없는 장비입니다.");
+  const yard = await ensureYard(userId);
+  if (!machineUnlocked(brandId, yard.hangarBuilt, yard.hangarLevel)) {
+    throw new Error("아직 해금되지 않은 장비입니다.");
+  }
+  const machines = await ensureMachines(yard);
+  if (!machines.some((machine) => machine.brandId === brandId)) {
+    throw new Error("장비를 찾을 수 없습니다.");
+  }
+  const gearItems = await loadGear(yard.id);
+  const spare = gearItems.find((item) => item.gearId === gearId && !item.equippedBrandId);
+  if (!spare) throw new Error("상점에서 먼저 구매하세요.");
+  const current = gearItems.find((item) => item.gearId === gearId && item.equippedBrandId === brandId);
+  await prisma.$transaction(async (tx) => {
+    if (current) {
+      await tx.ownedGear.update({
+        where: { id: current.id },
+        data: { equippedBrandId: null },
+      });
+    }
+    await tx.ownedGear.update({
+      where: { id: spare.id },
+      data: { equippedBrandId: brandId },
+    });
+  });
+  return getYardState(userId);
+}
+
+export async function unequipGear(userId: string, brandId: string, gearId: string) {
+  if (!isGearId(gearId)) throw new Error("해제할 수 없는 장비입니다.");
+  const yard = await ensureYard(userId);
+  const current = (await loadGear(yard.id)).find(
+    (item) => item.gearId === gearId && item.equippedBrandId === brandId,
+  );
+  if (!current) throw new Error("장착된 장비가 없습니다.");
+  await prisma.ownedGear.update({
+    where: { id: current.id },
+    data: { equippedBrandId: null },
+  });
+  return getYardState(userId);
 }

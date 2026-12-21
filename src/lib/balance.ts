@@ -120,6 +120,12 @@ export type YardPowerInput = {
   hangarBuilt: boolean;
   workshopBuilt: boolean;
   warehouseBuilt: boolean;
+  gearWindow?: number;
+  gearSlow?: number;
+  gearLoad?: number;
+  gearHarvest?: number;
+  gearCollect?: number;
+  gearIdle?: number;
 };
 
 export function warehouseCap(level: number, built = true) {
@@ -189,7 +195,8 @@ export function idleRatePerSec(yard: YardPowerInput) {
     yard.engineLevel * 0.055 +
     hangar * 0.09 +
     shop * 0.07 +
-    Math.max(0, office - 1) * 0.025
+    Math.max(0, office - 1) * 0.025 +
+    (yard.gearIdle ?? 0) * 0.05
   );
 }
 
@@ -197,31 +204,31 @@ export function idleRatePerSec(yard: YardPowerInput) {
 export function gravelRatePerSec(yard: YardPowerInput, workshopOpen: boolean) {
   if (!workshopOpen) return 0;
   const shop = yard.workshopBuilt ? yard.workshopLevel : 0;
-  return 0.04 + shop * 0.05 + yard.engineLevel * 0.01;
+  return 0.04 + shop * 0.05 + yard.engineLevel * 0.01 + (yard.gearIdle ?? 0) * 0.03;
 }
 
 /** 브랜드 마당을 열면 철근 야적이 쌓인다. */
 export function steelRatePerSec(yard: YardPowerInput, hangarOpen: boolean) {
   if (!hangarOpen) return 0;
   const hangar = yard.hangarBuilt ? yard.hangarLevel : 0;
-  return 0.032 + hangar * 0.045 + yard.engineLevel * 0.008;
+  return 0.032 + hangar * 0.045 + yard.engineLevel * 0.008 + (yard.gearIdle ?? 0) * 0.025;
 }
 
 export function truckRatePerSec(yard: YardPowerInput) {
-  return 0.055 + yard.engineLevel * 0.028;
+  return 0.055 + yard.engineLevel * 0.028 + (yard.gearIdle ?? 0) * 0.02;
 }
 
 export function collectorCap(yard: YardPowerInput) {
   const hangar = yard.hangarBuilt ? yard.hangarLevel : 1;
-  return 18 + yard.attachmentLevel * 6 + hangar * 8;
+  return 18 + yard.attachmentLevel * 6 + hangar * 8 + (yard.gearCollect ?? 0) * 6;
 }
 
 export function truckCap(yard: YardPowerInput) {
-  return 8 + yard.attachmentLevel * 3;
+  return 8 + yard.attachmentLevel * 3 + (yard.gearCollect ?? 0) * 3;
 }
 
 export function regionPileCap(yard: YardPowerInput) {
-  return 10 + yard.attachmentLevel * 4 + (yard.workshopBuilt ? yard.workshopLevel * 2 : 0);
+  return 10 + yard.attachmentLevel * 4 + (yard.workshopBuilt ? yard.workshopLevel * 2 : 0) + (yard.gearCollect ?? 0) * 4;
 }
 
 export function salvageReward(yard: YardPowerInput): Cost {
@@ -252,27 +259,23 @@ export function jobPower(yard: YardPowerInput) {
   // 미건설은 0 — 기본 난이도가 장비 보너스에 잠기지 않게 한다.
   const hangar = yard.hangarBuilt ? yard.hangarLevel : 0;
   const shop = yard.workshopBuilt ? yard.workshopLevel : 0;
-  const excavator = Math.max(1, yard.hydraulicsLevel);
+  const hydraulics = Math.max(0, yard.hydraulicsLevel - 1);
+  const windowBonus = yard.gearWindow ?? 0;
+  const slowBonus = yard.gearSlow ?? 0;
+  const loadBonus = yard.gearLoad ?? 0;
+  const harvestBonus = yard.gearHarvest ?? 0;
 
-  // 바 비율(0~1). 시각 금색/파란 구간과 판정이 동일 수식.
-  // 기본 Perfect ~18%, Good ~36% — 한손 탭에 읽히게 넉넉히.
-  const perfectWindow = Math.min(
-    0.34,
-    0.18 + excavator * 0.02 + shop * 0.016 + hangar * 0.012,
-  );
-  const goodWindow = Math.min(
-    0.58,
-    perfectWindow + 0.18 + hangar * 0.015 + shop * 0.01,
-  );
+  // 기본은 좁고 빠른 판정. 붐을 달면 노란 구간이 넓어지고, 암을 달면 게이지가 느려진다.
+  const perfectWindow = Math.min(0.3, 0.08 + windowBonus * 0.08 + hydraulics * 0.004);
+  const goodWindow = Math.min(0.48, perfectWindow + 0.08 + windowBonus * 0.06);
 
-  // sweepMs = 마커가 바를 한쪽 끝→반대 끝까지 가는 시간(ms).
-  // 기본 ~1.75초, 업그레이드로 조금 빨라지되 바닥은 1.2초.
-  const sweepMs = Math.max(1200, 1750 - shop * 40 - excavator * 28 - hangar * 22);
+  // sweepMs = 마커가 바를 한쪽 끝→반대 끝까지 가는 시간(ms). 기본은 약 1.05초.
+  const sweepMs = Math.min(2200, 1050 + slowBonus * 360);
 
   return {
-    loadSize: 1 + Math.floor(Math.max(0, hangar - 1) / 2),
-    cycleMs: Math.max(720, 1500 - shop * 90 - hangar * 50 - excavator * 40),
-    rewardBase: 14 + hangar * 3 + shop * 2 + excavator * 2,
+    loadSize: 1 + loadBonus + Math.floor(Math.max(0, hangar - 1) / 2),
+    cycleMs: Math.max(720, 1500 - shop * 90 - hangar * 50 - hydraulics * 20),
+    rewardBase: 12 + hangar * 2 + shop + harvestBonus * 5 + loadBonus * 4,
     perfectWindow,
     goodWindow,
     sweepMs,

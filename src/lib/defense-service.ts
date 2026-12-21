@@ -9,7 +9,9 @@ import {
 import {
   DEFENSE_MAX_MS,
   DEFENSE_MIN_WIN_MS,
-  START_POINTS,
+  SLOT_COUNT,
+  START_DIAMONDS,
+  START_GOLD,
   buildDefenseMachine,
   defenseReward,
   officeMaxHp,
@@ -40,7 +42,9 @@ function asLoadout(value: Prisma.JsonValue): DefenseLoadout {
   const loadout = value as unknown as DefenseLoadout;
   return {
     ...loadout,
-    startPoints: loadout.startPoints ?? START_POINTS,
+    startGold: loadout.startGold ?? START_GOLD,
+    startDiamonds: loadout.startDiamonds ?? START_DIAMONDS,
+    seed: loadout.seed ?? 1,
     machines: loadout.machines ?? [],
   };
 }
@@ -65,7 +69,9 @@ export async function startDefense(userId: string) {
   const machines = await prisma.machine.findMany({ where: { yardId: yard.id } });
   const loadout: DefenseLoadout = {
     officeHp: officeMaxHp(yard.officeLevel),
-    startPoints: START_POINTS,
+    startGold: START_GOLD,
+    startDiamonds: START_DIAMONDS,
+    seed: Math.floor(Math.random() * 1_000_000_000) + 1,
     machines: machines
       .filter((machine) => machineUnlocked(machine.brandId, yard.hangarBuilt, yard.hangarLevel))
       .map((machine) =>
@@ -125,16 +131,20 @@ export async function finishDefense(
   const clientMs = Math.max(0, Math.floor(clearedMs) || wallMs);
   const safeMs = Math.max(0, Math.min(DEFENSE_MAX_MS, wallMs + 2500, clientMs));
   const loadout = asLoadout(run.loadout);
+  const slotOk = (slot: number) => Number.isInteger(slot) && slot >= 0 && slot < SLOT_COUNT;
   const safeActions = actions
-    .filter((action) => action && typeof action.brandId === "string" && Number.isFinite(action.atMs))
-    .slice(0, 60)
+    .filter((action) => action && Number.isFinite(action.atMs))
+    .slice(0, 800)
     .flatMap((action): DefenseAction[] => {
       const atMs = Math.max(0, Math.floor(action.atMs));
-      if (action.type === "summon" && Number.isInteger(action.pad) && action.pad >= 0 && action.pad < 6) {
-        return [{ atMs, type: "summon", brandId: action.brandId, pad: action.pad }];
+      if (action.type === "summon" && typeof action.brandId === "string" && slotOk(action.slot)) {
+        return [{ atMs, type: "summon", brandId: action.brandId, slot: action.slot }];
       }
-      if (action.type === "upgrade") {
-        return [{ atMs, type: "upgrade", brandId: action.brandId }];
+      if ((action.type === "merge" || action.type === "move") && slotOk(action.from) && slotOk(action.to)) {
+        return [{ atMs, type: action.type, from: action.from, to: action.to }];
+      }
+      if ((action.type === "replace" || action.type === "strengthen") && slotOk(action.slot)) {
+        return [{ atMs, type: action.type, slot: action.slot }];
       }
       return [];
     });
@@ -144,6 +154,7 @@ export async function finishDefense(
     success,
     result.officeHp,
     loadout.officeHp,
+    result.wavesCleared,
     yard.unlockedRegions.includes("workshop"),
     yard.unlockedRegions.includes("hangar"),
   );

@@ -3,14 +3,21 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import {
-  DEFENSE_PADS,
+  DEFENSE_PATH,
+  DEFENSE_SLOTS,
+  DEFENSE_WAVES,
+  LEVEL_NAMES,
   MATCH_LEVEL_MAX,
+  REPLACE_COST,
+  STRENGTHEN_COST,
   SUMMON_COST,
   WORK_META,
   applyDefenseAction,
+  canMerge,
   createDefenseBattle,
+  isBossWave,
+  pointOnPath,
   stepDefense,
-  upgradeCost,
   type DefenseAction,
   type DefenseBattle,
   type DefenseLoadout,
@@ -25,16 +32,13 @@ type FinishResult = {
   error?: string;
 };
 
-function nowMs() {
-  return Date.now();
-}
-
 function snapshot(battle: DefenseBattle): DefenseBattle {
   return {
     ...battle,
-    queue: [...battle.queue],
+    queue: battle.queue.map((entry) => ({ ...entry })),
     works: battle.works.map((work) => ({ ...work })),
-    machines: battle.machines.map((machine) => ({ ...machine })),
+    catalog: battle.catalog.map((machine) => ({ ...machine })),
+    units: battle.units.map((unit) => ({ ...unit })),
   };
 }
 
@@ -44,13 +48,15 @@ export function DefenseClient() {
   const [result, setResult] = useState<FinishResult | null>(null);
   const [error, setError] = useState("");
   const [selectedBrand, setSelectedBrand] = useState<string | null>(null);
-  const [hint, setHint] = useState("장비를 고른 뒤 빈 자리를 눌러 소환하세요");
+  const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
+  const [dragFrom, setDragFrom] = useState<number | null>(null);
+  const [hint, setHint] = useState("해금한 중장비를 고른 뒤 빈 칸을 눌러 소환하세요");
   const battleRef = useRef<DefenseBattle | null>(null);
   const actions = useRef<DefenseAction[]>([]);
   const sessionId = useRef<string | null>(null);
-  const startedAt = useRef(0);
   const finishing = useRef(false);
   const started = useRef(false);
+  const skipClick = useRef(false);
 
   useEffect(() => {
     if (started.current) return;
@@ -71,7 +77,6 @@ export function DefenseClient() {
         return;
       }
       sessionId.current = data.sessionId;
-      startedAt.current = nowMs();
       const next = createDefenseBattle(data.loadout);
       battleRef.current = next;
       setLoadout(data.loadout);
@@ -120,165 +125,226 @@ export function DefenseClient() {
     return () => cancelAnimationFrame(raf);
   }, [loadout]);
 
-  function record(action: DefenseAction) {
+  function commit(action: DefenseAction) {
+    const current = battleRef.current;
+    if (!current || current.done) return false;
+    if (!applyDefenseAction(current, action)) return false;
     actions.current.push(action);
+    setBattle(snapshot(current));
+    return true;
   }
 
-  function placeOnPad(pad: number) {
+  function unitOn(slot: number) {
+    return battleRef.current?.units.find((unit) => unit.slot === slot);
+  }
+
+  function tryDrop(from: number, to: number) {
+    const current = battleRef.current;
+    if (!current || from === to) return;
+    const source = unitOn(from);
+    const target = unitOn(to);
+    if (!source) return;
+    if (!target) {
+      if (commit({ atMs: current.timeMs, type: "move", from, to })) {
+        setSelectedSlot(to);
+        setHint(`${source.brandKo} 장비를 옮겼습니다`);
+      }
+      return;
+    }
+    if (canMerge(source, target)) {
+      if (commit({ atMs: current.timeMs, type: "merge", from, to })) {
+        const merged = battleRef.current?.units.find((unit) => unit.slot === to);
+        setSelectedSlot(to);
+        setHint(
+          merged
+            ? `합성 성공 · ${merged.brandKo} ${LEVEL_NAMES[merged.level]}`
+            : "합성했습니다",
+        );
+      }
+      return;
+    }
+    setHint("같은 레벨의 같은 중장비끼리만 합성됩니다");
+  }
+
+  function tapSlot(slot: number) {
     const current = battleRef.current;
     if (!current || current.done) return;
-    const occupant = current.machines.find((machine) => machine.pad === pad);
+    const occupant = unitOn(slot);
     if (occupant) {
-      setSelectedBrand(occupant.brandId);
-      setHint(`${occupant.brandKo} Lv${occupant.level} · 아래에서 레벨을 올리세요`);
+      if (selectedSlot != null && selectedSlot !== slot) {
+        tryDrop(selectedSlot, slot);
+        return;
+      }
+      setSelectedSlot(slot);
+      setHint(`${occupant.brandKo} ${LEVEL_NAMES[occupant.level]} · ${occupant.skill} · 끌어서 합성하거나 다이아로 교체·강화`);
       return;
     }
-    if (!selectedBrand) {
-      setHint("먼저 소환할 장비를 고르세요");
+    if (selectedBrand) {
+      const spec = current.catalog.find((item) => item.brandId === selectedBrand);
+      if (!commit({ atMs: current.timeMs, type: "summon", brandId: selectedBrand, slot })) {
+        setHint(current.gold < SUMMON_COST ? "골드가 부족합니다" : "이 칸에는 놓을 수 없습니다");
+        setBattle(snapshot(current));
+        return;
+      }
+      setSelectedSlot(slot);
+      setHint(`${spec?.brandKo ?? "장비"} 소환 · ${spec?.strongAt ?? ""}에 강하고 ${spec?.skill ?? ""} 특수능력을 씁니다`);
       return;
     }
-    const machine = current.machines.find((item) => item.brandId === selectedBrand);
-    if (!machine) return;
-    if (machine.pad != null) {
-      setHint(`${machine.brandKo}는 이미 배치되어 있습니다. 레벨을 올리거나 다른 장비를 고르세요`);
+    if (selectedSlot != null) {
+      tryDrop(selectedSlot, slot);
       return;
     }
-    const action: DefenseAction = { atMs: current.timeMs, type: "summon", brandId: selectedBrand, pad };
-    if (!applyDefenseAction(current, action)) {
-      setHint(current.points < SUMMON_COST ? "작업 점수가 부족합니다" : "이 자리에는 놓을 수 없습니다");
-      setBattle(snapshot(current));
-      return;
-    }
-    record(action);
-    setBattle(snapshot(current));
-    setHint(`${machine.brandKo} 장비가 ${DEFENSE_PADS[pad].label}에서 ${machine.strongAt} 일을 우선 처리합니다`);
+    setHint("먼저 소환할 중장비를 고르세요");
   }
 
-  function pickMachine(brandId: string) {
-    setSelectedBrand(brandId);
-    const machine = battleRef.current?.machines.find((item) => item.brandId === brandId);
-    if (!machine) return;
-    if (machine.pad == null) {
-      setHint(`${machine.brandKo} · ${machine.strongAt}에 강함 · 빈 자리를 눌러 소환`);
-      return;
-    }
-    setHint(`${machine.brandKo} Lv${machine.level} · ${machine.strongAt} 상성`);
-  }
-
-  function upgradeSelected() {
+  function diamondAction(type: "replace" | "strengthen") {
     const current = battleRef.current;
-    if (!current || current.done || !selectedBrand) return;
-    const machine = current.machines.find((item) => item.brandId === selectedBrand);
-    if (!machine || machine.pad == null) {
-      setHint("배치된 장비만 레벨을 올릴 수 있습니다");
+    if (!current || selectedSlot == null) {
+      setHint("먼저 배치된 중장비를 고르세요");
       return;
     }
-    const action: DefenseAction = { atMs: current.timeMs, type: "upgrade", brandId: selectedBrand };
-    if (!applyDefenseAction(current, action)) {
+    const unit = unitOn(selectedSlot);
+    if (!commit({ atMs: current.timeMs, type, slot: selectedSlot })) {
       setHint(
-        machine.level >= MATCH_LEVEL_MAX
-          ? "이번 출동의 최고 레벨입니다"
-          : `업그레이드에 작업 점수 ${upgradeCost(machine.level)}가 필요합니다`,
+        type === "replace"
+          ? `교체에 다이아 ${REPLACE_COST}개가 필요합니다`
+          : unit && unit.level >= MATCH_LEVEL_MAX
+            ? "이미 최고 레벨입니다"
+            : `강화에 다이아 ${STRENGTHEN_COST}개가 필요합니다`,
       );
       setBattle(snapshot(current));
       return;
     }
-    record(action);
-    setBattle(snapshot(current));
-    setHint(`${machine.brandKo} Lv${machine.level}`);
+    const next = battleRef.current?.units.find((item) => item.slot === selectedSlot);
+    setHint(
+      type === "replace"
+        ? `${next?.brandKo ?? "장비"}(으)로 교체했습니다`
+        : `${next?.brandKo ?? "장비"} ${LEVEL_NAMES[next?.level ?? 1]}으로 강화했습니다`,
+    );
   }
 
-  const selected = battle?.machines.find((machine) => machine.brandId === selectedBrand);
-  const upgradeLabel =
-    selected && selected.pad != null && selected.level < MATCH_LEVEL_MAX
-      ? `레벨업 · ${upgradeCost(selected.level)}점`
-      : selected?.level === MATCH_LEVEL_MAX
-        ? "최고 레벨"
-        : "배치 후 레벨업";
+  const pathPoints = DEFENSE_PATH.map((point) => `${point.x},${point.y}`).join(" ");
+  const selectedUnit = battle?.units.find((unit) => unit.slot === selectedSlot);
 
   return (
     <main className="relative mx-auto h-dvh w-full max-w-md overflow-hidden bg-[#d7c4a3]">
-      <div className="absolute inset-x-0 top-0 p-3">
+      <div className="absolute inset-x-0 top-0 p-2">
         <div className="yk-hud px-3 py-2">
           <p className="text-xs font-black text-[var(--yk-red)]">YK건기 기지 방어</p>
-          <h1 className="text-lg font-black">일거리 웨이브를 처리하세요</h1>
-          <p className="text-sm font-bold">
-            웨이브 {battle?.wave ?? 1}/5 · 사무소 {battle?.officeHp ?? loadout?.officeHp ?? 0}/
-            {battle?.officeMax ?? loadout?.officeHp ?? 0}
-          </p>
-          <p className="text-sm font-bold">
-            작업 점수 {battle?.points ?? loadout?.startPoints ?? 0} · 처리 {battle?.cleared ?? 0}
+          <h1 className="text-base font-black">
+            웨이브 {battle?.wave ?? 1}/{DEFENSE_WAVES}
+            {isBossWave(battle?.wave ?? 1) ? " · 보스" : ""}
+          </h1>
+          <p className="text-xs font-bold">
+            사무소 {battle?.officeHp ?? loadout?.officeHp ?? 0}/{battle?.officeMax ?? loadout?.officeHp ?? 0}
+            {" · "}골드 {battle?.gold ?? loadout?.startGold ?? 0}
+            {" · "}다이아 {battle?.diamonds ?? loadout?.startDiamonds ?? 0}
           </p>
         </div>
       </div>
 
       <div className="yk-defense-field">
-        <div className="yk-defense-path" />
-        {battle?.works.map((work, index) => (
-          <div
-            key={work.id}
-            className="yk-defense-work"
-            style={{
-              top: `${8 + work.progress * 0.7}%`,
-              left: `${46 + ((index % 3) - 1) * 12}%`,
-              background: WORK_META[work.kind].color,
-            }}
-            title={WORK_META[work.kind].name}
-          >
-            {WORK_META[work.kind].name.slice(0, 1)}
-          </div>
-        ))}
-        {!result
-          ? DEFENSE_PADS.map((pad) => {
-          const occupant = battle?.machines.find((machine) => machine.pad === pad.id);
+        <svg className="yk-defense-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
+          <polyline points={pathPoints} fill="none" stroke="#8a6232" strokeWidth="5" strokeLinejoin="round" strokeLinecap="round" />
+        </svg>
+        {battle?.works.map((work) => {
+          const point = pointOnPath(work.progress);
           return (
-            <button
-              key={pad.id}
-              type="button"
-              className={`yk-defense-pad yk-defense-pad-${pad.id}${occupant ? " is-filled" : ""}${
-                selected?.pad === pad.id ? " is-selected" : ""
-              }`}
-              onClick={() => placeOnPad(pad.id)}
+            <div
+              key={work.id}
+              className={`yk-defense-work${work.boss ? " is-boss" : ""}`}
+              style={{
+                left: `${point.x}%`,
+                top: `${point.y}%`,
+                background: WORK_META[work.kind].color,
+              }}
+              title={work.boss ? `보스 ${WORK_META[work.kind].name}` : WORK_META[work.kind].name}
             >
-              {occupant ? `${occupant.brandKo} Lv${occupant.level}` : pad.label}
-            </button>
+              {work.boss ? "보" : WORK_META[work.kind].name.slice(0, 1)}
+            </div>
           );
-        })
+        })}
+        {!result
+          ? DEFENSE_SLOTS.map((slot) => {
+              const occupant = battle?.units.find((unit) => unit.slot === slot.id);
+              return (
+                <button
+                  key={slot.id}
+                  type="button"
+                  className={`yk-defense-slot${occupant ? " is-filled" : ""}${
+                    selectedSlot === slot.id || dragFrom === slot.id ? " is-selected" : ""
+                  }`}
+                  style={{ left: `${slot.x}%`, top: `${slot.y}%` }}
+                  onPointerDown={() => {
+                    if (occupant) setDragFrom(slot.id);
+                  }}
+                  onPointerUp={() => {
+                    skipClick.current = true;
+                    if (dragFrom != null && dragFrom !== slot.id) {
+                      tryDrop(dragFrom, slot.id);
+                      setDragFrom(null);
+                      return;
+                    }
+                    setDragFrom(null);
+                    tapSlot(slot.id);
+                  }}
+                  onClick={() => {
+                    if (skipClick.current) {
+                      skipClick.current = false;
+                      return;
+                    }
+                    tapSlot(slot.id);
+                  }}
+                >
+                  {occupant ? (
+                    <>
+                      {occupant.brandKo}
+                      <br />
+                      {LEVEL_NAMES[occupant.level]}
+                    </>
+                  ) : (
+                    slot.id + 1
+                  )}
+                </button>
+              );
+            })
           : null}
         <div className="yk-defense-office">사무소</div>
       </div>
 
-      <div className="absolute inset-x-0 bottom-0 p-3">
+      <div className="absolute inset-x-0 bottom-0 px-2 pb-3 pt-1">
         <div className="yk-choice-row">
-          {(battle?.machines ?? []).map((machine) => (
+          {(battle?.catalog ?? loadout?.machines ?? []).map((machine) => (
             <button
               key={machine.brandId}
               type="button"
               className={`yk-btn text-xs${selectedBrand === machine.brandId ? " yk-btn-red" : ""}`}
-              onClick={() => pickMachine(machine.brandId)}
+              onClick={() => {
+                setSelectedBrand(machine.brandId);
+                setSelectedSlot(null);
+                setHint(`${machine.brandKo} · ${machine.strongAt} · ${machine.skill} · 빈 칸에 소환 ${SUMMON_COST}골드`);
+              }}
             >
               {machine.brandKo}
               <br />
-              {machine.pad == null ? `소환 ${SUMMON_COST}` : `Lv${machine.level} · ${machine.strongAt}`}
+              {machine.strongAt}
             </button>
           ))}
-          {!battle
-            ? (loadout?.machines ?? []).map((machine) => (
-                <button key={machine.brandId} type="button" className="yk-btn text-xs" disabled>
-                  {machine.brandKo}
-                </button>
-              ))
-            : null}
         </div>
-        <button
-          type="button"
-          className="yk-btn mt-2 flex w-full items-center justify-center"
-          onClick={upgradeSelected}
-          disabled={!selected || selected.pad == null || selected.level >= MATCH_LEVEL_MAX}
-        >
-          {upgradeLabel}
-        </button>
-        <p className="mt-2 text-center text-xs font-bold text-slate-800">{hint}</p>
+        <div className="yk-choice-row mt-1 pl-8">
+          <button type="button" className="yk-btn text-xs" onClick={() => diamondAction("replace")} disabled={!selectedUnit}>
+            교체 · 다이아 {REPLACE_COST}
+          </button>
+          <button
+            type="button"
+            className="yk-btn text-xs"
+            onClick={() => diamondAction("strengthen")}
+            disabled={!selectedUnit || selectedUnit.level >= MATCH_LEVEL_MAX}
+          >
+            강화 · 다이아 {STRENGTHEN_COST}
+          </button>
+        </div>
+        <p className="mt-1 px-1 text-center text-[11px] font-bold leading-tight text-slate-800">{hint}</p>
       </div>
 
       {error ? (
@@ -299,7 +365,7 @@ export function DefenseClient() {
             <p className="text-xs font-black text-[var(--yk-red)]">YK건기 기지 방어</p>
             <h2 className="text-2xl font-black">{result.success ? "방어 성공" : "방어 종료"}</h2>
             <p className="mt-2 text-sm">
-              웨이브 {result.wavesCleared}/5 · 사무소 {result.officeHp}
+              웨이브 {result.wavesCleared}/{DEFENSE_WAVES} · 사무소 {result.officeHp}
               {result.officeMax ? `/${result.officeMax}` : ""}
             </p>
             <p className="text-sm">보상 {result.rewardLabel ?? "없음"}</p>

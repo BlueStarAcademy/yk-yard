@@ -31,7 +31,7 @@ export function LoadDirtCanvas({
   return (
     <Canvas
       shadows
-      camera={{ position: [8.2, 8.8, 8.2], fov: 38 }}
+      camera={{ position: [11.4, 12.2, 11.4], fov: 38 }}
       style={{ width: "100%", height: "100%", touchAction: "none" }}
     >
       <Lights />

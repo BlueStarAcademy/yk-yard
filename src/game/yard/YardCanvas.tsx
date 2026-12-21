@@ -235,7 +235,7 @@ export function YardCanvas({
   return (
     <Canvas
       shadows
-      camera={{ position: [14, 16, 14], fov: 34, near: 0.1, far: 120 }}
+      camera={{ position: [22, 26, 22], fov: 34, near: 0.1, far: 220 }}
       style={{ width: "100%", height: "100%", touchAction: "none" }}
     >
       <Lights />

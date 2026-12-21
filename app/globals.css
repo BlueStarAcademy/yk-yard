@@ -224,12 +224,41 @@ body {
 
 .yk-defense-field {
   position: absolute;
-  inset: 92px 8px 176px;
+  inset: 92px 8px 148px;
   z-index: 1;
   border: 3px solid #1f2937;
   border-radius: 22px;
   background: linear-gradient(#efe2c4, #c4a574);
   overflow: hidden;
+}
+
+.yk-defense-field.is-shopping {
+  inset: 92px 8px 268px;
+}
+
+.yk-defense-shop {
+  margin-bottom: 6px;
+  border: 2px solid #1f2937;
+  border-radius: 14px;
+  background: rgba(255, 247, 237, 0.96);
+  padding: 6px;
+  max-height: 132px;
+  overflow: auto;
+}
+
+.yk-defense-shop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.yk-defense-shop-head .yk-btn {
+  min-height: 32px;
+  padding: 4px 10px;
 }
 
 .yk-defense-svg {

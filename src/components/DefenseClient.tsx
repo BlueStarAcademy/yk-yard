@@ -10,8 +10,8 @@ import {
   MATCH_LEVEL_MAX,
   REPLACE_COST,
   STRENGTHEN_COST,
-  SUMMON_COST,
   WAVE_BOSSES,
+  summonCost,
   WORK_META,
   applyDefenseAction,
   canMerge,
@@ -48,10 +48,10 @@ export function DefenseClient() {
   const [battle, setBattle] = useState<DefenseBattle | null>(null);
   const [result, setResult] = useState<FinishResult | null>(null);
   const [error, setError] = useState("");
-  const [selectedBrand, setSelectedBrand] = useState<string | null>(null);
+  const [shopSlot, setShopSlot] = useState<number | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
-  const [hint, setHint] = useState("해금한 중장비를 고른 뒤 빈 칸을 눌러 소환하세요");
+  const [hint, setHint] = useState("빈 칸을 누른 뒤 보유 중장비를 구매해 배치하세요");
   const battleRef = useRef<DefenseBattle | null>(null);
   const actions = useRef<DefenseAction[]>([]);
   const sessionId = useRef<string | null>(null);
@@ -82,7 +82,6 @@ export function DefenseClient() {
       battleRef.current = next;
       setLoadout(data.loadout);
       setBattle(snapshot(next));
-      setSelectedBrand(data.loadout.machines[0]?.brandId ?? null);
     })();
   }, []);
 
@@ -176,26 +175,29 @@ export function DefenseClient() {
         tryDrop(selectedSlot, slot);
         return;
       }
+      setShopSlot(null);
       setSelectedSlot(slot);
       setHint(`${occupant.brandKo} ${LEVEL_NAMES[occupant.level]} · ${occupant.skill} · 끌어서 합성하거나 다이아로 교체·강화`);
       return;
     }
-    if (selectedBrand) {
-      const spec = current.catalog.find((item) => item.brandId === selectedBrand);
-      if (!commit({ atMs: current.timeMs, type: "summon", brandId: selectedBrand, slot })) {
-        setHint(current.gold < SUMMON_COST ? "골드가 부족합니다" : "이 칸에는 놓을 수 없습니다");
-        setBattle(snapshot(current));
-        return;
-      }
-      setSelectedSlot(slot);
-      setHint(`${spec?.brandKo ?? "장비"} 소환 · ${spec?.strongAt ?? ""}에 강하고 ${spec?.skill ?? ""} 특수능력을 씁니다`);
+    setSelectedSlot(slot);
+    setShopSlot(slot);
+    setHint(`${slot + 1}번 칸 · 보유 중장비를 골라 골드로 구매하세요`);
+  }
+
+  function buyMachine(brandId: string) {
+    const current = battleRef.current;
+    if (!current || shopSlot == null) return;
+    const spec = current.catalog.find((item) => item.brandId === brandId);
+    const price = spec?.cost ?? summonCost(brandId);
+    if (!commit({ atMs: current.timeMs, type: "summon", brandId, slot: shopSlot })) {
+      setHint(current.gold < price ? `골드가 부족합니다 · ${price}골드` : "이 칸에는 놓을 수 없습니다");
+      setBattle(snapshot(current));
       return;
     }
-    if (selectedSlot != null) {
-      tryDrop(selectedSlot, slot);
-      return;
-    }
-    setHint("먼저 소환할 중장비를 고르세요");
+    setSelectedSlot(shopSlot);
+    setShopSlot(null);
+    setHint(`${spec?.brandKo ?? "장비"} 구매 · ${spec?.strongAt ?? ""}에 강하고 ${spec?.skill ?? ""} 특수능력을 씁니다`);
   }
 
   function diamondAction(type: "replace" | "strengthen") {
@@ -264,7 +266,7 @@ export function DefenseClient() {
         </div>
       </div>
 
-      <div className="yk-defense-field">
+      <div className={`yk-defense-field${shopSlot != null ? " is-shopping" : ""}`}>
         <svg className="yk-defense-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
           <polyline points={pathPoints} fill="none" stroke="#8a6232" strokeWidth="5" strokeLinejoin="round" strokeLinecap="round" />
         </svg>
@@ -336,24 +338,44 @@ export function DefenseClient() {
       </div>
 
       <div className="absolute inset-x-0 bottom-0 px-2 pb-3 pt-1">
-        <div className="yk-choice-row">
-          {(battle?.catalog ?? loadout?.machines ?? []).map((machine) => (
-            <button
-              key={machine.brandId}
-              type="button"
-              className={`yk-btn text-xs${selectedBrand === machine.brandId ? " yk-btn-red" : ""}`}
-              onClick={() => {
-                setSelectedBrand(machine.brandId);
-                setSelectedSlot(null);
-                setHint(`${machine.brandKo} · ${machine.strongAt} · ${machine.skill} · 빈 칸에 소환 ${SUMMON_COST}골드`);
-              }}
-            >
-              {machine.brandKo}
-              <br />
-              {machine.strongAt}
-            </button>
-          ))}
-        </div>
+        {shopSlot != null ? (
+          <div className="yk-defense-shop">
+            <div className="yk-defense-shop-head">
+              <p>{shopSlot + 1}번 칸에 배치</p>
+              <button
+                type="button"
+                className="yk-btn text-xs"
+                onClick={() => {
+                  setShopSlot(null);
+                  setHint("빈 칸을 누른 뒤 보유 중장비를 구매해 배치하세요");
+                }}
+              >
+                닫기
+              </button>
+            </div>
+            <div className="yk-choice-row">
+              {(battle?.catalog ?? loadout?.machines ?? []).map((machine) => {
+                const price = machine.cost ?? summonCost(machine.brandId);
+                const gold = battle?.gold ?? 0;
+                return (
+                  <button
+                    key={machine.brandId}
+                    type="button"
+                    className="yk-btn text-xs"
+                    disabled={gold < price}
+                    onClick={() => buyMachine(machine.brandId)}
+                  >
+                    {machine.brandKo}
+                    <br />
+                    {price}골드
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : (
+          <p className="px-1 text-center text-[11px] font-bold text-slate-800">빈 칸을 누르면 보유 중장비와 가격이 나옵니다</p>
+        )}
         <div className="yk-choice-row mt-1 pl-16">
           <button type="button" className="yk-btn text-xs" onClick={() => diamondAction("replace")} disabled={!selectedUnit}>
             교체 · 다이아 {REPLACE_COST}
@@ -374,7 +396,7 @@ export function DefenseClient() {
               : battle?.callName ?? "3분마다"}
           </button>
         </div>
-        <p className="mt-1 px-1 text-center text-[11px] font-bold leading-tight text-slate-800">{hint}</p>
+        <p className="mt-1 pl-12 pr-1 text-center text-[11px] font-bold leading-tight text-slate-800">{hint}</p>
       </div>
 
       {error ? (

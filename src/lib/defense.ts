@@ -8,6 +8,21 @@ export const OFFICE_BASE_HP = 80;
 export const START_GOLD = 50;
 export const START_DIAMONDS = 1;
 export const SUMMON_COST = 20;
+
+export const SUMMON_COSTS: Record<string, number> = {
+  yanmar: 20,
+  hamm: 24,
+  manitou: 26,
+  johndeere: 28,
+  wirtgen: 30,
+  voegle: 32,
+  gehl: 34,
+  kleemann: 36,
+};
+
+export function summonCost(brandId: string) {
+  return SUMMON_COSTS[brandId] ?? SUMMON_COST;
+}
 export const REPLACE_COST = 2;
 export const STRENGTHEN_COST = 3;
 export const MATCH_LEVEL_MAX = 5;
@@ -142,6 +157,7 @@ export type DefenseMachine = {
   category: string;
   strongAt: string;
   skill: string;
+  cost: number;
   parts: PartLevels;
   power: number;
   intervalMs: number;
@@ -230,6 +246,7 @@ export function buildDefenseMachine(brandId: string, parts: PartLevels): Defense
     category: brand.category,
     strongAt: strongWorkName(brand.id),
     skill: skill.name,
+    cost: summonCost(brand.id),
     parts,
     power: 15 + parts.engine * 2,
     intervalMs: Math.max(380, 920 - parts.hydraulics * 35 - parts.drive * 12),
@@ -391,9 +408,10 @@ export function applyDefenseAction(battle: DefenseBattle, action: DefenseAction)
     if (!battle.catalog.some((item) => item.brandId === action.brandId)) return false;
     if (!DEFENSE_SLOTS.some((slot) => slot.id === action.slot)) return false;
     if (unitAt(battle, action.slot)) return false;
-    if (battle.gold < SUMMON_COST) return false;
     const spec = catalogOf(battle, action.brandId);
-    battle.gold -= SUMMON_COST;
+    const price = spec.cost ?? summonCost(spec.brandId);
+    if (battle.gold < price) return false;
+    battle.gold -= price;
     battle.units.push({
       id: battle.nextUnitId++,
       brandId: spec.brandId,

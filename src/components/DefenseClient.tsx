@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import {
-  DEFENSE_PATH,
   DEFENSE_SLOTS,
   DEFENSE_WAVES,
   LEVEL_NAMES,
@@ -16,6 +15,7 @@ import {
   applyDefenseAction,
   canMerge,
   createDefenseBattle,
+  defenseRoadSegments,
   isBossWave,
   pointOnPath,
   stepDefense,
@@ -239,7 +239,7 @@ export function DefenseClient() {
     setHint(`${name} 소환 · 처치하면 추가 골드와 다이아 · 다음 소환은 3분 뒤`);
   }
 
-  const pathPoints = DEFENSE_PATH.map((point) => `${point.x},${point.y}`).join(" ");
+  const roadSegments = defenseRoadSegments();
   const selectedUnit = battle?.units.find((unit) => unit.slot === selectedSlot);
 
   return (
@@ -263,20 +263,37 @@ export function DefenseClient() {
       </div>
 
       <div className={`yk-defense-field${shopSlot != null ? " is-shopping" : ""}`}>
-        <svg className="yk-defense-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
-          <polyline points={pathPoints} fill="none" stroke="#8a6232" strokeWidth="5" strokeLinejoin="round" strokeLinecap="round" />
-        </svg>
+        <div className="yk-defense-road-layer" aria-hidden="true">
+          {roadSegments.map((segment, index) => (
+            <div
+              key={`road-${index}`}
+              className={`yk-defense-road-seg${segment.horizontal ? " is-h" : " is-v"}`}
+              style={
+                segment.horizontal
+                  ? {
+                      left: `calc(${segment.x}% - 18px)`,
+                      width: `calc(${segment.span}% + 36px)`,
+                      top: `${segment.axis}%`,
+                    }
+                  : {
+                      top: `calc(${segment.y}% - 18px)`,
+                      height: `calc(${segment.span}% + 36px)`,
+                      left: `${segment.axis}%`,
+                    }
+              }
+            />
+          ))}
+        </div>
         {battle?.works.map((work) => {
-          const point = pointOnPath(work.progress);
-          const lane = work.boss ? -1 : (work.id % 3) - 1;
-          const lift = work.boss ? 7.4 : lane * 5.4;
+          const lane = work.boss ? 0 : ((work.id % 3) - 1) * 1.6;
+          const point = pointOnPath(work.progress, lane);
           return (
             <div
               key={work.id}
               className={`yk-defense-work${work.boss ? " is-boss" : ""} is-${work.kind}`}
               style={{
                 left: `${point.x}%`,
-                top: `${Math.max(4, Math.min(96, point.y + lift))}%`,
+                top: `${Math.max(4, Math.min(96, point.y))}%`,
               }}
               title={`${work.name} · ${Math.max(0, Math.ceil(work.hp))}/${work.maxHp}`}
             >

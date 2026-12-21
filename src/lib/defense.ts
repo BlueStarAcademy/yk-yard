@@ -43,50 +43,45 @@ export const WORK_META: Record<WorkKind, { name: string; color: string }> = {
 
 export const LEVEL_NAMES = ["", "일반", "숙련", "전문", "특급", "명장"] as const;
 
+/** 기본 방어 맵: 직교 ㄹ자형. 일거리는 이 중심선을 따라 이동한다. */
 export const DEFENSE_PATH = [
-  { x: 8, y: 6 },
-  { x: 62, y: 6 },
-  { x: 90, y: 16 },
-  { x: 90, y: 32 },
-  { x: 68, y: 32 },
-  { x: 46, y: 18 },
-  { x: 22, y: 18 },
-  { x: 8, y: 32 },
-  { x: 8, y: 50 },
-  { x: 28, y: 50 },
-  { x: 50, y: 38 },
-  { x: 74, y: 48 },
-  { x: 92, y: 62 },
-  { x: 74, y: 76 },
-  { x: 48, y: 64 },
-  { x: 24, y: 74 },
-  { x: 10, y: 88 },
-  { x: 36, y: 94 },
-  { x: 64, y: 88 },
-  { x: 50, y: 97 },
+  { x: 12, y: 8 },
+  { x: 88, y: 8 },
+  { x: 88, y: 28 },
+  { x: 12, y: 28 },
+  { x: 12, y: 48 },
+  { x: 88, y: 48 },
+  { x: 88, y: 68 },
+  { x: 12, y: 68 },
+  { x: 12, y: 88 },
+  { x: 50, y: 88 },
+  { x: 50, y: 96 },
 ] as const;
 
+/** 길 반폭(맵 좌표 %). 일거리 차선도 이 안쪽에 둔다. */
+export const DEFENSE_ROAD_HALF = 4.2;
+
 export const DEFENSE_SLOTS = [
-  { id: 0, x: 16, y: 12 },
-  { id: 1, x: 40, y: 12 },
-  { id: 2, x: 60, y: 12 },
-  { id: 3, x: 80, y: 22 },
-  { id: 4, x: 56, y: 26 },
-  { id: 5, x: 34, y: 26 },
-  { id: 6, x: 14, y: 32 },
-  { id: 7, x: 12, y: 48 },
-  { id: 8, x: 48, y: 46 },
-  { id: 9, x: 78, y: 40 },
-  { id: 10, x: 84, y: 58 },
-  { id: 11, x: 64, y: 58 },
-  { id: 12, x: 40, y: 56 },
-  { id: 13, x: 18, y: 60 },
-  { id: 14, x: 34, y: 66 },
-  { id: 15, x: 58, y: 72 },
-  { id: 16, x: 80, y: 68 },
-  { id: 17, x: 18, y: 80 },
-  { id: 18, x: 32, y: 90 },
-  { id: 19, x: 56, y: 92 },
+  { id: 0, x: 28, y: 16 },
+  { id: 1, x: 46, y: 16 },
+  { id: 2, x: 64, y: 16 },
+  { id: 3, x: 78, y: 18 },
+  { id: 4, x: 78, y: 38 },
+  { id: 5, x: 60, y: 38 },
+  { id: 6, x: 42, y: 38 },
+  { id: 7, x: 24, y: 38 },
+  { id: 8, x: 22, y: 58 },
+  { id: 9, x: 40, y: 58 },
+  { id: 10, x: 58, y: 58 },
+  { id: 11, x: 76, y: 58 },
+  { id: 12, x: 78, y: 78 },
+  { id: 13, x: 60, y: 78 },
+  { id: 14, x: 36, y: 78 },
+  { id: 15, x: 22, y: 78 },
+  { id: 16, x: 24, y: 94 },
+  { id: 17, x: 38, y: 94 },
+  { id: 18, x: 62, y: 94 },
+  { id: 19, x: 76, y: 94 },
 ] as const;
 
 export const WAVE_BOSSES: Record<number, string> = {
@@ -257,7 +252,7 @@ export function officeMaxHp(officeLevel: number) {
   return OFFICE_BASE_HP + Math.max(0, officeLevel - 1) * 10;
 }
 
-export function pointOnPath(progress: number) {
+export function pointOnPath(progress: number, lane = 0) {
   const distance = (Math.max(0, Math.min(100, progress)) / 100) * PATH_TOTAL;
   let index = 1;
   while (index < PATH_LENGTHS.length - 1 && PATH_LENGTHS[index] < distance) index += 1;
@@ -265,10 +260,28 @@ export function pointOnPath(progress: number) {
   const end = DEFENSE_PATH[index];
   const span = PATH_LENGTHS[index] - PATH_LENGTHS[index - 1] || 1;
   const t = (distance - PATH_LENGTHS[index - 1]) / span;
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const offset = Math.max(-DEFENSE_ROAD_HALF + 0.8, Math.min(DEFENSE_ROAD_HALF - 0.8, lane));
   return {
-    x: start.x + (end.x - start.x) * t,
-    y: start.y + (end.y - start.y) * t,
+    x: start.x + dx * t + (-dy / len) * offset,
+    y: start.y + dy * t + (dx / len) * offset,
   };
+}
+
+export function defenseRoadSegments() {
+  return DEFENSE_PATH.slice(0, -1).map((start, index) => {
+    const end = DEFENSE_PATH[index + 1];
+    const horizontal = Math.abs(end.y - start.y) < 0.01;
+    return {
+      horizontal,
+      x: Math.min(start.x, end.x),
+      y: Math.min(start.y, end.y),
+      span: horizontal ? Math.abs(end.x - start.x) : Math.abs(end.y - start.y),
+      axis: horizontal ? start.y : start.x,
+    };
+  });
 }
 
 export function isBossWave(wave: number) {

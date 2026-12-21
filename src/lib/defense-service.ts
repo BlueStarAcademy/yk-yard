@@ -146,6 +146,9 @@ export async function finishDefense(
       if ((action.type === "replace" || action.type === "strengthen") && slotOk(action.slot)) {
         return [{ atMs, type: action.type, slot: action.slot }];
       }
+      if (action.type === "callBoss") {
+        return [{ atMs, type: "callBoss" }];
+      }
       return [];
     });
   const result = simulateDefense(loadout, safeActions, safeMs);

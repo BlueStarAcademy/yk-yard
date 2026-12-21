@@ -242,9 +242,10 @@ body {
 
 .yk-defense-office {
   position: absolute;
-  left: 50%;
-  bottom: 4px;
-  transform: translateX(-50%);
+  left: auto;
+  right: 8px;
+  bottom: 8px;
+  transform: none;
   border: 3px solid #1f2937;
   border-radius: 12px;
   background: #fff7ed;
@@ -256,26 +257,28 @@ body {
 
 .yk-defense-work {
   position: absolute;
-  width: 22px;
-  height: 22px;
-  margin-left: -11px;
-  margin-top: -11px;
+  min-width: 36px;
+  height: 18px;
+  margin-left: -18px;
+  margin-top: -9px;
+  padding: 0 4px;
   border: 2px solid #1f2937;
   border-radius: 8px;
   color: #fff7ed;
-  font-size: 10px;
+  font-size: 8px;
   font-weight: 800;
   display: grid;
   place-items: center;
-  z-index: 3;
+  z-index: 5;
   pointer-events: none;
+  white-space: nowrap;
 }
 
 .yk-defense-work.is-boss {
-  width: 30px;
-  height: 30px;
-  margin-left: -15px;
-  margin-top: -15px;
+  min-width: 64px;
+  height: 22px;
+  margin-left: -32px;
+  margin-top: -11px;
   border-radius: 999px;
   background: #7f1d1d;
 }

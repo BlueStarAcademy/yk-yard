@@ -11,6 +11,7 @@ import {
   REPLACE_COST,
   STRENGTHEN_COST,
   SUMMON_COST,
+  WAVE_BOSSES,
   WORK_META,
   applyDefenseAction,
   canMerge,
@@ -223,6 +224,23 @@ export function DefenseClient() {
     );
   }
 
+  function callBoss() {
+    const current = battleRef.current;
+    if (!current) return;
+    const name = current.callName;
+    if (!commit({ atMs: current.timeMs, type: "callBoss" })) {
+      const wait = Math.max(0, Math.ceil(((battleRef.current?.nextCallAt ?? 0) - (battleRef.current?.timeMs ?? 0)) / 1000));
+      setHint(
+        current.works.some((work) => work.called)
+          ? "소환한 보스를 먼저 처리하세요"
+          : `보스 소환까지 ${Math.floor(wait / 60)}분 ${wait % 60}초`,
+      );
+      setBattle(snapshot(current));
+      return;
+    }
+    setHint(`${name} 소환 · 처치하면 추가 골드와 다이아 · 다음 소환은 3분 뒤`);
+  }
+
   const pathPoints = DEFENSE_PATH.map((point) => `${point.x},${point.y}`).join(" ");
   const selectedUnit = battle?.units.find((unit) => unit.slot === selectedSlot);
 
@@ -233,7 +251,10 @@ export function DefenseClient() {
           <p className="text-xs font-black text-[var(--yk-red)]">YK건기 기지 방어</p>
           <h1 className="text-base font-black">
             웨이브 {battle?.wave ?? 1}/{DEFENSE_WAVES}
-            {isBossWave(battle?.wave ?? 1) ? " · 보스" : ""}
+            {isBossWave(battle?.wave ?? 1) ? ` · ${WAVE_BOSSES[battle?.wave ?? 1] ?? "보스"}` : ""}
+            {battle?.works.some((work) => work.called)
+              ? ` · ${battle.works.find((work) => work.called)?.name}`
+              : ""}
           </h1>
           <p className="text-xs font-bold">
             사무소 {battle?.officeHp ?? loadout?.officeHp ?? 0}/{battle?.officeMax ?? loadout?.officeHp ?? 0}
@@ -249,18 +270,20 @@ export function DefenseClient() {
         </svg>
         {battle?.works.map((work) => {
           const point = pointOnPath(work.progress);
+          const lane = work.boss ? -1 : (work.id % 3) - 1;
+          const lift = work.boss ? 6.2 : lane * 4.2;
           return (
             <div
               key={work.id}
               className={`yk-defense-work${work.boss ? " is-boss" : ""}`}
               style={{
                 left: `${point.x}%`,
-                top: `${point.y}%`,
+                top: `${Math.max(4, Math.min(96, point.y + lift))}%`,
                 background: WORK_META[work.kind].color,
               }}
-              title={work.boss ? `보스 ${WORK_META[work.kind].name}` : WORK_META[work.kind].name}
+              title={`${work.name} · ${WORK_META[work.kind].name}`}
             >
-              {work.boss ? "보" : WORK_META[work.kind].name.slice(0, 1)}
+              {work.name}
             </div>
           );
         })}
@@ -331,7 +354,7 @@ export function DefenseClient() {
             </button>
           ))}
         </div>
-        <div className="yk-choice-row mt-1 pl-8">
+        <div className="yk-choice-row mt-1 pl-16">
           <button type="button" className="yk-btn text-xs" onClick={() => diamondAction("replace")} disabled={!selectedUnit}>
             교체 · 다이아 {REPLACE_COST}
           </button>
@@ -342,6 +365,13 @@ export function DefenseClient() {
             disabled={!selectedUnit || selectedUnit.level >= MATCH_LEVEL_MAX}
           >
             강화 · 다이아 {STRENGTHEN_COST}
+          </button>
+          <button type="button" className="yk-btn yk-btn-red text-xs" onClick={callBoss}>
+            보스 소환
+            <br />
+            {(battle?.nextCallAt ?? 0) > (battle?.timeMs ?? 0)
+              ? `${Math.ceil(((battle?.nextCallAt ?? 0) - (battle?.timeMs ?? 0)) / 1000)}초`
+              : battle?.callName ?? "3분마다"}
           </button>
         </div>
         <p className="mt-1 px-1 text-center text-[11px] font-bold leading-tight text-slate-800">{hint}</p>

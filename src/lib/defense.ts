@@ -13,6 +13,7 @@ export const STRENGTHEN_COST = 3;
 export const MATCH_LEVEL_MAX = 5;
 export const SLOT_COUNT = 20;
 export const BOSS_WAVES = [20, 40, 60, 80] as const;
+export const BOSS_CALL_COOLDOWN_MS = 180000;
 
 export const WORK_KINDS = ["dirt", "rock", "steel", "pave", "rubble"] as const;
 export type WorkKind = (typeof WORK_KINDS)[number];
@@ -28,40 +29,67 @@ export const WORK_META: Record<WorkKind, { name: string; color: string }> = {
 export const LEVEL_NAMES = ["", "일반", "숙련", "전문", "특급", "명장"] as const;
 
 export const DEFENSE_PATH = [
-  { x: 12, y: 7 },
-  { x: 88, y: 7 },
-  { x: 88, y: 25 },
-  { x: 12, y: 25 },
-  { x: 12, y: 45 },
-  { x: 88, y: 45 },
-  { x: 88, y: 65 },
-  { x: 12, y: 65 },
-  { x: 12, y: 84 },
-  { x: 50, y: 84 },
-  { x: 50, y: 96 },
+  { x: 8, y: 6 },
+  { x: 62, y: 6 },
+  { x: 90, y: 16 },
+  { x: 90, y: 32 },
+  { x: 68, y: 32 },
+  { x: 46, y: 18 },
+  { x: 22, y: 18 },
+  { x: 8, y: 32 },
+  { x: 8, y: 50 },
+  { x: 28, y: 50 },
+  { x: 50, y: 38 },
+  { x: 74, y: 48 },
+  { x: 92, y: 62 },
+  { x: 74, y: 76 },
+  { x: 48, y: 64 },
+  { x: 24, y: 74 },
+  { x: 10, y: 88 },
+  { x: 36, y: 94 },
+  { x: 64, y: 88 },
+  { x: 50, y: 97 },
 ] as const;
 
 export const DEFENSE_SLOTS = [
-  { id: 0, x: 28, y: 16 },
-  { id: 1, x: 46, y: 16 },
-  { id: 2, x: 64, y: 16 },
-  { id: 3, x: 78, y: 16 },
-  { id: 4, x: 22, y: 35 },
-  { id: 5, x: 38, y: 35 },
-  { id: 6, x: 54, y: 35 },
-  { id: 7, x: 72, y: 35 },
-  { id: 8, x: 28, y: 55 },
-  { id: 9, x: 46, y: 55 },
-  { id: 10, x: 64, y: 55 },
-  { id: 11, x: 78, y: 55 },
-  { id: 12, x: 22, y: 74 },
-  { id: 13, x: 38, y: 74 },
-  { id: 14, x: 62, y: 74 },
-  { id: 15, x: 78, y: 74 },
-  { id: 16, x: 24, y: 92 },
-  { id: 17, x: 38, y: 92 },
-  { id: 18, x: 64, y: 92 },
-  { id: 19, x: 78, y: 92 },
+  { id: 0, x: 16, y: 12 },
+  { id: 1, x: 40, y: 12 },
+  { id: 2, x: 60, y: 12 },
+  { id: 3, x: 80, y: 22 },
+  { id: 4, x: 56, y: 26 },
+  { id: 5, x: 34, y: 26 },
+  { id: 6, x: 14, y: 32 },
+  { id: 7, x: 12, y: 48 },
+  { id: 8, x: 48, y: 46 },
+  { id: 9, x: 78, y: 40 },
+  { id: 10, x: 84, y: 58 },
+  { id: 11, x: 64, y: 58 },
+  { id: 12, x: 40, y: 56 },
+  { id: 13, x: 18, y: 60 },
+  { id: 14, x: 34, y: 66 },
+  { id: 15, x: 58, y: 72 },
+  { id: 16, x: 80, y: 68 },
+  { id: 17, x: 18, y: 80 },
+  { id: 18, x: 32, y: 90 },
+  { id: 19, x: 56, y: 92 },
+] as const;
+
+const MOB_NAMES = ["김대리", "이실장", "박과장", "최주임", "정부장", "한사원", "윤인턴", "오반장", "서기사", "문소장"];
+
+export const WAVE_BOSSES: Record<number, string> = {
+  20: "야근의 김부장",
+  40: "잔업의 이본부장",
+  60: "마감의 박이사",
+  80: "준공왕 최사장",
+};
+
+export const CALL_BOSSES = [
+  "무단침입 최순찰",
+  "민원폭탄 정주무관",
+  "돌관공사 강현장소장",
+  "안전점검 윤감사관",
+  "설계변경 송팀장",
+  "준공반려 배수석",
 ] as const;
 
 const AFFINITY: Record<string, Record<WorkKind, number>> = {
@@ -105,7 +133,8 @@ export type DefenseAction =
   | { atMs: number; type: "merge"; from: number; to: number }
   | { atMs: number; type: "move"; from: number; to: number }
   | { atMs: number; type: "replace"; slot: number }
-  | { atMs: number; type: "strengthen"; slot: number };
+  | { atMs: number; type: "strengthen"; slot: number }
+  | { atMs: number; type: "callBoss" };
 
 export type DefenseMachine = {
   brandId: string;
@@ -132,7 +161,9 @@ export type WorkItem = {
   id: number;
   wave: number;
   kind: WorkKind;
+  name: string;
   boss: boolean;
+  called: boolean;
   hp: number;
   maxHp: number;
   progress: number;
@@ -160,7 +191,10 @@ export type DefenseBattle = {
   diamonds: number;
   wave: number;
   wavesCleared: number;
-  queue: Array<{ kind: WorkKind; boss: boolean }>;
+  queue: Array<{ kind: WorkKind; boss: boolean; name: string }>;
+  nextCallAt: number;
+  calledCount: number;
+  callName: string;
   nextSpawnAt: number;
   works: WorkItem[];
   catalog: DefenseMachine[];
@@ -226,20 +260,33 @@ export function isBossWave(wave: number) {
   return (BOSS_WAVES as readonly number[]).includes(wave);
 }
 
+function mobName(wave: number, index: number) {
+  return MOB_NAMES[(wave + index - 1) % MOB_NAMES.length];
+}
+
 function waveQueue(wave: number) {
   if (isBossWave(wave)) {
     const kind = KIND_CYCLE[(wave / 20 - 1) % KIND_CYCLE.length];
     return [
-      ...Array.from({ length: 5 }, () => ({ kind, boss: false })),
-      { kind, boss: true },
-      ...Array.from({ length: 4 }, () => ({ kind: KIND_CYCLE[wave % KIND_CYCLE.length], boss: false })),
+      ...Array.from({ length: 5 }, (_, index) => ({ kind, boss: false, name: mobName(wave, index) })),
+      { kind, boss: true, name: WAVE_BOSSES[wave] ?? "현장 보스" },
+      ...Array.from({ length: 4 }, (_, index) => ({
+        kind: KIND_CYCLE[wave % KIND_CYCLE.length],
+        boss: false,
+        name: mobName(wave, index + 5),
+      })),
     ];
   }
   const count = 5 + Math.floor((wave - 1) / 10);
   return Array.from({ length: count }, (_, index) => ({
     kind: KIND_CYCLE[(wave + index) % KIND_CYCLE.length],
     boss: false,
+    name: mobName(wave, index),
   }));
+}
+
+export function nextCallBossName(calledCount: number) {
+  return CALL_BOSSES[Math.min(calledCount, CALL_BOSSES.length - 1)];
 }
 
 function nextRand(battle: DefenseBattle) {
@@ -270,6 +317,9 @@ export function createDefenseBattle(loadout: DefenseLoadout): DefenseBattle {
     wave: 1,
     wavesCleared: 0,
     queue: waveQueue(1),
+    nextCallAt: 0,
+    calledCount: 0,
+    callName: nextCallBossName(0),
     nextSpawnAt: 900,
     works: [],
     catalog: loadout.machines,
@@ -283,20 +333,25 @@ export function createDefenseBattle(loadout: DefenseLoadout): DefenseBattle {
   };
 }
 
-function spawnWork(battle: DefenseBattle, entry: { kind: WorkKind; boss: boolean }) {
+function spawnWork(battle: DefenseBattle, entry: { kind: WorkKind; boss: boolean; name: string; called?: boolean }) {
   const wave = battle.wave;
   const base = 10 + wave * 1.35 + (entry.kind === "rock" || entry.kind === "steel" ? 4 : 0);
-  const maxHp = entry.boss ? Math.round(base * (6 + wave / 25)) : Math.round(base);
+  const called = Boolean(entry.called);
+  const maxHp = entry.boss
+    ? Math.round(base * (called ? 3.4 + battle.calledCount * 0.45 : 6 + wave / 25))
+    : Math.round(base);
   battle.works.push({
     id: battle.nextWorkId++,
     wave,
     kind: entry.kind,
+    name: entry.name,
     boss: entry.boss,
+    called,
     hp: maxHp,
     maxHp,
     progress: 0,
-    speed: entry.boss ? 3.4 + wave * 0.012 : 5.4 + wave * 0.018,
-    hit: entry.boss ? 16 : entry.kind === "steel" ? 5 : 3,
+    speed: called ? 3.1 + wave * 0.01 : entry.boss ? 3.4 + wave * 0.012 : 5.4 + wave * 0.018,
+    hit: entry.boss ? (called ? 12 : 16) : entry.kind === "steel" ? 5 : 3,
     slowUntil: 0,
   });
 }
@@ -322,7 +377,7 @@ function chooseWork(battle: DefenseBattle, unit: DefenseUnit) {
 
 function grantClear(battle: DefenseBattle, work: WorkItem) {
   battle.cleared += 1;
-  battle.gold += work.boss ? 28 + battle.wave : 3 + Math.floor(battle.wave / 12);
+  battle.gold += work.called ? 36 + battle.calledCount * 8 : work.boss ? 28 + battle.wave : 3 + Math.floor(battle.wave / 12);
   if (work.boss) battle.diamonds += 2;
 }
 
@@ -385,6 +440,21 @@ export function applyDefenseAction(battle: DefenseBattle, action: DefenseAction)
     unit.brandId = rolled.brandId;
     unit.brandKo = rolled.brandKo;
     unit.skill = rolled.skill;
+    return true;
+  }
+  if (action.type === "callBoss") {
+    if (battle.timeMs < battle.nextCallAt) return false;
+    if (battle.works.some((work) => work.called && work.hp > 0)) return false;
+    const name = nextCallBossName(battle.calledCount);
+    battle.calledCount += 1;
+    battle.callName = nextCallBossName(battle.calledCount);
+    battle.nextCallAt = battle.timeMs + BOSS_CALL_COOLDOWN_MS;
+    spawnWork(battle, {
+      kind: KIND_CYCLE[battle.calledCount % KIND_CYCLE.length],
+      boss: true,
+      called: true,
+      name,
+    });
     return true;
   }
   const unit = unitAt(battle, action.slot);
@@ -452,15 +522,25 @@ export function stepDefense(battle: DefenseBattle, dtMs: number) {
     return battle;
   }
 
-  if (battle.queue.length === 0 && battle.works.length === 0) {
-    battle.wavesCleared = battle.wave;
-    battle.gold += 8 + Math.floor(battle.wave / 4);
-    if (battle.wave % 10 === 0) battle.diamonds += 1;
+  if (battle.queue.length === 0 && battle.works.every((work) => work.called)) {
     if (battle.wave >= DEFENSE_WAVES) {
+      if (battle.works.length > 0) {
+        if (battle.timeMs >= DEFENSE_MAX_MS) {
+          battle.done = true;
+          battle.success = false;
+        }
+        return battle;
+      }
+      battle.wavesCleared = battle.wave;
+      battle.gold += 8 + Math.floor(battle.wave / 4);
+      if (battle.wave % 10 === 0) battle.diamonds += 1;
       battle.done = true;
       battle.success = true;
       return battle;
     }
+    battle.wavesCleared = battle.wave;
+    battle.gold += 8 + Math.floor(battle.wave / 4);
+    if (battle.wave % 10 === 0) battle.diamonds += 1;
     battle.wave += 1;
     battle.queue = waveQueue(battle.wave);
     battle.nextSpawnAt = battle.timeMs + 700;

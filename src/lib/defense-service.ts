@@ -140,8 +140,8 @@ export async function finishDefense(
       if (action.type === "summon" && typeof action.brandId === "string" && slotOk(action.slot)) {
         return [{ atMs, type: "summon", brandId: action.brandId, slot: action.slot }];
       }
-      if ((action.type === "merge" || action.type === "move") && slotOk(action.from) && slotOk(action.to)) {
-        return [{ atMs, type: action.type, from: action.from, to: action.to }];
+      if (action.type === "merge" && slotOk(action.from) && slotOk(action.to)) {
+        return [{ atMs, type: "merge", from: action.from, to: action.to }];
       }
       if ((action.type === "replace" || action.type === "strengthen") && slotOk(action.slot)) {
         return [{ atMs, type: action.type, slot: action.slot }];

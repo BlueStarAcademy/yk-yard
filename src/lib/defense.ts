@@ -425,11 +425,7 @@ export function applyDefenseAction(battle: DefenseBattle, action: DefenseAction)
     return true;
   }
   if (action.type === "move") {
-    const unit = unitAt(battle, action.from);
-    if (!unit || action.from === action.to) return false;
-    if (!DEFENSE_SLOTS.some((slot) => slot.id === action.to) || unitAt(battle, action.to)) return false;
-    unit.slot = action.to;
-    return true;
+    return false;
   }
   if (action.type === "merge") {
     const from = unitAt(battle, action.from);

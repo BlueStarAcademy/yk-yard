@@ -145,10 +145,8 @@ export function DefenseClient() {
     const target = unitOn(to);
     if (!source) return;
     if (!target) {
-      if (commit({ atMs: current.timeMs, type: "move", from, to })) {
-        setSelectedSlot(to);
-        setHint(`${source.brandKo} 장비를 옮겼습니다`);
-      }
+      setSelectedSlot(from);
+      setHint("배치한 중장비는 옮길 수 없습니다");
       return;
     }
     if (canMerge(source, target)) {
@@ -177,7 +175,7 @@ export function DefenseClient() {
       }
       setShopSlot(null);
       setSelectedSlot(slot);
-      setHint(`${occupant.brandKo} ${LEVEL_NAMES[occupant.level]} · ${occupant.skill} · 끌어서 합성하거나 다이아로 교체·강화`);
+      setHint(`${occupant.brandKo} ${LEVEL_NAMES[occupant.level]} · ${occupant.skill} · 같은 장비에 끌어 합성하거나 다이아로 교체·강화`);
       return;
     }
     setSelectedSlot(slot);

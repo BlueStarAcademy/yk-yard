@@ -34,10 +34,10 @@ export const WORK_KINDS = ["dirt", "rock", "steel", "pave", "rubble"] as const;
 export type WorkKind = (typeof WORK_KINDS)[number];
 
 export const WORK_META: Record<WorkKind, { name: string; color: string }> = {
-  dirt: { name: "흙더미", color: "#b45309" },
-  rock: { name: "암석", color: "#6b7280" },
-  steel: { name: "철골", color: "#334155" },
-  pave: { name: "포장면", color: "#111827" },
+  dirt: { name: "흙", color: "#b45309" },
+  rock: { name: "석재", color: "#6b7280" },
+  steel: { name: "철재", color: "#334155" },
+  pave: { name: "포장", color: "#111827" },
   rubble: { name: "잔해", color: "#92400e" },
 };
 
@@ -88,8 +88,6 @@ export const DEFENSE_SLOTS = [
   { id: 18, x: 32, y: 90 },
   { id: 19, x: 56, y: 92 },
 ] as const;
-
-const MOB_NAMES = ["김대리", "이실장", "박과장", "최주임", "정부장", "한사원", "윤인턴", "오반장", "서기사", "문소장"];
 
 export const WAVE_BOSSES: Record<number, string> = {
   20: "야근의 김부장",
@@ -277,29 +275,31 @@ export function isBossWave(wave: number) {
   return (BOSS_WAVES as readonly number[]).includes(wave);
 }
 
-function mobName(wave: number, index: number) {
-  return MOB_NAMES[(wave + index - 1) % MOB_NAMES.length];
+function materialName(kind: WorkKind) {
+  return WORK_META[kind].name;
 }
 
 function waveQueue(wave: number) {
   if (isBossWave(wave)) {
     const kind = KIND_CYCLE[(wave / 20 - 1) % KIND_CYCLE.length];
     return [
-      ...Array.from({ length: 5 }, (_, index) => ({ kind, boss: false, name: mobName(wave, index) })),
+      ...Array.from({ length: 5 }, () => ({ kind, boss: false, name: materialName(kind) })),
       { kind, boss: true, name: WAVE_BOSSES[wave] ?? "현장 보스" },
-      ...Array.from({ length: 4 }, (_, index) => ({
-        kind: KIND_CYCLE[wave % KIND_CYCLE.length],
-        boss: false,
-        name: mobName(wave, index + 5),
-      })),
+      ...Array.from({ length: 4 }, () => {
+        const nextKind = KIND_CYCLE[wave % KIND_CYCLE.length];
+        return { kind: nextKind, boss: false, name: materialName(nextKind) };
+      }),
     ];
   }
   const count = 5 + Math.floor((wave - 1) / 10);
-  return Array.from({ length: count }, (_, index) => ({
-    kind: KIND_CYCLE[(wave + index) % KIND_CYCLE.length],
-    boss: false,
-    name: mobName(wave, index),
-  }));
+  return Array.from({ length: count }, (_, index) => {
+    const kind = KIND_CYCLE[(wave + index) % KIND_CYCLE.length];
+    return {
+      kind,
+      boss: false,
+      name: materialName(kind),
+    };
+  });
 }
 
 export function nextCallBossName(calledCount: number) {

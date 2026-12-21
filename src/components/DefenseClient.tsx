@@ -23,6 +23,7 @@ import {
   type DefenseBattle,
   type DefenseLoadout,
 } from "@/src/lib/defense";
+import { DefenseWorkSprite } from "@/src/components/DefenseWorkSprite";
 
 type FinishResult = {
   success: boolean;
@@ -268,22 +269,22 @@ export function DefenseClient() {
         {battle?.works.map((work) => {
           const point = pointOnPath(work.progress);
           const lane = work.boss ? -1 : (work.id % 3) - 1;
-          const lift = work.boss ? 6.2 : lane * 4.2;
+          const lift = work.boss ? 7.4 : lane * 5.4;
           return (
             <div
               key={work.id}
-              className={`yk-defense-work${work.boss ? " is-boss" : ""}`}
+              className={`yk-defense-work${work.boss ? " is-boss" : ""} is-${work.kind}`}
               style={{
                 left: `${point.x}%`,
                 top: `${Math.max(4, Math.min(96, point.y + lift))}%`,
-                background: WORK_META[work.kind].color,
               }}
-              title={`${work.name} · ${WORK_META[work.kind].name} · ${Math.max(0, Math.ceil(work.hp))}/${work.maxHp}`}
+              title={`${work.name} · ${Math.max(0, Math.ceil(work.hp))}/${work.maxHp}`}
             >
               <span className="yk-defense-hp" aria-hidden="true">
                 <span style={{ width: `${Math.max(0, Math.min(100, (work.hp / work.maxHp) * 100))}%` }} />
               </span>
-              {work.name}
+              <DefenseWorkSprite kind={work.kind} boss={work.boss} />
+              <span className="yk-defense-work-name">{work.boss ? work.name : WORK_META[work.kind].name}</span>
             </div>
           );
         })}

@@ -64,6 +64,7 @@ export function JobClient({ jobId }: { jobId: JobId }) {
   const [marker, setMarker] = useState(0);
   const [flash, setFlash] = useState<"perfect" | "good" | "miss" | null>(null);
   const [popup, setPopup] = useState("");
+  const [gaugeReady, setGaugeReady] = useState(true);
   const [result, setResult] = useState<FinishResult | null>(null);
   const [startError, setStartError] = useState("");
   const [haul, setHaul] = useState({ dirt: 0, gravel: 0, steel: 0 });
@@ -73,7 +74,8 @@ export function JobClient({ jobId }: { jobId: JobId }) {
   const started = useRef(false);
   const dir = useRef(1);
   const pos = useRef(0);
-  const lock = useRef(false);
+  const cycleReady = useRef(true);
+  const inputBusy = useRef(false);
   const powerRef = useRef(power);
   const loadsRef = useRef(0);
   const perfectsRef = useRef(0);
@@ -135,29 +137,30 @@ export function JobClient({ jobId }: { jobId: JobId }) {
   }, [jobId]);
 
   useEffect(() => {
-    if (job.mode !== "timing" && job.mode !== "crush") return;
     let raf = 0;
     let last = performance.now();
     const tick = (t: number) => {
       const dt = Math.min(48, t - last);
       last = t;
-      if (!lock.current) {
-        const speed = 1 / Math.max(900, powerRef.current.sweepMs);
-        pos.current += dir.current * speed * dt;
-        if (pos.current >= 1) {
-          pos.current = 1;
-          dir.current = -1;
-        } else if (pos.current <= 0) {
-          pos.current = 0;
-          dir.current = 1;
+      const speed = 1 / Math.max(900, powerRef.current.sweepMs);
+      pos.current += dir.current * speed * dt;
+      if (pos.current >= 1) {
+        pos.current = 1;
+        dir.current = -1;
+        if (!cycleReady.current) {
+          cycleReady.current = true;
+          setGaugeReady(true);
         }
+      } else if (pos.current <= 0) {
+        pos.current = 0;
+        dir.current = 1;
       }
       setMarker(pos.current);
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [job.mode]);
+  }, [jobId]);
 
   function showGrade(grade: "perfect" | "good" | "miss") {
     setFlash(grade);
@@ -193,18 +196,26 @@ export function JobClient({ jobId }: { jobId: JobId }) {
     setLoads(nextLoads);
     setPerfects(nextPerfects);
     setGoods(nextGoods);
-      promptAt.current = nowMs();
+    promptAt.current = nowMs();
     if (nextLoads >= targetLoads) void finish(nextLoads, nextPerfects, nextGoods);
   }
 
+  function restartGauge() {
+    pos.current = 0;
+    dir.current = 1;
+    cycleReady.current = false;
+    setGaugeReady(false);
+    setMarker(0);
+  }
+
   function strike() {
-    if (result || lock.current || finishing.current || !sessionId) return;
+    if (result || finishing.current || !sessionId || inputBusy.current) return;
+    inputBusy.current = true;
+    window.setTimeout(() => {
+      inputBusy.current = false;
+    }, 180);
     const hitAt = pos.current;
     const { perfectWindow, goodWindow } = powerRef.current;
-    lock.current = true;
-    window.setTimeout(() => {
-      lock.current = false;
-    }, 320);
 
     const dist = Math.abs(hitAt - 0.5);
     let grade: "perfect" | "good" | "miss" = "miss";
@@ -213,10 +224,11 @@ export function JobClient({ jobId }: { jobId: JobId }) {
     showGrade(grade);
     if (grade === "miss") return;
     acceptHit(grade);
+    restartGauge();
   }
 
   function choose(ok: boolean) {
-    if (result || finishing.current || !sessionId) return;
+    if (result || finishing.current || !sessionId || !cycleReady.current) return;
     if (!ok) {
       showGrade("miss");
       return;
@@ -224,9 +236,11 @@ export function JobClient({ jobId }: { jobId: JobId }) {
     const quick = nowMs() - promptAt.current <= 1400;
     showGrade(quick ? "perfect" : "good");
     acceptHit(quick ? "perfect" : "good");
+    restartGauge();
   }
 
   function loadMaterial(material: MaterialId) {
+    if (!cycleReady.current) return;
     if (material !== haulNeed) {
       choose(false);
       return;
@@ -265,7 +279,7 @@ export function JobClient({ jobId }: { jobId: JobId }) {
         <div className="yk-hud px-3 py-2">
           <p className="text-xs font-black text-[var(--yk-red)]">YK건기 현장</p>
           <h1 className="text-lg font-black">{job.name}</h1>
-          <p className="text-sm font-bold">
+          <p className="text-sm font-bold" data-loads={loads}>
             {job.hint} · {loads}/{targetLoads} · 퍼펙트 {perfects}
           </p>
         </div>
@@ -275,8 +289,8 @@ export function JobClient({ jobId }: { jobId: JobId }) {
       {popup ? <div className={`yk-grade yk-grade-${popup.toLowerCase()}`}>{popup}</div> : null}
 
       <div className="absolute inset-x-0 bottom-0 p-3">
-        {job.mode === "timing" ? (
-          <div className="yk-gauge mb-2" aria-hidden>
+        {job.mode === "timing" || job.mode === "stack" || job.mode === "haul" ? (
+          <div className="yk-gauge mb-2" aria-hidden data-marker={marker.toFixed(3)}>
             <div className="yk-gauge-good" style={{ left: `${goodLeft}%`, width: `${goodWidth}%` }} />
             <div className="yk-gauge-gold" style={{ left: `${goldLeft}%`, width: `${goldWidth}%` }} />
             <div className="yk-gauge-marker" style={{ left: `${marker * 100}%` }} />
@@ -284,7 +298,7 @@ export function JobClient({ jobId }: { jobId: JobId }) {
         ) : null}
 
         {job.mode === "crush" ? (
-          <div className="yk-crush mb-2" aria-hidden>
+          <div className="yk-crush mb-2" aria-hidden data-marker={marker.toFixed(3)}>
             <div className="yk-crush-target" />
             <div className="yk-crush-ring" style={{ width: ring, height: ring }} />
           </div>
@@ -334,11 +348,15 @@ export function JobClient({ jobId }: { jobId: JobId }) {
           </div>
         ) : null}
 
-        <p className="mt-2 text-center text-xs font-bold text-slate-800">
+        <p className="mt-2 text-center text-xs font-bold text-slate-800" data-gauge-ready={gaugeReady ? "1" : "0"}>
           {job.mode === "stack"
-            ? `다음은 ${STACK_SLOTS[slot]} 자리`
+            ? gaugeReady
+              ? `다음은 ${STACK_SLOTS[slot]} 자리`
+              : "게이지가 처음부터 다시 흐릅니다"
             : job.mode === "haul"
-              ? `다음 짐 · ${MATERIAL_META[haulNeed].name}`
+              ? gaugeReady
+                ? `다음 짐 · ${MATERIAL_META[haulNeed].name}`
+                : "게이지가 처음부터 다시 흐릅니다"
               : `이 현장에서는 ${job.materialLabel}${job.materialLabel === "골재" ? "를" : "을"} 모읍니다`}
         </p>
       </div>

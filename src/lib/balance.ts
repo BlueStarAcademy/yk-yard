@@ -42,7 +42,7 @@ export const JOBS = {
     rewards: cost(1, 0, 0),
     materialLabel: "흙",
     mode: "timing",
-    hint: "금색 구간에 맞춰 굴착합니다",
+    hint: "금색 구간에 맞춰 굴착하고, 한 번 실으면 게이지가 처음부터 다시 흐릅니다",
     minClearMs: 7000,
   },
   "crush-gravel": {
@@ -57,7 +57,7 @@ export const JOBS = {
     rewards: cost(0, 1, 0),
     materialLabel: "골재",
     mode: "crush",
-    hint: "원이 목표에 겹칠 때 바위를 깹니다",
+    hint: "원이 목표에 겹칠 때 깨고, 한 번 실으면 게이지가 처음부터 다시 흐릅니다",
     minClearMs: 7000,
   },
   "stack-steel": {
@@ -72,7 +72,7 @@ export const JOBS = {
     rewards: cost(0, 0, 1),
     materialLabel: "철근",
     mode: "stack",
-    hint: "표시된 자리에 철근을 순서대로 올립니다",
+    hint: "표시된 자리에 철근을 올리고, 한 번 실으면 게이지가 처음부터 다시 흐릅니다",
     minClearMs: 4000,
   },
   "outer-haul": {
@@ -87,7 +87,7 @@ export const JOBS = {
     rewards: cost(0.6, 0.45, 0.35),
     materialLabel: "혼합 재료",
     mode: "haul",
-    hint: "불빛에 맞는 재료를 트럭에 나눠 싣습니다",
+    hint: "불빛에 맞는 재료를 싣고, 한 번 실으면 게이지가 처음부터 다시 흐릅니다",
     minClearMs: 4500,
   },
 } as const;

@@ -1,0 +1,68 @@
+import NextAuth from "next-auth";
+import Credentials from "next-auth/providers/credentials";
+import bcrypt from "bcryptjs";
+import { prisma } from "./prisma";
+
+declare module "next-auth" {
+  interface Session {
+    user: {
+      id: string;
+      loginId: string;
+      nickname: string;
+      email?: string | null;
+    };
+  }
+
+  interface User {
+    id: string;
+    loginId: string;
+    nickname: string;
+  }
+}
+
+export const { handlers, auth, signIn, signOut } = NextAuth({
+  trustHost: true,
+  secret: process.env.AUTH_SECRET,
+  session: { strategy: "jwt" },
+  pages: { signIn: "/login" },
+  cookies: {
+    sessionToken: {
+      name: "yk-base.session-token",
+      options: { httpOnly: true, sameSite: "lax", path: "/", secure: false },
+    },
+  },
+  providers: [
+    Credentials({
+      credentials: {
+        loginId: { label: "아이디", type: "text" },
+        password: { label: "비밀번호", type: "password" },
+      },
+      authorize: async (credentials) => {
+        const loginId = String(credentials?.loginId ?? "").trim();
+        const password = String(credentials?.password ?? "");
+        if (!loginId || !password) return null;
+        const user = await prisma.user.findUnique({ where: { loginId } });
+        if (!user) return null;
+        const ok = await bcrypt.compare(password, user.passwordHash);
+        if (!ok) return null;
+        return { id: user.id, loginId: user.loginId, nickname: user.nickname };
+      },
+    }),
+  ],
+  callbacks: {
+    jwt({ token, user }) {
+      if (user) {
+        token.sub = user.id;
+        token.loginId = user.loginId;
+        token.nickname = user.nickname;
+      }
+      return token;
+    },
+    session({ session, token }) {
+      session.user.id = String(token.sub ?? "");
+      session.user.loginId = String(token.loginId ?? "");
+      session.user.nickname = String(token.nickname ?? "");
+      return session;
+    },
+  },
+});

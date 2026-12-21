@@ -1,0 +1,80 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["yk_base"]
+}
+
+model User {
+  id           String   @id @default(cuid())
+  loginId      String   @unique
+  passwordHash String
+  nickname     String
+  createdAt    DateTime @default(now())
+  yard         Yard?
+
+  @@schema("yk_base")
+}
+
+model Yard {
+  id                 String     @id @default(cuid())
+  userId             String     @unique
+  user               User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  materials          Int        @default(48)
+  officeLevel        Int        @default(1)
+  hangarLevel        Int        @default(1)
+  workshopLevel      Int        @default(1)
+  warehouseLevel     Int        @default(1)
+  excavatorLevel     Int        @default(1)
+  officeUpgradeAt    DateTime?
+  hangarUpgradeAt    DateTime?
+  workshopUpgradeAt  DateTime?
+  warehouseUpgradeAt DateTime?
+  excavatorUpgradeAt DateTime?
+  officeBuilt        Boolean    @default(true)
+  hangarBuilt        Boolean    @default(false)
+  workshopBuilt      Boolean    @default(false)
+  warehouseBuilt     Boolean    @default(false)
+  layoutMigrated     Boolean    @default(false)
+  unlockedRegions    String[]   @default(["starter"])
+  idleBank           Int        @default(0)
+  lastIdleAt         DateTime   @default(now())
+  lastCollectedAt    DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+  jobRuns            JobRun[]
+  jobBests           JobBest[]
+
+  @@schema("yk_base")
+}
+
+model JobRun {
+  id         String    @id @default(cuid())
+  yardId     String
+  yard       Yard      @relation(fields: [yardId], references: [id], onDelete: Cascade)
+  jobId      String
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+  clearedMs  Int?
+  reward     Int       @default(0)
+  loads      Int       @default(0)
+  perfects   Int       @default(0)
+  goods      Int       @default(0)
+
+  @@index([yardId, jobId])
+  @@schema("yk_base")
+}
+
+model JobBest {
+  id        String   @id @default(cuid())
+  yardId    String
+  yard      Yard     @relation(fields: [yardId], references: [id], onDelete: Cascade)
+  jobId     String
+  bestMs    Int
+  updatedAt DateTime @updatedAt
+
+  @@unique([yardId, jobId])
+  @@schema("yk_base")
+}

@@ -58,6 +58,7 @@ export function DefenseClient() {
   const finishing = useRef(false);
   const started = useRef(false);
   const skipClick = useRef(false);
+  const dragFromRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (started.current) return;
@@ -161,7 +162,7 @@ export function DefenseClient() {
       }
       return;
     }
-    setHint("같은 레벨의 같은 중장비끼리만 합성됩니다");
+    setHint("같은 레벨의 같은 장비끼리만 합성됩니다");
   }
 
   function tapSlot(slot: number) {
@@ -169,13 +170,9 @@ export function DefenseClient() {
     if (!current || current.done) return;
     const occupant = unitOn(slot);
     if (occupant) {
-      if (selectedSlot != null && selectedSlot !== slot) {
-        tryDrop(selectedSlot, slot);
-        return;
-      }
       setShopSlot(null);
       setSelectedSlot(slot);
-      setHint(`${occupant.brandKo} ${LEVEL_NAMES[occupant.level]} · ${occupant.skill} · 같은 장비에 끌어 합성하거나 다이아로 교체·강화`);
+      setHint(`${occupant.brandKo} ${LEVEL_NAMES[occupant.level]} · ${occupant.skill} · 같은 장비끼리 끌어 합성하거나 다이아로 교체·강화`);
       return;
     }
     setSelectedSlot(slot);
@@ -281,8 +278,11 @@ export function DefenseClient() {
                 top: `${Math.max(4, Math.min(96, point.y + lift))}%`,
                 background: WORK_META[work.kind].color,
               }}
-              title={`${work.name} · ${WORK_META[work.kind].name}`}
+              title={`${work.name} · ${WORK_META[work.kind].name} · ${Math.max(0, Math.ceil(work.hp))}/${work.maxHp}`}
             >
+              <span className="yk-defense-hp" aria-hidden="true">
+                <span style={{ width: `${Math.max(0, Math.min(100, (work.hp / work.maxHp) * 100))}%` }} />
+              </span>
               {work.name}
             </div>
           );
@@ -297,18 +297,30 @@ export function DefenseClient() {
                   className={`yk-defense-slot${occupant ? " is-filled" : ""}${
                     selectedSlot === slot.id || dragFrom === slot.id ? " is-selected" : ""
                   }`}
+                  data-slot={slot.id}
                   style={{ left: `${slot.x}%`, top: `${slot.y}%` }}
-                  onPointerDown={() => {
-                    if (occupant) setDragFrom(slot.id);
+                  onPointerDown={(event) => {
+                    if (!occupant) return;
+                    event.currentTarget.setPointerCapture(event.pointerId);
+                    dragFromRef.current = slot.id;
+                    setDragFrom(slot.id);
                   }}
-                  onPointerUp={() => {
+                  onPointerCancel={() => {
+                    dragFromRef.current = null;
+                    setDragFrom(null);
+                  }}
+                  onPointerUp={(event) => {
                     skipClick.current = true;
-                    if (dragFrom != null && dragFrom !== slot.id) {
-                      tryDrop(dragFrom, slot.id);
-                      setDragFrom(null);
+                    const from = dragFromRef.current;
+                    const hit = document.elementFromPoint(event.clientX, event.clientY);
+                    const target = hit instanceof Element ? hit.closest("[data-slot]") : null;
+                    const to = target ? Number(target.getAttribute("data-slot")) : slot.id;
+                    dragFromRef.current = null;
+                    setDragFrom(null);
+                    if (from != null && Number.isInteger(to) && from !== to) {
+                      tryDrop(from, to);
                       return;
                     }
-                    setDragFrom(null);
                     tapSlot(slot.id);
                   }}
                   onClick={() => {

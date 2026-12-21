@@ -287,29 +287,47 @@ body {
 .yk-defense-work {
   position: absolute;
   min-width: 36px;
-  height: 18px;
+  height: 22px;
   margin-left: -18px;
-  margin-top: -9px;
-  padding: 0 4px;
+  margin-top: -14px;
+  padding: 2px 4px 1px;
   border: 2px solid #1f2937;
   border-radius: 8px;
   color: #fff7ed;
   font-size: 8px;
   font-weight: 800;
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 1px;
   z-index: 5;
   pointer-events: none;
   white-space: nowrap;
+  text-align: center;
 }
 
 .yk-defense-work.is-boss {
   min-width: 64px;
-  height: 22px;
+  height: 26px;
   margin-left: -32px;
-  margin-top: -11px;
-  border-radius: 999px;
+  margin-top: -16px;
+  border-radius: 10px;
   background: #7f1d1d;
+}
+
+.yk-defense-hp {
+  display: block;
+  height: 3px;
+  border-radius: 999px;
+  background: #1f2937;
+  overflow: hidden;
+}
+
+.yk-defense-hp > span {
+  display: block;
+  height: 100%;
+  background: #4ade80;
 }
 
 .yk-defense-slot {

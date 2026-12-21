@@ -42,6 +42,11 @@ model Yard {
   warehouseBuilt     Boolean    @default(false)
   layoutMigrated     Boolean    @default(false)
   resourcesMigrated  Boolean    @default(false)
+  partsMigrated      Boolean    @default(false)
+  stamina            Int        @default(24)
+  staminaAt          DateTime   @default(now())
+  tickets            Int        @default(5)
+  ticketsAt          DateTime   @default(now())
   unlockedRegions    String[]   @default(["starter"])
   idleBank           Int        @default(0)
   idleGravel         Int        @default(0)
@@ -56,7 +61,44 @@ model Yard {
   updatedAt          DateTime   @updatedAt
   jobRuns            JobRun[]
   jobBests           JobBest[]
+  machines           Machine[]
+  defenseRuns        DefenseRun[]
 
+  @@schema("yk_base")
+}
+
+model Machine {
+  id          String    @id @default(cuid())
+  yardId      String
+  yard        Yard      @relation(fields: [yardId], references: [id], onDelete: Cascade)
+  brandId     String
+  engine      Int       @default(1)
+  hydraulics  Int       @default(1)
+  attachment  Int       @default(1)
+  drive       Int       @default(1)
+  upgradePart String?
+  upgradeAt   DateTime?
+
+  @@unique([yardId, brandId])
+  @@schema("yk_base")
+}
+
+model DefenseRun {
+  id           String    @id @default(cuid())
+  yardId       String
+  yard         Yard      @relation(fields: [yardId], references: [id], onDelete: Cascade)
+  startedAt    DateTime  @default(now())
+  finishedAt   DateTime?
+  success      Boolean   @default(false)
+  officeHp     Int       @default(0)
+  wavesCleared Int       @default(0)
+  clearedMs    Int?
+  rewardDirt   Int       @default(0)
+  rewardGravel Int       @default(0)
+  rewardSteel  Int       @default(0)
+  loadout      Json
+
+  @@index([yardId])
   @@schema("yk_base")
 }
 

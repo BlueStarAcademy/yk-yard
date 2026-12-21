@@ -209,6 +209,65 @@ body {
   gap: 8px;
 }
 
+.yk-energy {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.yk-btn:disabled,
+.yk-collect:disabled {
+  opacity: 0.55;
+}
+
+.yk-defense-field {
+  position: absolute;
+  inset: 118px 16px 168px;
+  border: 3px solid #1f2937;
+  border-radius: 22px;
+  background: linear-gradient(#efe2c4, #c4a574);
+  overflow: hidden;
+}
+
+.yk-defense-office {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  border: 3px solid #1f2937;
+  border-radius: 12px;
+  background: #fff7ed;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.yk-defense-enemy {
+  position: absolute;
+  left: 50%;
+  width: 18px;
+  height: 18px;
+  margin-left: -9px;
+  border: 2px solid #1f2937;
+  border-radius: 999px;
+  background: #78716c;
+}
+
+.yk-defense-line {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 48px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 800;
+}
+
 .yk-flash {
   pointer-events: none;
   position: absolute;

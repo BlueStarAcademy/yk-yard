@@ -99,6 +99,34 @@ type YardState = {
     upgradingUntil: string | null;
     preview: Preview | null;
   }>;
+  energy: {
+    stamina: number;
+    staminaMax: number;
+    staminaNextMs: number;
+    collectCost: number;
+    jobCost: number;
+    tickets: number;
+    ticketMax: number;
+    ticketNextMs: number;
+  };
+  machines: Array<{
+    brandId: string;
+    brandKo: string;
+    brandEn: string;
+    category: string;
+    blurb: string;
+    parts: Array<{
+      id: string;
+      level: number;
+      max: boolean;
+      cost: Cost;
+      costLabel: string;
+      affordable: boolean;
+      durationMs: number;
+      upgrading: boolean;
+      upgradingUntil: string | null;
+    }>;
+  }>;
   excavator: {
     level: number;
     cost: Cost;
@@ -148,6 +176,20 @@ function statusLabel(status: RegionStatus) {
   if (status === "unlockable") return "해금 가능";
   return "잠김";
 }
+
+function waitLabel(ms: number) {
+  const sec = Math.max(0, Math.ceil(ms / 1000));
+  const min = Math.floor(sec / 60);
+  const rest = sec % 60;
+  return min > 0 ? `${min}분 ${rest}초` : `${rest}초`;
+}
+
+const PART_LABEL: Record<string, string> = {
+  engine: "엔진",
+  hydraulics: "유압",
+  attachment: "작업장치",
+  drive: "주행부",
+};
 
 function liveCount(bank: number, lastAt: string, rate: number, cap: number, paused: boolean, now: number) {
   if (paused || rate <= 0) return bank;
@@ -387,12 +429,16 @@ export function YardClient({ nickname }: { nickname: string }) {
     if (data) applyState(data);
   }
 
-  async function upgradeExcavator() {
-    const data = await post("/api/yard/excavator");
+  async function upgradePart(brandId: string, part: string) {
+    const data = await post("/api/yard/part", { brandId, part });
     if (data) applyState(data as YardState);
   }
 
   async function collect(kind: CollectKind) {
+    if (state && state.energy.stamina < state.energy.collectCost) {
+      showToast("행동력이 부족합니다.");
+      return;
+    }
     const data = await post("/api/yard/collect", { kind });
     if (!data) return;
     if (data.state) applyState(data.state);
@@ -498,6 +544,20 @@ export function YardClient({ nickname }: { nickname: string }) {
               흙 생산 {state.idle.ratePerMin}/분 {state.idle.paused ? "· 창고 가득" : ""}
             </div>
           </div>
+          <div className="yk-energy mt-1">
+            <span>
+              행동력 {state.energy.stamina}/{state.energy.staminaMax}
+              {state.energy.stamina < state.energy.staminaMax
+                ? ` · ${waitLabel(state.energy.staminaNextMs)}`
+                : ""}
+            </span>
+            <span>
+              출동 티켓 {state.energy.tickets}/{state.energy.ticketMax}
+              {state.energy.tickets < state.energy.ticketMax
+                ? ` · ${waitLabel(state.energy.ticketNextMs)}`
+                : ""}
+            </span>
+          </div>
           <div className="yk-mat-row mt-1">
             <span>흙 {state.yard.dirt}/{state.yard.cap}</span>
             <span>골재 {state.yard.gravel}/{state.yard.cap}</span>
@@ -555,15 +615,23 @@ export function YardClient({ nickname }: { nickname: string }) {
             </div>
             <p className="mt-2 text-sm font-bold">장비 레벨 {state.excavator.level}</p>
             <Compare preview={state.excavator.preview} />
-            {state.excavator.upgradingUntil ? (
-              <p className="text-sm">
-                강화 중 · {Math.max(0, Math.ceil((Date.parse(state.excavator.upgradingUntil) - now) / 1000))}초
-              </p>
-            ) : (
-              <button className="yk-btn mt-2 w-full" type="button" onClick={() => void upgradeExcavator()}>
-                장비 강화 · {state.excavator.costLabel}
-              </button>
-            )}
+            <div className="mt-2 grid gap-2">
+              {(state.machines.find((machine) => machine.brandId === "yanmar")?.parts ?? []).map((part) => (
+                <button
+                  key={part.id}
+                  className="yk-btn w-full text-sm"
+                  type="button"
+                  disabled={part.max || Boolean(part.upgradingUntil)}
+                  onClick={() => void upgradePart("yanmar", part.id)}
+                >
+                  {part.upgradingUntil
+                    ? `${PART_LABEL[part.id]} 강화 중 · ${Math.max(0, Math.ceil((Date.parse(part.upgradingUntil) - now) / 1000))}초`
+                    : part.max
+                      ? `${PART_LABEL[part.id]} 최대`
+                      : `${PART_LABEL[part.id]} Lv${part.level} · ${part.costLabel}`}
+                </button>
+              ))}
+            </div>
             {error ? <p className="mt-1 text-sm font-bold text-red-700">{error}</p> : null}
           </div>
         ) : null}
@@ -598,15 +666,32 @@ export function YardClient({ nickname }: { nickname: string }) {
               </button>
             )}
             {selectedBuilding.id === "hangar" && selectedBuilding.built ? (
-              <div className="mt-2 grid gap-1">
-                {state.unlockedBrands.map((brand) => (
-                  <p key={brand.id} className="text-xs">
-                    <strong>
-                      {brand.brandEn} {brand.category}
-                    </strong>{" "}
-                    — {brand.blurb}
-                  </p>
-                ))}
+              <div className="mt-2 grid max-h-48 gap-2 overflow-y-auto">
+                {state.machines
+                  .filter((machine) => machine.brandId !== "yanmar")
+                  .map((machine) => (
+                    <div key={machine.brandId} className="rounded-xl border-2 border-slate-800 px-2 py-2">
+                      <p className="text-xs font-black">
+                        {machine.brandEn} {machine.category}
+                      </p>
+                      <p className="text-[11px] text-slate-700">{machine.blurb}</p>
+                      <div className="mt-1 grid grid-cols-2 gap-1">
+                        {machine.parts.map((part) => (
+                          <button
+                            key={part.id}
+                            className="yk-btn text-[11px]"
+                            type="button"
+                            disabled={part.max || Boolean(part.upgradingUntil)}
+                            onClick={() => void upgradePart(machine.brandId, part.id)}
+                          >
+                            {part.upgradingUntil
+                              ? `${PART_LABEL[part.id]} 중`
+                              : `${PART_LABEL[part.id]} ${part.level}`}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
               </div>
             ) : null}
             {error ? <p className="mt-1 text-sm font-bold text-red-700">{error}</p> : null}
@@ -614,42 +699,85 @@ export function YardClient({ nickname }: { nickname: string }) {
         ) : null}
 
         <div className="yk-game-actions">
-          <button type="button" className="yk-collect" onClick={() => void collect("dirt")}>
+          {state.energy.tickets > 0 ? (
+            <Link
+              href="/defense"
+              className="yk-btn yk-btn-red col-span-2 flex items-center justify-center text-center"
+            >
+              기지 방어 · 티켓 {state.energy.tickets}
+            </Link>
+          ) : (
+            <button type="button" className="yk-btn col-span-2" disabled>
+              기지 방어 · {waitLabel(state.energy.ticketNextMs)}
+            </button>
+          )}
+          <button
+            type="button"
+            className="yk-collect"
+            disabled={state.energy.stamina < state.energy.collectCost}
+            onClick={() => void collect("dirt")}
+          >
             흙 수거 {liveDirt}
           </button>
-          <button type="button" className="yk-collect" onClick={() => void collect("truck")}>
+          <button
+            type="button"
+            className="yk-collect"
+            disabled={state.energy.stamina < state.energy.collectCost}
+            onClick={() => void collect("truck")}
+          >
             트럭 하역 {liveTruck}
           </button>
           {state.gravelIdle.open ? (
-            <button type="button" className="yk-collect" onClick={() => void collect("gravel")}>
+            <button
+              type="button"
+              className="yk-collect"
+              disabled={state.energy.stamina < state.energy.collectCost}
+              onClick={() => void collect("gravel")}
+            >
               골재 수거 {liveGravel}
             </button>
           ) : null}
           {state.steelIdle.open ? (
-            <button type="button" className="yk-collect" onClick={() => void collect("steel")}>
+            <button
+              type="button"
+              className="yk-collect"
+              disabled={state.energy.stamina < state.energy.collectCost}
+              onClick={() => void collect("steel")}
+            >
               철근 수거 {liveSteel}
             </button>
           ) : null}
           {state.salvage.open ? (
-            <button type="button" className="yk-collect" onClick={() => void collect("salvage")}>
+            <button
+              type="button"
+              className="yk-collect"
+              disabled={state.energy.stamina < state.energy.collectCost}
+              onClick={() => void collect("salvage")}
+            >
               {salvageWait > 0 ? `외곽 정리 ${salvageWait}초` : "외곽 정리"}
             </button>
           ) : null}
-          {openJobs.map((job) => (
-            <Link
-              key={job.id}
-              href={`/job/${job.id}`}
-              className="yk-btn yk-btn-red flex items-center justify-center text-center text-xs"
-            >
-              {job.id === "load-dirt"
-                ? "흙 싣기"
-                : job.id === "crush-gravel"
-                  ? "골재 파쇄"
-                  : job.id === "stack-steel"
-                    ? "철근 적재"
-                    : "혼합 운반"}
-            </Link>
-          ))}
+          {openJobs.map((job) =>
+            state.energy.stamina >= state.energy.jobCost ? (
+              <Link
+                key={job.id}
+                href={`/job/${job.id}`}
+                className="yk-btn yk-btn-red flex items-center justify-center text-center text-xs"
+              >
+                {job.id === "load-dirt"
+                  ? "흙 싣기"
+                  : job.id === "crush-gravel"
+                    ? "골재 파쇄"
+                    : job.id === "stack-steel"
+                      ? "철근 적재"
+                      : "혼합 운반"}
+              </Link>
+            ) : (
+              <button key={job.id} type="button" className="yk-btn text-xs" disabled>
+                행동력 부족
+              </button>
+            ),
+          )}
         </div>
         <p className="mt-2 text-center text-[10px] font-bold text-slate-700">
           더미·트럭·현장을 눌러 재료를 모읍니다

@@ -1,5 +1,26 @@
-import type { Yard } from "@/src/generated/prisma/client";
+import type { Machine, Yard } from "@/src/generated/prisma/client";
 import { prisma } from "./prisma";
+import {
+  STAMINA_COLLECT_COST,
+  STAMINA_JOB_COST,
+  STAMINA_MAX,
+  STAMINA_REGEN_MS,
+  TICKET_MAX,
+  TICKET_REGEN_MS,
+  regenMeter,
+  spendMeter,
+} from "./energy";
+import {
+  averageParts,
+  isPartId,
+  machineUnlocked,
+  partUpgradeCost,
+  partUpgradeDurationMs,
+  PART_IDS,
+  PART_MAX,
+  type PartId,
+  type PartLevels,
+} from "./parts";
 import {
   BUILDING_IDS,
   JOB_IDS,
@@ -73,18 +94,40 @@ const builtField = {
   warehouse: "warehouseBuilt",
 } as const;
 
-function powerInput(yard: Yard): YardPowerInput {
+function partsOf(machine: Machine | undefined, fallback: number): PartLevels {
+  return {
+    engine: machine?.engine ?? fallback,
+    hydraulics: machine?.hydraulics ?? fallback,
+    attachment: machine?.attachment ?? fallback,
+    drive: machine?.drive ?? fallback,
+  };
+}
+
+function powerInput(yard: Yard, yanmar?: Machine): YardPowerInput {
+  const parts = partsOf(yanmar, yard.excavatorLevel);
   return {
     officeLevel: yard.officeLevel,
     hangarLevel: yard.hangarLevel,
     workshopLevel: yard.workshopLevel,
     warehouseLevel: yard.warehouseLevel,
     excavatorLevel: yard.excavatorLevel,
+    engineLevel: parts.engine,
+    hydraulicsLevel: parts.hydraulics,
+    attachmentLevel: parts.attachment,
+    driveLevel: parts.drive,
     officeBuilt: yard.officeBuilt,
     hangarBuilt: yard.hangarBuilt,
     workshopBuilt: yard.workshopBuilt,
     warehouseBuilt: yard.warehouseBuilt,
   };
+}
+
+async function loadMachines(yardId: string) {
+  return prisma.machine.findMany({ where: { yardId } });
+}
+
+function yanmarOf(machines: Machine[]) {
+  return machines.find((machine) => machine.brandId === "yanmar");
 }
 
 function layoutOf(yard: Yard): LayoutSnapshot {
@@ -119,6 +162,12 @@ function busy(yard: Yard) {
   return (
     BUILDING_IDS.some((id) => yard[upgradeField[id]]) || Boolean(yard.excavatorUpgradeAt)
   );
+}
+
+async function yardBusy(yard: Yard) {
+  if (busy(yard)) return true;
+  const machines = await loadMachines(yard.id);
+  return machines.some((machine) => machine.upgradeAt);
 }
 
 function assertAfford(yard: Yard, need: Cost) {
@@ -197,8 +246,8 @@ function settleBank(opts: {
   return { bank, lastAt };
 }
 
-function settleIdle(yard: Yard, now: Date) {
-  const power = powerInput(yard);
+function settleIdle(yard: Yard, now: Date, yanmar?: Machine) {
+  const power = powerInput(yard, yanmar);
   const cap = warehouseCap(yard.warehouseLevel, yard.warehouseBuilt);
   const pileCap = collectorCap(power);
   const workshopOpen = yard.unlockedRegions.includes("workshop");
@@ -294,6 +343,45 @@ export async function ensureYard(userId: string) {
   return settleYard(created.id);
 }
 
+async function ensureMachines(yard: Yard) {
+  const existing = await loadMachines(yard.id);
+  const have = new Set(existing.map((machine) => machine.brandId));
+  const seed = yard.partsMigrated ? 1 : Math.max(1, yard.excavatorLevel);
+  for (const brand of BRAND_LINEUP) {
+    if (!machineUnlocked(brand.id, yard.hangarBuilt, yard.hangarLevel) || have.has(brand.id)) continue;
+    const level = brand.id === "yanmar" ? seed : 1;
+    await prisma.machine.create({
+      data: {
+        yardId: yard.id,
+        brandId: brand.id,
+        engine: level,
+        hydraulics: level,
+        attachment: level,
+        drive: level,
+      },
+    });
+  }
+  if (!yard.partsMigrated) {
+    const yanmar = (await loadMachines(yard.id)).find((machine) => machine.brandId === "yanmar");
+    if (yanmar) {
+      await prisma.machine.update({
+        where: { id: yanmar.id },
+        data: {
+          engine: seed,
+          hydraulics: seed,
+          attachment: seed,
+          drive: seed,
+        },
+      });
+    }
+    await prisma.yard.update({
+      where: { id: yard.id },
+      data: { partsMigrated: true },
+    });
+  }
+  return loadMachines(yard.id);
+}
+
 export async function settleYard(yardId: string) {
   const yard = await prisma.yard.findUniqueOrThrow({ where: { id: yardId } });
   const now = new Date();
@@ -330,7 +418,51 @@ export async function settleYard(yardId: string) {
   }
 
   const afterBuild = { ...working, ...data } as Yard;
-  const idle = settleIdle(afterBuild, now);
+  let machines = await ensureMachines(afterBuild);
+  for (const machine of machines) {
+    if (!machine.upgradeAt || machine.upgradeAt.getTime() > now.getTime() || !machine.upgradePart) continue;
+    if (!isPartId(machine.upgradePart)) continue;
+    const nextLevel = Math.min(PART_MAX, machine[machine.upgradePart] + 1);
+    await prisma.machine.update({
+      where: { id: machine.id },
+      data: {
+        [machine.upgradePart]: nextLevel,
+        upgradePart: null,
+        upgradeAt: null,
+      },
+    });
+    if (machine.brandId === "yanmar") {
+      const parts = partsOf({ ...machine, [machine.upgradePart]: nextLevel }, afterBuild.excavatorLevel);
+      data.excavatorLevel = averageParts(parts);
+    }
+  }
+  machines = await loadMachines(yardId);
+  const yanmar = yanmarOf(machines);
+  const powered = { ...afterBuild, excavatorLevel: (data.excavatorLevel as number | undefined) ?? afterBuild.excavatorLevel };
+  const idle = settleIdle(powered, now, yanmar);
+
+  const stamina = regenMeter(
+    afterBuild.stamina,
+    unskew(afterBuild.staminaAt, now) ?? now,
+    STAMINA_MAX,
+    STAMINA_REGEN_MS,
+    now,
+  );
+  if (stamina.value !== afterBuild.stamina || stamina.at.getTime() !== afterBuild.staminaAt.getTime()) {
+    data.stamina = stamina.value;
+    data.staminaAt = stamina.at;
+  }
+  const tickets = regenMeter(
+    afterBuild.tickets,
+    unskew(afterBuild.ticketsAt, now) ?? now,
+    TICKET_MAX,
+    TICKET_REGEN_MS,
+    now,
+  );
+  if (tickets.value !== afterBuild.tickets || tickets.at.getTime() !== afterBuild.ticketsAt.getTime()) {
+    data.tickets = tickets.value;
+    data.ticketsAt = tickets.at;
+  }
   if (idle.dirt.bank !== afterBuild.idleBank || idle.dirt.lastAt.getTime() !== afterBuild.lastIdleAt.getTime()) {
     data.idleBank = idle.dirt.bank;
     data.lastIdleAt = idle.dirt.lastAt;
@@ -364,9 +496,11 @@ function unlockedList(yard: Yard): RegionId[] {
 
 export async function getYardState(userId: string) {
   const yard = await ensureYard(userId);
+  const machines = await ensureMachines(yard);
+  const yanmar = yanmarOf(machines);
   const bests = await prisma.jobBest.findMany({ where: { yardId: yard.id } });
   const bestByJob = new Map(bests.map((row) => [row.jobId, row.bestMs]));
-  const powerIn = powerInput(yard);
+  const powerIn = powerInput(yard, yanmar);
   const power = jobPower(powerIn);
   const cap = warehouseCap(yard.warehouseLevel, yard.warehouseBuilt);
   const unlockedBrands = BRAND_LINEUP.filter(
@@ -377,9 +511,24 @@ export async function getYardState(userId: string) {
   const layout = layoutOf(yard);
   const nextBuild = nextBuildTarget(layout);
   const unlockable = nextUnlockableRegion(layout);
-  const idle = settleIdle(yard, new Date());
+  const now = new Date();
+  const idle = settleIdle(yard, now, yanmar);
   const unlockedRegions = unlockedList(yard);
   const stock = stockOf(yard);
+  const stamina = regenMeter(
+    yard.stamina,
+    unskew(yard.staminaAt, now) ?? now,
+    STAMINA_MAX,
+    STAMINA_REGEN_MS,
+    now,
+  );
+  const tickets = regenMeter(
+    yard.tickets,
+    unskew(yard.ticketsAt, now) ?? now,
+    TICKET_MAX,
+    TICKET_REGEN_MS,
+    now,
+  );
 
   const jobs = JOB_IDS.map((id) => {
     const job = JOBS[id];
@@ -474,6 +623,42 @@ export async function getYardState(userId: string) {
         preview: built ? upgradePreview(powerIn, id) : null,
       };
     }),
+    energy: {
+      stamina: stamina.value,
+      staminaMax: STAMINA_MAX,
+      staminaNextMs: stamina.nextMs,
+      collectCost: STAMINA_COLLECT_COST,
+      jobCost: STAMINA_JOB_COST,
+      tickets: tickets.value,
+      ticketMax: TICKET_MAX,
+      ticketNextMs: tickets.nextMs,
+    },
+    machines: machines.map((machine) => {
+      const brand = BRAND_LINEUP.find((item) => item.id === machine.brandId);
+      const parts = partsOf(machine, 1);
+      return {
+        brandId: machine.brandId,
+        brandKo: brand?.brandKo ?? machine.brandId,
+        brandEn: brand?.brandEn ?? machine.brandId,
+        category: brand?.category ?? "장비",
+        blurb: brand?.blurb ?? "",
+        parts: PART_IDS.map((part) => {
+          const level = parts[part];
+          const need = gatedCost(partUpgradeCost(machine.brandId, level), yard);
+          return {
+            id: part,
+            level,
+            max: level >= PART_MAX,
+            cost: need,
+            costLabel: formatCost(need),
+            affordable: canAfford(stock, need),
+            durationMs: partUpgradeDurationMs(level),
+            upgrading: machine.upgradePart === part,
+            upgradingUntil: machine.upgradePart === part ? machine.upgradeAt?.toISOString() ?? null : null,
+          };
+        }),
+      };
+    }),
     excavator: {
       level: yard.excavatorLevel,
       cost: gatedCost(excavatorUpgradeCost(yard.excavatorLevel), yard),
@@ -562,7 +747,7 @@ export async function startUpgrade(userId: string, buildingId: BuildingId) {
   if (yard[upgradeField[buildingId]]) {
     throw new Error("이미 업그레이드 중입니다.");
   }
-  if (busy(yard)) {
+  if (await yardBusy(yard)) {
     throw new Error("다른 건설이 끝난 뒤 시작할 수 있습니다.");
   }
   const level = yard[levelField[buildingId]];
@@ -587,7 +772,7 @@ export async function startBuild(userId: string, buildingId: BuildingId) {
   if (yard[upgradeField[buildingId]]) {
     throw new Error("이미 건설 중입니다.");
   }
-  if (busy(yard)) {
+  if (await yardBusy(yard)) {
     throw new Error("다른 건설이 끝난 뒤 시작할 수 있습니다.");
   }
   const lotRegion = LOTS[buildingId].region;
@@ -610,25 +795,57 @@ export async function startBuild(userId: string, buildingId: BuildingId) {
   return getYardState(userId);
 }
 
-export async function startExcavatorUpgrade(userId: string) {
+export async function startPartUpgrade(userId: string, brandId: string, part: string) {
+  if (!isPartId(part)) throw new Error("알 수 없는 부품입니다.");
   const yard = await ensureYard(userId);
-  if (yard.excavatorUpgradeAt) {
-    throw new Error("이미 장비 강화 중입니다.");
+  if (!machineUnlocked(brandId, yard.hangarBuilt, yard.hangarLevel)) {
+    throw new Error("아직 해금되지 않은 장비입니다.");
   }
-  if (busy(yard)) {
+  if (await yardBusy(yard)) {
     throw new Error("다른 건설이 끝난 뒤 시작할 수 있습니다.");
   }
-  const need = gatedCost(excavatorUpgradeCost(yard.excavatorLevel), yard);
+  const machines = await ensureMachines(yard);
+  const machine = machines.find((item) => item.brandId === brandId);
+  if (!machine) throw new Error("장비를 찾을 수 없습니다.");
+  const level = machine[part as PartId];
+  if (level >= PART_MAX) throw new Error("이 부품은 최대 레벨입니다.");
+  const need = gatedCost(partUpgradeCost(brandId, level), yard);
   assertAfford(yard, need);
-  const ends = new Date(Date.now() + excavatorUpgradeDurationMs(yard.excavatorLevel));
-  await prisma.yard.update({
-    where: { id: yard.id },
-    data: {
-      ...spend(yard, need),
-      excavatorUpgradeAt: ends,
-    },
-  });
+  const ends = new Date(Date.now() + partUpgradeDurationMs(level));
+  await prisma.$transaction([
+    prisma.yard.update({
+      where: { id: yard.id },
+      data: spend(yard, need),
+    }),
+    prisma.machine.update({
+      where: { id: machine.id },
+      data: { upgradePart: part, upgradeAt: ends },
+    }),
+  ]);
   return getYardState(userId);
+}
+
+export async function startExcavatorUpgrade(userId: string) {
+  return startPartUpgrade(userId, "yanmar", "engine");
+}
+
+async function spendStamina(yard: Yard, cost: number, now: Date) {
+  try {
+    const spent = spendMeter(
+      yard.stamina,
+      unskew(yard.staminaAt, now) ?? now,
+      STAMINA_MAX,
+      STAMINA_REGEN_MS,
+      cost,
+      now,
+    );
+    await prisma.yard.update({
+      where: { id: yard.id },
+      data: { stamina: spent.value, staminaAt: spent.at },
+    });
+  } catch {
+    throw new Error("행동력이 부족합니다.");
+  }
 }
 
 function liveBank(bank: number, lastAt: Date, rate: number, pileCap: number, paused: boolean, now: Date) {
@@ -641,7 +858,8 @@ export async function collectYard(userId: string, kind: CollectKind = "dirt") {
   if (!isCollectKind(kind)) throw new Error("알 수 없는 수거입니다.");
   const yard = await ensureYard(userId);
   const now = new Date();
-  const idle = settleIdle(yard, now);
+  const machines = await ensureMachines(yard);
+  const idle = settleIdle(yard, now, yanmarOf(machines));
   const cap = idle.cap;
 
   if (kind === "salvage") {
@@ -663,6 +881,9 @@ export async function collectYard(userId: string, kind: CollectKind = "dirt") {
     const gravel = addCapped(yard.gravel, reward.gravel, cap);
     const steel = addCapped(yard.steel, reward.steel, cap);
     const added = cost(dirt.added, gravel.added, steel.added);
+    if (added.dirt + added.gravel + added.steel > 0) {
+      await spendStamina(yard, STAMINA_COLLECT_COST, now);
+    }
     await prisma.yard.update({
       where: { id: yard.id },
       data: {
@@ -774,6 +995,7 @@ export async function collectYard(userId: string, kind: CollectKind = "dirt") {
     };
   }
 
+  await spendStamina(yard, STAMINA_COLLECT_COST, now);
   await prisma.yard.update({
     where: { id: yard.id },
     data: {
@@ -811,6 +1033,9 @@ export async function startJob(userId: string, jobId: string) {
   if (!yard.unlockedRegions.includes(job.region)) {
     throw new Error(`${REGION_META[job.region].name}을 먼저 여세요.`);
   }
+  const now = new Date();
+  await spendStamina(yard, STAMINA_JOB_COST, now);
+  const machines = await ensureMachines(yard);
   const run = await prisma.jobRun.create({
     data: { yardId: yard.id, jobId },
   });
@@ -818,7 +1043,7 @@ export async function startJob(userId: string, jobId: string) {
     sessionId: run.id,
     startedAt: run.startedAt.toISOString(),
     job,
-    power: jobPower(powerInput(yard)),
+    power: jobPower(powerInput(yard, yanmarOf(machines))),
     excavatorLevel: yard.excavatorLevel,
     hangarLevel: yard.hangarBuilt ? yard.hangarLevel : 1,
     hangarBuilt: yard.hangarBuilt,
@@ -842,7 +1067,8 @@ export async function finishJob(
   if (!isJobId(run.jobId)) throw new Error("알 수 없는 현장입니다.");
   const job = JOBS[run.jobId as JobId];
 
-  const power = jobPower(powerInput(yard));
+  const machines = await ensureMachines(yard);
+  const power = jobPower(powerInput(yard, yanmarOf(machines)));
   const safeLoads = Math.max(0, Math.min(job.targetLoads + 2, Math.floor(loads)));
   const rawMs = Math.max(0, Math.floor(clearedMs));
   const safeMs = Math.max(5000, Math.min(180000, rawMs));

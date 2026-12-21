@@ -112,6 +112,10 @@ export type YardPowerInput = {
   workshopLevel: number;
   warehouseLevel: number;
   excavatorLevel: number;
+  engineLevel: number;
+  hydraulicsLevel: number;
+  attachmentLevel: number;
+  driveLevel: number;
   officeBuilt: boolean;
   hangarBuilt: boolean;
   workshopBuilt: boolean;
@@ -182,7 +186,7 @@ export function idleRatePerSec(yard: YardPowerInput) {
   const office = yard.officeBuilt ? yard.officeLevel : 1;
   return (
     0.1 +
-    yard.excavatorLevel * 0.055 +
+    yard.engineLevel * 0.055 +
     hangar * 0.09 +
     shop * 0.07 +
     Math.max(0, office - 1) * 0.025
@@ -193,36 +197,36 @@ export function idleRatePerSec(yard: YardPowerInput) {
 export function gravelRatePerSec(yard: YardPowerInput, workshopOpen: boolean) {
   if (!workshopOpen) return 0;
   const shop = yard.workshopBuilt ? yard.workshopLevel : 0;
-  return 0.04 + shop * 0.05 + yard.excavatorLevel * 0.01;
+  return 0.04 + shop * 0.05 + yard.engineLevel * 0.01;
 }
 
 /** 브랜드 마당을 열면 철근 야적이 쌓인다. */
 export function steelRatePerSec(yard: YardPowerInput, hangarOpen: boolean) {
   if (!hangarOpen) return 0;
   const hangar = yard.hangarBuilt ? yard.hangarLevel : 0;
-  return 0.032 + hangar * 0.045 + yard.excavatorLevel * 0.008;
+  return 0.032 + hangar * 0.045 + yard.engineLevel * 0.008;
 }
 
 export function truckRatePerSec(yard: YardPowerInput) {
-  return 0.055 + yard.excavatorLevel * 0.028;
+  return 0.055 + yard.engineLevel * 0.028;
 }
 
 export function collectorCap(yard: YardPowerInput) {
   const hangar = yard.hangarBuilt ? yard.hangarLevel : 1;
-  return 18 + yard.excavatorLevel * 6 + hangar * 8;
+  return 18 + yard.attachmentLevel * 6 + hangar * 8;
 }
 
 export function truckCap(yard: YardPowerInput) {
-  return 8 + yard.excavatorLevel * 3;
+  return 8 + yard.attachmentLevel * 3;
 }
 
 export function regionPileCap(yard: YardPowerInput) {
-  return 10 + yard.excavatorLevel * 4 + (yard.workshopBuilt ? yard.workshopLevel * 2 : 0);
+  return 10 + yard.attachmentLevel * 4 + (yard.workshopBuilt ? yard.workshopLevel * 2 : 0);
 }
 
 export function salvageReward(yard: YardPowerInput): Cost {
   return cost(
-    4 + yard.excavatorLevel,
+    4 + yard.attachmentLevel,
     2 + (yard.workshopBuilt ? yard.workshopLevel : 1),
     2 + (yard.hangarBuilt ? yard.hangarLevel : 1),
   );
@@ -248,7 +252,7 @@ export function jobPower(yard: YardPowerInput) {
   // 미건설은 0 — 기본 난이도가 장비 보너스에 잠기지 않게 한다.
   const hangar = yard.hangarBuilt ? yard.hangarLevel : 0;
   const shop = yard.workshopBuilt ? yard.workshopLevel : 0;
-  const excavator = Math.max(1, yard.excavatorLevel);
+  const excavator = Math.max(1, yard.hydraulicsLevel);
 
   // 바 비율(0~1). 시각 금색/파란 구간과 판정이 동일 수식.
   // 기본 Perfect ~18%, Good ~36% — 한손 탭에 읽히게 넉넉히.
@@ -285,7 +289,13 @@ export function upgradePreview(yard: YardPowerInput, target: BuildingId | "excav
   const nowPower = jobPower(yard);
   const nowCap = warehouseCap(yard.warehouseLevel, yard.warehouseBuilt);
   const next = { ...yard };
-  if (target === "excavator") next.excavatorLevel += 1;
+  if (target === "excavator") {
+    next.excavatorLevel += 1;
+    next.engineLevel += 1;
+    next.hydraulicsLevel += 1;
+    next.attachmentLevel += 1;
+    next.driveLevel += 1;
+  }
   else if (target === "office") next.officeLevel += 1;
   else if (target === "hangar") next.hangarLevel += 1;
   else if (target === "workshop") next.workshopLevel += 1;

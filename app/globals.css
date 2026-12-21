@@ -224,17 +224,28 @@ body {
 
 .yk-defense-field {
   position: absolute;
-  inset: 118px 16px 168px;
+  inset: 132px 12px 188px;
+  z-index: 1;
   border: 3px solid #1f2937;
   border-radius: 22px;
   background: linear-gradient(#efe2c4, #c4a574);
   overflow: hidden;
 }
 
+.yk-defense-path {
+  position: absolute;
+  top: 0;
+  bottom: 36px;
+  left: 50%;
+  width: 34px;
+  margin-left: -17px;
+  background: rgba(120, 90, 48, 0.28);
+}
+
 .yk-defense-office {
   position: absolute;
   left: 50%;
-  bottom: 12px;
+  bottom: 10px;
   transform: translateX(-50%);
   border: 3px solid #1f2937;
   border-radius: 12px;
@@ -242,31 +253,52 @@ body {
   padding: 6px 12px;
   font-size: 12px;
   font-weight: 800;
+  z-index: 2;
 }
 
-.yk-defense-enemy {
+.yk-defense-work {
   position: absolute;
-  left: 50%;
-  width: 18px;
-  height: 18px;
-  margin-left: -9px;
+  width: 28px;
+  height: 28px;
+  margin-left: -14px;
   border: 2px solid #1f2937;
-  border-radius: 999px;
-  background: #78716c;
+  border-radius: 8px;
+  color: #fff7ed;
+  font-size: 11px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  z-index: 3;
 }
 
-.yk-defense-line {
+.yk-defense-pad {
   position: absolute;
-  left: 8px;
-  right: 8px;
-  bottom: 48px;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 4px;
+  width: 86px;
+  min-height: 42px;
+  border: 2px dashed #1f2937;
+  border-radius: 12px;
+  background: rgba(255, 247, 237, 0.86);
   font-size: 10px;
   font-weight: 800;
+  padding: 4px;
+  z-index: 1;
 }
+
+.yk-defense-pad.is-filled {
+  border-style: solid;
+  background: #fff7ed;
+}
+
+.yk-defense-pad.is-selected {
+  outline: 3px solid var(--yk-red, #dc1e37);
+}
+
+.yk-defense-pad-0 { left: 8px; bottom: 118px; }
+.yk-defense-pad-1 { right: 8px; bottom: 118px; }
+.yk-defense-pad-2 { left: 8px; bottom: 64px; }
+.yk-defense-pad-3 { right: 8px; bottom: 64px; }
+.yk-defense-pad-4 { left: 8px; bottom: 12px; }
+.yk-defense-pad-5 { right: 8px; bottom: 12px; }
 
 .yk-flash {
   pointer-events: none;

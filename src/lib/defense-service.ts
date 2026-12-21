@@ -9,12 +9,13 @@ import {
 import {
   DEFENSE_MAX_MS,
   DEFENSE_MIN_WIN_MS,
+  START_POINTS,
   buildDefenseMachine,
   defenseReward,
   officeMaxHp,
   simulateDefense,
+  type DefenseAction,
   type DefenseLoadout,
-  type DefenseTap,
 } from "./defense";
 import { machineUnlocked, type PartLevels } from "./parts";
 import { ensureYard, getYardState } from "./yard-service";
@@ -36,7 +37,12 @@ function addCapped(current: number, gain: number, cap: number) {
 }
 
 function asLoadout(value: Prisma.JsonValue): DefenseLoadout {
-  return value as unknown as DefenseLoadout;
+  const loadout = value as unknown as DefenseLoadout;
+  return {
+    ...loadout,
+    startPoints: loadout.startPoints ?? START_POINTS,
+    machines: loadout.machines ?? [],
+  };
 }
 
 export async function startDefense(userId: string) {
@@ -59,6 +65,7 @@ export async function startDefense(userId: string) {
   const machines = await prisma.machine.findMany({ where: { yardId: yard.id } });
   const loadout: DefenseLoadout = {
     officeHp: officeMaxHp(yard.officeLevel),
+    startPoints: START_POINTS,
     machines: machines
       .filter((machine) => machineUnlocked(machine.brandId, yard.hangarBuilt, yard.hangarLevel))
       .map((machine) =>
@@ -97,7 +104,7 @@ export async function startDefense(userId: string) {
 export async function finishDefense(
   userId: string,
   sessionId: string,
-  taps: DefenseTap[],
+  actions: DefenseAction[],
   clearedMs: number,
 ) {
   const yard = await ensureYard(userId);
@@ -115,13 +122,23 @@ export async function finishDefense(
   }
 
   const wallMs = Math.max(0, Date.now() - run.startedAt.getTime());
-  const safeMs = Math.max(0, Math.min(DEFENSE_MAX_MS, wallMs, Math.floor(clearedMs) || wallMs));
+  const clientMs = Math.max(0, Math.floor(clearedMs) || wallMs);
+  const safeMs = Math.max(0, Math.min(DEFENSE_MAX_MS, wallMs + 2500, clientMs));
   const loadout = asLoadout(run.loadout);
-  const safeTaps = taps
-    .filter((tap) => typeof tap.brandId === "string" && Number.isFinite(tap.atMs))
-    .slice(0, 80)
-    .map((tap) => ({ brandId: tap.brandId, atMs: Math.max(0, Math.floor(tap.atMs)) }));
-  const result = simulateDefense(loadout, safeTaps, safeMs);
+  const safeActions = actions
+    .filter((action) => action && typeof action.brandId === "string" && Number.isFinite(action.atMs))
+    .slice(0, 60)
+    .flatMap((action): DefenseAction[] => {
+      const atMs = Math.max(0, Math.floor(action.atMs));
+      if (action.type === "summon" && Number.isInteger(action.pad) && action.pad >= 0 && action.pad < 6) {
+        return [{ atMs, type: "summon", brandId: action.brandId, pad: action.pad }];
+      }
+      if (action.type === "upgrade") {
+        return [{ atMs, type: "upgrade", brandId: action.brandId }];
+      }
+      return [];
+    });
+  const result = simulateDefense(loadout, safeActions, safeMs);
   const success = result.success && result.clearedMs >= DEFENSE_MIN_WIN_MS;
   const wanted = defenseReward(
     success,
@@ -166,7 +183,7 @@ export async function finishDefense(
     officeHp: result.officeHp,
     officeMax: loadout.officeHp,
     wavesCleared: result.wavesCleared,
-    kills: result.kills,
+    cleared: result.cleared,
     clearedMs: result.clearedMs,
     rewards: added,
     rewardLabel: formatCost(added),

@@ -5,89 +5,142 @@ export const DEFENSE_WAVES = 5;
 export const DEFENSE_MAX_MS = 90000;
 export const DEFENSE_MIN_WIN_MS = 12000;
 export const OFFICE_BASE_HP = 56;
+export const START_POINTS = 36;
+export const SUMMON_COST = 20;
+export const MATCH_LEVEL_MAX = 3;
 
-export type DefenseTap = {
-  atMs: number;
-  brandId: string;
+export const WORK_KINDS = ["dirt", "rock", "steel", "pave", "rubble"] as const;
+export type WorkKind = (typeof WORK_KINDS)[number];
+
+export const WORK_META: Record<WorkKind, { name: string; color: string }> = {
+  dirt: { name: "흙더미", color: "#b45309" },
+  rock: { name: "암석", color: "#6b7280" },
+  steel: { name: "철골", color: "#334155" },
+  pave: { name: "포장면", color: "#111827" },
+  rubble: { name: "잔해", color: "#92400e" },
 };
+
+export const DEFENSE_PADS = [
+  { id: 0, label: "앞 왼쪽", from: 48, to: 100 },
+  { id: 1, label: "앞 오른쪽", from: 48, to: 100 },
+  { id: 2, label: "가운데 왼쪽", from: 24, to: 76 },
+  { id: 3, label: "가운데 오른쪽", from: 24, to: 76 },
+  { id: 4, label: "뒤 왼쪽", from: 0, to: 50 },
+  { id: 5, label: "뒤 오른쪽", from: 0, to: 50 },
+] as const;
+
+const AFFINITY: Record<string, Record<WorkKind, number>> = {
+  yanmar: { dirt: 1.7, rock: 1.15, steel: 0.7, pave: 0.65, rubble: 1.05 },
+  hamm: { dirt: 0.7, rock: 0.75, steel: 0.7, pave: 1.8, rubble: 0.85 },
+  manitou: { dirt: 0.75, rock: 0.8, steel: 1.8, pave: 0.7, rubble: 1.1 },
+  johndeere: { dirt: 1.55, rock: 0.9, steel: 0.75, pave: 0.7, rubble: 1.25 },
+  wirtgen: { dirt: 0.8, rock: 1.35, steel: 0.75, pave: 1.45, rubble: 1.0 },
+  voegle: { dirt: 0.65, rock: 0.7, steel: 0.7, pave: 1.7, rubble: 0.75 },
+  gehl: { dirt: 1.05, rock: 0.8, steel: 0.9, pave: 0.75, rubble: 1.7 },
+  kleemann: { dirt: 0.7, rock: 1.85, steel: 0.8, pave: 0.9, rubble: 1.15 },
+};
+
+const WAVE_SCRIPT: Array<Array<{ kind: WorkKind; count: number }>> = [
+  [{ kind: "dirt", count: 4 }],
+  [
+    { kind: "dirt", count: 3 },
+    { kind: "rubble", count: 2 },
+  ],
+  [
+    { kind: "rock", count: 3 },
+    { kind: "dirt", count: 2 },
+  ],
+  [
+    { kind: "pave", count: 3 },
+    { kind: "rock", count: 2 },
+  ],
+  [
+    { kind: "steel", count: 2 },
+    { kind: "pave", count: 2 },
+    { kind: "rock", count: 2 },
+  ],
+];
+
+export type DefenseAction =
+  | { atMs: number; type: "summon"; brandId: string; pad: number }
+  | { atMs: number; type: "upgrade"; brandId: string };
 
 export type DefenseMachine = {
   brandId: string;
   brandKo: string;
   category: string;
-  skill: string;
+  strongAt: string;
   parts: PartLevels;
-  damage: number;
+  power: number;
   intervalMs: number;
-  range: number;
-  skillCooldownMs: number;
-  skillPower: number;
+  reach: number;
 };
 
 export type DefenseLoadout = {
   officeHp: number;
   machines: DefenseMachine[];
+  startPoints?: number;
 };
 
-type Enemy = {
+type WorkItem = {
   id: number;
   wave: number;
+  kind: WorkKind;
   hp: number;
+  maxHp: number;
   progress: number;
   speed: number;
   hit: number;
-  slowUntil: number;
 };
 
-type Fighter = DefenseMachine & {
-  nextShotAt: number;
-  skillReadyAt: number;
+type PlacedMachine = DefenseMachine & {
+  pad: number | null;
+  level: number;
+  nextWorkAt: number;
 };
 
 export type DefenseBattle = {
   timeMs: number;
   officeHp: number;
   officeMax: number;
+  points: number;
   wave: number;
   wavesCleared: number;
-  spawnLeft: number;
+  queue: WorkKind[];
   nextSpawnAt: number;
-  enemies: Enemy[];
-  fighters: Fighter[];
-  kills: number;
-  nextEnemyId: number;
+  works: WorkItem[];
+  machines: PlacedMachine[];
+  cleared: number;
+  nextWorkId: number;
   done: boolean;
   success: boolean;
 };
 
-const ROLE: Record<
-  string,
-  { skill: string; damage: number; intervalMs: number; range: number; skillPower: number }
-> = {
-  yanmar: { skill: "근거리 굴착", damage: 18, intervalMs: 700, range: 50, skillPower: 32 },
-  hamm: { skill: "다짐 감속", damage: 5, intervalMs: 1100, range: 42, skillPower: 8 },
-  manitou: { skill: "긴 팔 타격", damage: 7, intervalMs: 1000, range: 62, skillPower: 18 },
-  johndeere: { skill: "밀어내기", damage: 8, intervalMs: 1050, range: 40, skillPower: 16 },
-  wirtgen: { skill: "범위 파쇄", damage: 6, intervalMs: 1200, range: 46, skillPower: 14 },
-  voegle: { skill: "기지 수리", damage: 4, intervalMs: 1250, range: 36, skillPower: 10 },
-  gehl: { skill: "빠른 요격", damage: 6, intervalMs: 700, range: 50, skillPower: 15 },
-  kleemann: { skill: "넓은 분쇄", damage: 7, intervalMs: 1150, range: 44, skillPower: 16 },
-};
+export function affinityOf(brandId: string, kind: WorkKind) {
+  return AFFINITY[brandId]?.[kind] ?? 0.8;
+}
+
+export function strongWorkName(brandId: string) {
+  const row = AFFINITY[brandId] ?? AFFINITY.yanmar;
+  const best = WORK_KINDS.reduce((winner, kind) => (row[kind] > row[winner] ? kind : winner), WORK_KINDS[0]);
+  return WORK_META[best].name;
+}
+
+export function upgradeCost(level: number) {
+  return 12 * level;
+}
 
 export function buildDefenseMachine(brandId: string, parts: PartLevels): DefenseMachine {
   const brand = BRAND_LINEUP.find((item) => item.id === brandId) ?? BRAND_LINEUP[0];
-  const role = ROLE[brand.id] ?? ROLE.yanmar;
   return {
     brandId: brand.id,
     brandKo: brand.brandKo,
     category: brand.category,
-    skill: role.skill,
+    strongAt: strongWorkName(brand.id),
     parts,
-    damage: role.damage + parts.engine * 2,
-    intervalMs: Math.max(420, role.intervalMs - parts.hydraulics * 45),
-    range: role.range + parts.attachment * 3 + parts.drive,
-    skillCooldownMs: Math.max(3200, 6200 - parts.drive * 280),
-    skillPower: role.skillPower + parts.engine + parts.drive,
+    power: 13 + parts.engine * 2,
+    intervalMs: Math.max(420, 980 - parts.hydraulics * 40 - parts.drive * 15),
+    reach: 6 + parts.attachment * 2,
   };
 }
 
@@ -95,99 +148,86 @@ export function officeMaxHp(officeLevel: number) {
   return OFFICE_BASE_HP + Math.max(0, officeLevel - 1) * 8;
 }
 
-function waveSize(wave: number) {
-  return 2 + wave;
-}
-
-function spawnEnemy(battle: DefenseBattle, wave: number) {
-  const elite = wave >= 4 && battle.nextEnemyId % 3 === 0;
-  battle.enemies.push({
-    id: battle.nextEnemyId++,
-    wave,
-    hp: elite ? 20 + wave * 4 : 12 + wave * 3,
-    progress: 0,
-    speed: elite ? 6.2 : 4.6 + wave * 0.25,
-    hit: elite ? 5 : 3,
-    slowUntil: 0,
-  });
+function waveQueue(wave: number) {
+  const script = WAVE_SCRIPT[wave - 1] ?? WAVE_SCRIPT[0];
+  return script.flatMap((entry) => Array.from({ length: entry.count }, () => entry.kind));
 }
 
 export function createDefenseBattle(loadout: DefenseLoadout): DefenseBattle {
-  const battle: DefenseBattle = {
+  return {
     timeMs: 0,
     officeHp: loadout.officeHp,
     officeMax: loadout.officeHp,
+    points: loadout.startPoints ?? START_POINTS,
     wave: 1,
     wavesCleared: 0,
-    spawnLeft: waveSize(1),
-    nextSpawnAt: 400,
-    enemies: [],
-    fighters: loadout.machines.map((machine) => ({
+    queue: waveQueue(1),
+    nextSpawnAt: 1600,
+    works: [],
+    machines: loadout.machines.map((machine) => ({
       ...machine,
-      nextShotAt: 200,
-      skillReadyAt: 0,
+      pad: null,
+      level: 1,
+      nextWorkAt: 0,
     })),
-    kills: 0,
-    nextEnemyId: 1,
+    cleared: 0,
+    nextWorkId: 1,
     done: false,
     success: false,
   };
-  return battle;
 }
 
-function nearest(battle: DefenseBattle, range: number) {
-  return battle.enemies
-    .filter((enemy) => enemy.hp > 0 && enemy.progress >= 100 - range)
-    .sort((a, b) => b.progress - a.progress)[0];
+function spawnWork(battle: DefenseBattle, kind: WorkKind) {
+  const wave = battle.wave;
+  const maxHp = 16 + wave * 5 + (kind === "rock" || kind === "steel" ? 6 : 0);
+  battle.works.push({
+    id: battle.nextWorkId++,
+    wave,
+    kind,
+    hp: maxHp,
+    maxHp,
+    progress: 0,
+    speed: 6.6 + wave * 0.28,
+    hit: kind === "steel" ? 6 : 4,
+  });
 }
 
-function hurt(battle: DefenseBattle, enemy: Enemy, amount: number) {
-  if (enemy.hp <= 0) return;
-  enemy.hp -= amount;
-  if (enemy.hp <= 0) battle.kills += 1;
+function padCovers(machine: PlacedMachine, progress: number) {
+  if (machine.pad == null) return false;
+  const pad = DEFENSE_PADS[machine.pad];
+  if (!pad) return false;
+  return progress >= pad.from - machine.reach && progress <= pad.to + machine.reach;
 }
 
-function applySkill(battle: DefenseBattle, fighter: Fighter) {
-  const target = nearest(battle, fighter.range + 8);
-  if (fighter.brandId === "voegle") {
-    battle.officeHp = Math.min(battle.officeMax, battle.officeHp + fighter.skillPower);
-    return;
-  }
-  if (fighter.brandId === "hamm") {
-    for (const enemy of battle.enemies) {
-      if (enemy.hp > 0 && enemy.progress >= 100 - fighter.range) {
-        enemy.slowUntil = battle.timeMs + 2200;
-        hurt(battle, enemy, fighter.skillPower);
-      }
-    }
-    return;
-  }
-  if (fighter.brandId === "wirtgen" || fighter.brandId === "kleemann") {
-    const span = fighter.brandId === "kleemann" ? fighter.range + 10 : fighter.range;
-    for (const enemy of battle.enemies) {
-      if (enemy.hp > 0 && enemy.progress >= 100 - span) hurt(battle, enemy, fighter.skillPower);
-    }
-    return;
-  }
-  if (fighter.brandId === "johndeere" && target) {
-    target.progress = Math.max(0, target.progress - 16);
-    hurt(battle, target, fighter.skillPower);
-    return;
-  }
-  if (fighter.brandId === "gehl") {
-    const fast = [...battle.enemies].filter((enemy) => enemy.hp > 0).sort((a, b) => b.speed - a.speed)[0];
-    if (fast) hurt(battle, fast, fighter.skillPower + 4);
-    return;
-  }
-  if (target) hurt(battle, target, fighter.skillPower);
+function chooseWork(battle: DefenseBattle, machine: PlacedMachine) {
+  return battle.works
+    .filter((work) => work.hp > 0 && padCovers(machine, work.progress))
+    .sort((a, b) => {
+      const affinity = affinityOf(machine.brandId, b.kind) - affinityOf(machine.brandId, a.kind);
+      if (Math.abs(affinity) > 0.05) return affinity;
+      return b.progress - a.progress;
+    })[0];
 }
 
-export function tapDefense(battle: DefenseBattle, brandId: string) {
+export function applyDefenseAction(battle: DefenseBattle, action: DefenseAction) {
   if (battle.done) return false;
-  const fighter = battle.fighters.find((item) => item.brandId === brandId);
-  if (!fighter || battle.timeMs < fighter.skillReadyAt) return false;
-  fighter.skillReadyAt = battle.timeMs + fighter.skillCooldownMs;
-  applySkill(battle, fighter);
+  const machine = battle.machines.find((item) => item.brandId === action.brandId);
+  if (!machine) return false;
+  if (action.type === "summon") {
+    if (machine.pad != null) return false;
+    if (!DEFENSE_PADS.some((pad) => pad.id === action.pad)) return false;
+    if (battle.machines.some((item) => item.pad === action.pad)) return false;
+    if (battle.points < SUMMON_COST) return false;
+    battle.points -= SUMMON_COST;
+    machine.pad = action.pad;
+    machine.nextWorkAt = battle.timeMs + 200;
+    return true;
+  }
+  if (machine.pad == null || machine.level >= MATCH_LEVEL_MAX) return false;
+  const cost = upgradeCost(machine.level);
+  if (battle.points < cost) return false;
+  battle.points -= cost;
+  machine.level += 1;
   return true;
 }
 
@@ -196,30 +236,35 @@ export function stepDefense(battle: DefenseBattle, dtMs: number) {
   const step = Math.max(0, Math.min(100, dtMs));
   battle.timeMs += step;
 
-  if (battle.spawnLeft > 0 && battle.timeMs >= battle.nextSpawnAt) {
-    spawnEnemy(battle, battle.wave);
-    battle.spawnLeft -= 1;
-    battle.nextSpawnAt = battle.timeMs + 700;
+  if (battle.queue.length > 0 && battle.timeMs >= battle.nextSpawnAt) {
+    const kind = battle.queue.shift();
+    if (kind) spawnWork(battle, kind);
+    battle.nextSpawnAt = battle.timeMs + 780;
   }
 
-  for (const enemy of battle.enemies) {
-    if (enemy.hp <= 0) continue;
-    const slow = battle.timeMs < enemy.slowUntil ? 0.45 : 1;
-    enemy.progress += (enemy.speed * slow * step) / 1000;
-    if (enemy.progress >= 100) {
-      enemy.hp = 0;
-      battle.officeHp = Math.max(0, battle.officeHp - enemy.hit);
+  for (const work of battle.works) {
+    if (work.hp <= 0) continue;
+    work.progress += (work.speed * step) / 1000;
+    if (work.progress >= 100) {
+      work.hp = 0;
+      battle.officeHp = Math.max(0, battle.officeHp - work.hit);
     }
   }
 
-  for (const fighter of battle.fighters) {
-    if (battle.timeMs < fighter.nextShotAt) continue;
-    const target = nearest(battle, fighter.range);
-    fighter.nextShotAt = battle.timeMs + fighter.intervalMs;
-    if (target) hurt(battle, target, fighter.damage);
+  for (const machine of battle.machines) {
+    if (machine.pad == null || battle.timeMs < machine.nextWorkAt) continue;
+    const target = chooseWork(battle, machine);
+    machine.nextWorkAt = battle.timeMs + machine.intervalMs;
+    if (!target) continue;
+    const amount = machine.power * (1 + (machine.level - 1) * 0.35) * affinityOf(machine.brandId, target.kind);
+    target.hp -= amount;
+    if (target.hp <= 0) {
+      battle.cleared += 1;
+      battle.points += 6;
+    }
   }
 
-  battle.enemies = battle.enemies.filter((enemy) => enemy.hp > 0);
+  battle.works = battle.works.filter((work) => work.hp > 0);
 
   if (battle.officeHp <= 0) {
     battle.done = true;
@@ -227,7 +272,7 @@ export function stepDefense(battle: DefenseBattle, dtMs: number) {
     return battle;
   }
 
-  if (battle.spawnLeft <= 0 && battle.enemies.length === 0) {
+  if (battle.queue.length === 0 && battle.works.length === 0) {
     battle.wavesCleared = battle.wave;
     if (battle.wave >= DEFENSE_WAVES) {
       battle.done = true;
@@ -235,8 +280,8 @@ export function stepDefense(battle: DefenseBattle, dtMs: number) {
       return battle;
     }
     battle.wave += 1;
-    battle.spawnLeft = waveSize(battle.wave);
-    battle.nextSpawnAt = battle.timeMs + 900;
+    battle.queue = waveQueue(battle.wave);
+    battle.nextSpawnAt = battle.timeMs + 1200;
   }
 
   if (battle.timeMs >= DEFENSE_MAX_MS) {
@@ -246,34 +291,41 @@ export function stepDefense(battle: DefenseBattle, dtMs: number) {
   return battle;
 }
 
-export function simulateDefense(loadout: DefenseLoadout, taps: DefenseTap[], clearedMs: number) {
+export function simulateDefense(loadout: DefenseLoadout, actions: DefenseAction[], clearedMs: number) {
   const battle = createDefenseBattle(loadout);
-  const ordered = [...taps]
-    .filter((tap) => tap.atMs >= 0 && tap.atMs <= clearedMs)
+  const ordered = [...actions]
+    .filter((action) => action.atMs >= 0 && action.atMs <= clearedMs)
     .sort((a, b) => a.atMs - b.atMs);
-  let tapIndex = 0;
+  let index = 0;
   const limit = Math.max(0, Math.min(DEFENSE_MAX_MS, Math.floor(clearedMs)));
   while (!battle.done && battle.timeMs < limit) {
-    while (tapIndex < ordered.length && ordered[tapIndex].atMs <= battle.timeMs) {
-      tapDefense(battle, ordered[tapIndex].brandId);
-      tapIndex += 1;
+    while (index < ordered.length && ordered[index].atMs <= battle.timeMs) {
+      applyDefenseAction(battle, ordered[index]);
+      index += 1;
     }
     stepDefense(battle, 50);
   }
-  while (tapIndex < ordered.length && ordered[tapIndex].atMs <= battle.timeMs) {
-    tapDefense(battle, ordered[tapIndex].brandId);
-    tapIndex += 1;
+  while (index < ordered.length && ordered[index].atMs <= battle.timeMs) {
+    applyDefenseAction(battle, ordered[index]);
+    index += 1;
   }
   return {
     success: battle.success,
     officeHp: battle.officeHp,
     wavesCleared: battle.wavesCleared,
-    kills: battle.kills,
+    cleared: battle.cleared,
+    points: battle.points,
     clearedMs: battle.timeMs,
   };
 }
 
-export function defenseReward(success: boolean, officeHp: number, officeMax: number, workshop: boolean, hangar: boolean) {
+export function defenseReward(
+  success: boolean,
+  officeHp: number,
+  officeMax: number,
+  workshop: boolean,
+  hangar: boolean,
+) {
   if (!success) {
     return { dirt: 6, gravel: workshop ? 2 : 0, steel: hangar ? 1 : 0 };
   }

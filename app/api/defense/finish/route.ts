@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/src/lib/auth";
 import { finishDefense } from "@/src/lib/defense-service";
-import type { DefenseTap } from "@/src/lib/defense";
+import type { DefenseAction } from "@/src/lib/defense";
 
 export async function POST(request: Request) {
   const session = await auth();
@@ -10,7 +10,7 @@ export async function POST(request: Request) {
   }
   const body = (await request.json()) as {
     sessionId?: string;
-    taps?: DefenseTap[];
+    actions?: DefenseAction[];
     clearedMs?: number;
   };
   if (!body.sessionId) {
@@ -18,7 +18,7 @@ export async function POST(request: Request) {
   }
   try {
     return NextResponse.json(
-      await finishDefense(session.user.id, body.sessionId, body.taps ?? [], body.clearedMs ?? 0),
+      await finishDefense(session.user.id, body.sessionId, body.actions ?? [], body.clearedMs ?? 0),
     );
   } catch (error) {
     return NextResponse.json(

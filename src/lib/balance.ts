@@ -41,6 +41,9 @@ export const JOBS = {
     action: "지금 굴착",
     rewards: cost(1, 0, 0),
     materialLabel: "흙",
+    mode: "timing",
+    hint: "금색 구간에 맞춰 굴착합니다",
+    minClearMs: 7000,
   },
   "crush-gravel": {
     id: "crush-gravel",
@@ -53,6 +56,9 @@ export const JOBS = {
     action: "지금 파쇄",
     rewards: cost(0, 1, 0),
     materialLabel: "골재",
+    mode: "crush",
+    hint: "원이 목표에 겹칠 때 바위를 깹니다",
+    minClearMs: 7000,
   },
   "stack-steel": {
     id: "stack-steel",
@@ -65,6 +71,9 @@ export const JOBS = {
     action: "지금 적재",
     rewards: cost(0, 0, 1),
     materialLabel: "철근",
+    mode: "stack",
+    hint: "표시된 자리에 철근을 순서대로 올립니다",
+    minClearMs: 4000,
   },
   "outer-haul": {
     id: "outer-haul",
@@ -77,10 +86,17 @@ export const JOBS = {
     action: "지금 운반",
     rewards: cost(0.6, 0.45, 0.35),
     materialLabel: "혼합 재료",
+    mode: "haul",
+    hint: "불빛에 맞는 재료를 트럭에 나눠 싣습니다",
+    minClearMs: 4500,
   },
 } as const;
 
 export type JobId = keyof typeof JOBS;
+export type JobMode = (typeof JOBS)[JobId]["mode"];
+
+export const STACK_SLOTS = ["왼쪽", "가운데", "오른쪽"] as const;
+export const HAUL_ORDER = ["dirt", "gravel", "steel"] as const;
 
 export const JOB_IDS = Object.keys(JOBS) as JobId[];
 

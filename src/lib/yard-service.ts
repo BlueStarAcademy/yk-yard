@@ -844,10 +844,11 @@ export async function finishJob(
 
   const power = jobPower(powerInput(yard));
   const safeLoads = Math.max(0, Math.min(job.targetLoads + 2, Math.floor(loads)));
-  const safeMs = Math.max(5000, Math.min(180000, Math.floor(clearedMs)));
+  const rawMs = Math.max(0, Math.floor(clearedMs));
+  const safeMs = Math.max(5000, Math.min(180000, rawMs));
   const safePerfects = Math.max(0, Math.min(safeLoads, Math.floor(perfects)));
   const safeGoods = Math.max(0, Math.min(safeLoads - safePerfects, Math.floor(goods)));
-  const tooFast = safeLoads >= job.targetLoads && safeMs < 7000;
+  const tooFast = safeLoads >= job.targetLoads && rawMs < job.minClearMs;
   const success = safeLoads >= job.targetLoads && !tooFast;
   const skillBonus = safePerfects * 2 + safeGoods;
   const reward = success

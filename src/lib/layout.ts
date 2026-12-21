@@ -1,4 +1,5 @@
 import type { BuildingId } from "./balance";
+import { cost, type Cost } from "./materials";
 
 /** 기지 토지 구역. 사무소 진행에 맞춰 한 단계씩 열린다. */
 export const REGION_IDS = ["starter", "workshop", "hangar", "outer"] as const;
@@ -14,8 +15,8 @@ export const REGION_META: Record<
     lockedHint: string;
     center: [number, number];
     bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
-    /** 부지 개방 자재. starter는 0. FOMO 없이 한 방만. */
-    unlockCost: number;
+    /** 부지 개방 재료. starter는 무료. FOMO 없이 한 방만. */
+    unlockCost: Cost;
     /** 해금 시 UI에 보여줄 개방 내용 */
     opens: string[];
     /** 다음으로 지을 건물 (없으면 null — 외곽 등) */
@@ -28,8 +29,8 @@ export const REGION_META: Record<
     lockedHint: "",
     center: [0, 0.4],
     bounds: { minX: -9.5, maxX: 9.5, minZ: -8.5, maxZ: 8.2 },
-    unlockCost: 0,
-    opens: ["YK 사무소", "부품 창고", "얀마 굴착기"],
+    unlockCost: cost(),
+    opens: ["YK 사무소", "부품 창고", "얀마 굴착기", "흙 더미와 덤프 하역"],
     foundation: null,
   },
   workshop: {
@@ -38,8 +39,8 @@ export const REGION_META: Record<
     lockedHint: "사무소 2레벨에 정비 마당을 열 수 있습니다.",
     center: [0.2, 13.4],
     bounds: { minX: -9.2, maxX: 9.2, minZ: 8.4, maxZ: 19.2 },
-    unlockCost: 15,
-    opens: ["YK 정비동 기초", "정비 서비스 체험"],
+    unlockCost: cost(15),
+    opens: ["YK 정비동 기초", "골재 더미", "골재 파쇄 현장"],
     foundation: "workshop",
   },
   hangar: {
@@ -48,8 +49,8 @@ export const REGION_META: Record<
     lockedHint: "정비동을 건설하면 브랜드 마당을 열 수 있습니다.",
     center: [14.2, 0.6],
     bounds: { minX: 9.6, maxX: 20.4, minZ: -8.2, maxZ: 8.6 },
-    unlockCost: 22,
-    opens: ["브랜드 격납고 기초", "YK건기 라인업"],
+    unlockCost: cost(14, 8),
+    opens: ["브랜드 격납고 기초", "철근 야적", "철근 적재 현장"],
     foundation: "hangar",
   },
   outer: {
@@ -58,8 +59,8 @@ export const REGION_META: Record<
     lockedHint: "격납고 건설과 사무소 3레벨이 필요합니다.",
     center: [-14.4, 0.4],
     bounds: { minX: -20.6, maxX: -9.6, minZ: -8.4, maxZ: 8.4 },
-    unlockCost: 30,
-    opens: ["외곽 전시 공간", "다음 확장 여지"],
+    unlockCost: cost(12, 10, 8),
+    opens: ["외곽 전시 공간", "혼합 재료 정리", "혼합 운반 현장"],
     foundation: null,
   },
 };
@@ -77,6 +78,10 @@ export const LOTS: Record<
 
 export const EXCAVATOR_PAD = { x: 0.15, z: 0.35 };
 export const COLLECTOR_PAD = { x: 2.15, z: -1.15 };
+export const TRUCK_PAD = { x: 3.3, z: -1.0 };
+export const GRAVEL_PAD = { x: 3.4, z: 11.2 };
+export const STEEL_PAD = { x: 12.1, z: 3.2 };
+export const SALVAGE_PAD = { x: -12.6, z: 2.6 };
 export const OUTER_DISPLAY = { x: -14.2, z: 0.6 };
 
 export type LayoutSnapshot = {
@@ -134,7 +139,7 @@ export function regionStatus(yard: LayoutSnapshot, id: RegionId): RegionStatus {
   return "locked";
 }
 
-export function regionUnlockCost(id: RegionId) {
+export function regionUnlockCost(id: RegionId): Cost {
   return REGION_META[id].unlockCost;
 }
 
@@ -171,8 +176,8 @@ export function cameraLimits(regions: readonly string[]) {
   const span = Math.max(b.maxX - b.minX, b.maxZ - b.minZ);
   return {
     minDistance: 9.5,
-    maxDistance: Math.min(42, 16 + span * 0.72),
-    defaultDistance: Math.min(32, 16 + span * 0.42),
+    maxDistance: Math.min(78, 30 + span * 1.2),
+    defaultDistance: Math.min(54, 26 + span * 0.72),
     pan: b,
   };
 }

@@ -175,7 +175,7 @@ export function Lights() {
   return (
     <>
       <color attach="background" args={[PALETTE.sky]} />
-      <fog attach="fog" args={[PALETTE.fog, 28, 62]} />
+      <fog attach="fog" args={[PALETTE.fog, 72, 140]} />
       <hemisphereLight args={["#FFF4D6", "#6B8F4E", 0.9]} />
       <directionalLight
         position={[10, 18, 8]}

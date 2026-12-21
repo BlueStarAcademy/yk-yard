@@ -4,31 +4,48 @@ import { prisma } from "@/src/lib/prisma";
 import { ensureYard } from "@/src/lib/yard-service";
 
 export async function POST(request: Request) {
-  const body = (await request.json()) as {
-    loginId?: string;
-    password?: string;
-    nickname?: string;
-  };
+  let body: { loginId?: string; password?: string; nickname?: string };
+  try {
+    body = (await request.json()) as {
+      loginId?: string;
+      password?: string;
+      nickname?: string;
+    };
+  } catch {
+    return NextResponse.json({ error: "요청 형식이 올바르지 않습니다." }, { status: 400 });
+  }
+
   const loginId = body.loginId?.trim() ?? "";
   const password = body.password ?? "";
   const nickname = body.nickname?.trim() || loginId;
 
   if (loginId.length < 3 || password.length < 4) {
-    return NextResponse.json({ error: "아이디 3자, 비밀번호 4자 이상 필요합니다." }, { status: 400 });
+    return NextResponse.json(
+      { error: "아이디 3자, 비밀번호 4자 이상 필요합니다." },
+      { status: 400 },
+    );
   }
 
-  const exists = await prisma.user.findUnique({ where: { loginId } });
-  if (exists) {
-    return NextResponse.json({ error: "이미 있는 아이디입니다." }, { status: 409 });
-  }
+  try {
+    const exists = await prisma.user.findUnique({ where: { loginId } });
+    if (exists) {
+      return NextResponse.json({ error: "이미 있는 아이디입니다." }, { status: 409 });
+    }
 
-  const user = await prisma.user.create({
-    data: {
-      loginId,
-      nickname,
-      passwordHash: await bcrypt.hash(password, 10),
-    },
-  });
-  await ensureYard(user.id);
-  return NextResponse.json({ ok: true });
+    const user = await prisma.user.create({
+      data: {
+        loginId,
+        nickname,
+        passwordHash: await bcrypt.hash(password, 10),
+      },
+    });
+    await ensureYard(user.id);
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    console.error("[signup]", err);
+    return NextResponse.json(
+      { error: "기지 생성에 실패했습니다. 잠시 후 다시 시도해 주세요." },
+      { status: 500 },
+    );
+  }
 }

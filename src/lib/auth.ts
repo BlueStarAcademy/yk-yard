@@ -28,7 +28,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   cookies: {
     sessionToken: {
       name: "yk-base.session-token",
-      options: { httpOnly: true, sameSite: "lax", path: "/", secure: false },
+      options: {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        // HTTPS(Railway)에서는 secure 쿠키가 필요. 로컬 http는 false.
+        secure: process.env.NODE_ENV === "production",
+      },
     },
   },
   providers: [

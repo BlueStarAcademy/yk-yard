@@ -6,7 +6,7 @@ const globalForPrisma = globalThis as unknown as {
   prismaSchema?: string;
 };
 
-const PRISMA_SCHEMA_STAMP = "yk-base-layout-idle-v3-utc";
+const PRISMA_SCHEMA_STAMP = "yk-base-gear-shop-v1-utc";
 
 function utcUrl(url: string) {
   if (url.includes("timezone%3DUTC") || url.includes("timezone=UTC")) return url;
@@ -22,12 +22,21 @@ function createPrisma() {
   return new PrismaClient({ adapter });
 }
 
-export const prisma =
-  globalForPrisma.prisma && globalForPrisma.prismaSchema === PRISMA_SCHEMA_STAMP
-    ? globalForPrisma.prisma
-    : createPrisma();
-
-if (process.env.NODE_ENV !== "production") {
-  globalForPrisma.prisma = prisma;
+function getPrisma() {
+  if (globalForPrisma.prisma && globalForPrisma.prismaSchema === PRISMA_SCHEMA_STAMP) {
+    return globalForPrisma.prisma;
+  }
+  const client = createPrisma();
+  globalForPrisma.prisma = client;
   globalForPrisma.prismaSchema = PRISMA_SCHEMA_STAMP;
+  return client;
 }
+
+/** Lazy client so `next build` can import API routes without DATABASE_URL. */
+export const prisma = new Proxy({} as PrismaClient, {
+  get(_target, prop, receiver) {
+    const client = getPrisma();
+    const value = Reflect.get(client as object, prop, receiver);
+    return typeof value === "function" ? value.bind(client) : value;
+  },
+});

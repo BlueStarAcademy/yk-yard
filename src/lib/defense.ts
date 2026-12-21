@@ -1,0 +1,630 @@
+import { BRAND_LINEUP } from "./company";
+import type { PartLevels } from "./parts";
+
+export const DEFENSE_WAVES = 80;
+export const DEFENSE_MAX_MS = 12 * 60 * 1000;
+export const DEFENSE_MIN_WIN_MS = 90000;
+export const OFFICE_BASE_HP = 80;
+export const START_GOLD = 50;
+export const START_DIAMONDS = 1;
+export const SUMMON_COST = 20;
+
+export const SUMMON_COSTS: Record<string, number> = {
+  yanmar: 20,
+  hamm: 24,
+  manitou: 26,
+  johndeere: 28,
+  wirtgen: 30,
+  voegle: 32,
+  gehl: 34,
+  kleemann: 36,
+};
+
+export function summonCost(brandId: string) {
+  return SUMMON_COSTS[brandId] ?? SUMMON_COST;
+}
+export const REPLACE_COST = 2;
+export const STRENGTHEN_COST = 3;
+export const MATCH_LEVEL_MAX = 5;
+export const SLOT_COUNT = 20;
+export const BOSS_WAVES = [20, 40, 60, 80] as const;
+export const BOSS_CALL_COOLDOWN_MS = 180000;
+
+export const WORK_KINDS = ["dirt", "rock", "steel", "pave", "rubble"] as const;
+export type WorkKind = (typeof WORK_KINDS)[number];
+
+export const WORK_META: Record<WorkKind, { name: string; color: string }> = {
+  dirt: { name: "흙", color: "#b45309" },
+  rock: { name: "석재", color: "#6b7280" },
+  steel: { name: "철재", color: "#334155" },
+  pave: { name: "포장", color: "#111827" },
+  rubble: { name: "잔해", color: "#92400e" },
+};
+
+export const LEVEL_NAMES = ["", "일반", "숙련", "전문", "특급", "명장"] as const;
+
+/** 기본 방어 맵: 직교 ㄹ자형. 일거리는 이 중심선을 따라 이동한다. */
+export const DEFENSE_PATH = [
+  { x: 12, y: 8 },
+  { x: 88, y: 8 },
+  { x: 88, y: 28 },
+  { x: 12, y: 28 },
+  { x: 12, y: 48 },
+  { x: 88, y: 48 },
+  { x: 88, y: 68 },
+  { x: 12, y: 68 },
+  { x: 12, y: 88 },
+  { x: 50, y: 88 },
+  { x: 50, y: 96 },
+] as const;
+
+/** 길 반폭(맵 좌표 %). 일거리 차선도 이 안쪽에 둔다. */
+export const DEFENSE_ROAD_HALF = 4.2;
+
+export const DEFENSE_SLOTS = [
+  { id: 0, x: 28, y: 16 },
+  { id: 1, x: 46, y: 16 },
+  { id: 2, x: 64, y: 16 },
+  { id: 3, x: 78, y: 18 },
+  { id: 4, x: 78, y: 38 },
+  { id: 5, x: 60, y: 38 },
+  { id: 6, x: 42, y: 38 },
+  { id: 7, x: 24, y: 38 },
+  { id: 8, x: 22, y: 58 },
+  { id: 9, x: 40, y: 58 },
+  { id: 10, x: 58, y: 58 },
+  { id: 11, x: 76, y: 58 },
+  { id: 12, x: 78, y: 78 },
+  { id: 13, x: 60, y: 78 },
+  { id: 14, x: 36, y: 78 },
+  { id: 15, x: 22, y: 78 },
+  { id: 16, x: 24, y: 94 },
+  { id: 17, x: 38, y: 94 },
+  { id: 18, x: 62, y: 94 },
+  { id: 19, x: 76, y: 94 },
+] as const;
+
+export const WAVE_BOSSES: Record<number, string> = {
+  20: "야근의 김부장",
+  40: "잔업의 이본부장",
+  60: "마감의 박이사",
+  80: "준공왕 최사장",
+};
+
+export const CALL_BOSSES = [
+  "무단침입 최순찰",
+  "민원폭탄 정주무관",
+  "돌관공사 강현장소장",
+  "안전점검 윤감사관",
+  "설계변경 송팀장",
+  "준공반려 배수석",
+] as const;
+
+const AFFINITY: Record<string, Record<WorkKind, number>> = {
+  yanmar: { dirt: 1.7, rock: 1.15, steel: 0.7, pave: 0.65, rubble: 1.05 },
+  hamm: { dirt: 0.7, rock: 0.75, steel: 0.7, pave: 1.8, rubble: 0.85 },
+  manitou: { dirt: 0.75, rock: 0.8, steel: 1.8, pave: 0.7, rubble: 1.1 },
+  johndeere: { dirt: 1.55, rock: 0.9, steel: 0.75, pave: 0.7, rubble: 1.25 },
+  wirtgen: { dirt: 0.8, rock: 1.35, steel: 0.75, pave: 1.45, rubble: 1.0 },
+  voegle: { dirt: 0.65, rock: 0.7, steel: 0.7, pave: 1.7, rubble: 0.75 },
+  gehl: { dirt: 1.05, rock: 0.8, steel: 0.9, pave: 0.75, rubble: 1.7 },
+  kleemann: { dirt: 0.7, rock: 1.85, steel: 0.8, pave: 0.9, rubble: 1.15 },
+};
+
+const SKILLS: Record<string, { name: string; kind: "bonus" | "slow" | "splash" | "gold" }> = {
+  yanmar: { name: "굴착", kind: "bonus" },
+  hamm: { name: "다짐", kind: "slow" },
+  manitou: { name: "인양", kind: "bonus" },
+  johndeere: { name: "정지", kind: "splash" },
+  wirtgen: { name: "절삭", kind: "splash" },
+  voegle: { name: "포설", kind: "slow" },
+  gehl: { name: "정리", kind: "gold" },
+  kleemann: { name: "파쇄", kind: "bonus" },
+};
+
+const KIND_CYCLE: WorkKind[] = ["dirt", "rubble", "rock", "pave", "steel"];
+
+const PATH_LENGTHS = (() => {
+  const lengths = [0];
+  for (let i = 1; i < DEFENSE_PATH.length; i += 1) {
+    const prev = DEFENSE_PATH[i - 1];
+    const next = DEFENSE_PATH[i];
+    lengths.push(lengths[i - 1] + Math.hypot(next.x - prev.x, next.y - prev.y));
+  }
+  return lengths;
+})();
+
+const PATH_TOTAL = PATH_LENGTHS[PATH_LENGTHS.length - 1];
+
+export type DefenseAction =
+  | { atMs: number; type: "summon"; brandId: string; slot: number }
+  | { atMs: number; type: "merge"; from: number; to: number }
+  | { atMs: number; type: "move"; from: number; to: number }
+  | { atMs: number; type: "replace"; slot: number }
+  | { atMs: number; type: "strengthen"; slot: number }
+  | { atMs: number; type: "callBoss" };
+
+export type DefenseMachine = {
+  brandId: string;
+  brandKo: string;
+  category: string;
+  strongAt: string;
+  skill: string;
+  cost: number;
+  parts: PartLevels;
+  power: number;
+  intervalMs: number;
+  reach: number;
+  skillPower: number;
+};
+
+export type DefenseLoadout = {
+  officeHp: number;
+  machines: DefenseMachine[];
+  startGold?: number;
+  startDiamonds?: number;
+  seed?: number;
+};
+
+export type WorkItem = {
+  id: number;
+  wave: number;
+  kind: WorkKind;
+  name: string;
+  boss: boolean;
+  called: boolean;
+  hp: number;
+  maxHp: number;
+  progress: number;
+  speed: number;
+  hit: number;
+  slowUntil: number;
+};
+
+export type DefenseUnit = {
+  id: number;
+  brandId: string;
+  brandKo: string;
+  skill: string;
+  level: number;
+  slot: number;
+  nextWorkAt: number;
+  hits: number;
+};
+
+export type DefenseBattle = {
+  timeMs: number;
+  officeHp: number;
+  officeMax: number;
+  gold: number;
+  diamonds: number;
+  wave: number;
+  wavesCleared: number;
+  queue: Array<{ kind: WorkKind; boss: boolean; name: string }>;
+  nextCallAt: number;
+  calledCount: number;
+  callName: string;
+  nextSpawnAt: number;
+  works: WorkItem[];
+  catalog: DefenseMachine[];
+  units: DefenseUnit[];
+  cleared: number;
+  nextWorkId: number;
+  nextUnitId: number;
+  rng: number;
+  done: boolean;
+  success: boolean;
+};
+
+export function affinityOf(brandId: string, kind: WorkKind) {
+  return AFFINITY[brandId]?.[kind] ?? 0.8;
+}
+
+export function strongWorkName(brandId: string) {
+  const row = AFFINITY[brandId] ?? AFFINITY.yanmar;
+  const best = WORK_KINDS.reduce((winner, kind) => (row[kind] > row[winner] ? kind : winner), WORK_KINDS[0]);
+  return WORK_META[best].name;
+}
+
+export function skillOf(brandId: string) {
+  return SKILLS[brandId] ?? SKILLS.yanmar;
+}
+
+export function buildDefenseMachine(brandId: string, parts: PartLevels): DefenseMachine {
+  const brand = BRAND_LINEUP.find((item) => item.id === brandId) ?? BRAND_LINEUP[0];
+  const skill = skillOf(brand.id);
+  return {
+    brandId: brand.id,
+    brandKo: brand.brandKo,
+    category: brand.category,
+    strongAt: strongWorkName(brand.id),
+    skill: skill.name,
+    cost: summonCost(brand.id),
+    parts,
+    power: 15 + parts.engine * 2,
+    intervalMs: Math.max(380, 920 - parts.hydraulics * 35 - parts.drive * 12),
+    reach: 15 + parts.attachment * 1.4,
+    skillPower: 1 + parts.attachment * 0.12 + parts.engine * 0.06,
+  };
+}
+
+export function officeMaxHp(officeLevel: number) {
+  return OFFICE_BASE_HP + Math.max(0, officeLevel - 1) * 10;
+}
+
+export function pointOnPath(progress: number, lane = 0) {
+  const distance = (Math.max(0, Math.min(100, progress)) / 100) * PATH_TOTAL;
+  let index = 1;
+  while (index < PATH_LENGTHS.length - 1 && PATH_LENGTHS[index] < distance) index += 1;
+  const start = DEFENSE_PATH[index - 1];
+  const end = DEFENSE_PATH[index];
+  const span = PATH_LENGTHS[index] - PATH_LENGTHS[index - 1] || 1;
+  const t = (distance - PATH_LENGTHS[index - 1]) / span;
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const offset = Math.max(-DEFENSE_ROAD_HALF + 0.8, Math.min(DEFENSE_ROAD_HALF - 0.8, lane));
+  return {
+    x: start.x + dx * t + (-dy / len) * offset,
+    y: start.y + dy * t + (dx / len) * offset,
+  };
+}
+
+export function defenseRoadSegments() {
+  return DEFENSE_PATH.slice(0, -1).map((start, index) => {
+    const end = DEFENSE_PATH[index + 1];
+    const horizontal = Math.abs(end.y - start.y) < 0.01;
+    return {
+      horizontal,
+      x: Math.min(start.x, end.x),
+      y: Math.min(start.y, end.y),
+      span: horizontal ? Math.abs(end.x - start.x) : Math.abs(end.y - start.y),
+      axis: horizontal ? start.y : start.x,
+    };
+  });
+}
+
+export function isBossWave(wave: number) {
+  return (BOSS_WAVES as readonly number[]).includes(wave);
+}
+
+function materialName(kind: WorkKind) {
+  return WORK_META[kind].name;
+}
+
+function waveQueue(wave: number) {
+  if (isBossWave(wave)) {
+    const kind = KIND_CYCLE[(wave / 20 - 1) % KIND_CYCLE.length];
+    return [
+      ...Array.from({ length: 5 }, () => ({ kind, boss: false, name: materialName(kind) })),
+      { kind, boss: true, name: WAVE_BOSSES[wave] ?? "현장 보스" },
+      ...Array.from({ length: 4 }, () => {
+        const nextKind = KIND_CYCLE[wave % KIND_CYCLE.length];
+        return { kind: nextKind, boss: false, name: materialName(nextKind) };
+      }),
+    ];
+  }
+  const count = 5 + Math.floor((wave - 1) / 10);
+  return Array.from({ length: count }, (_, index) => {
+    const kind = KIND_CYCLE[(wave + index) % KIND_CYCLE.length];
+    return {
+      kind,
+      boss: false,
+      name: materialName(kind),
+    };
+  });
+}
+
+export function nextCallBossName(calledCount: number) {
+  return CALL_BOSSES[Math.min(calledCount, CALL_BOSSES.length - 1)];
+}
+
+function nextRand(battle: DefenseBattle) {
+  battle.rng = (Math.imul(battle.rng, 1664525) + 1013904223) >>> 0;
+  return battle.rng / 0x100000000;
+}
+
+function catalogOf(battle: DefenseBattle, brandId: string) {
+  return battle.catalog.find((item) => item.brandId === brandId) ?? battle.catalog[0];
+}
+
+function unitAt(battle: DefenseBattle, slot: number) {
+  return battle.units.find((unit) => unit.slot === slot);
+}
+
+function randomBrand(battle: DefenseBattle) {
+  const index = Math.floor(nextRand(battle) * battle.catalog.length);
+  return battle.catalog[Math.max(0, Math.min(battle.catalog.length - 1, index))];
+}
+
+export function createDefenseBattle(loadout: DefenseLoadout): DefenseBattle {
+  return {
+    timeMs: 0,
+    officeHp: loadout.officeHp,
+    officeMax: loadout.officeHp,
+    gold: loadout.startGold ?? START_GOLD,
+    diamonds: loadout.startDiamonds ?? START_DIAMONDS,
+    wave: 1,
+    wavesCleared: 0,
+    queue: waveQueue(1),
+    nextCallAt: 0,
+    calledCount: 0,
+    callName: nextCallBossName(0),
+    nextSpawnAt: 900,
+    works: [],
+    catalog: loadout.machines,
+    units: [],
+    cleared: 0,
+    nextWorkId: 1,
+    nextUnitId: 1,
+    rng: (loadout.seed ?? 1) >>> 0,
+    done: false,
+    success: false,
+  };
+}
+
+function spawnWork(battle: DefenseBattle, entry: { kind: WorkKind; boss: boolean; name: string; called?: boolean }) {
+  const wave = battle.wave;
+  const base = 10 + wave * 1.35 + (entry.kind === "rock" || entry.kind === "steel" ? 4 : 0);
+  const called = Boolean(entry.called);
+  const maxHp = entry.boss
+    ? Math.round(base * (called ? 3.4 + battle.calledCount * 0.45 : 6 + wave / 25))
+    : Math.round(base);
+  battle.works.push({
+    id: battle.nextWorkId++,
+    wave,
+    kind: entry.kind,
+    name: entry.name,
+    boss: entry.boss,
+    called,
+    hp: maxHp,
+    maxHp,
+    progress: 0,
+    speed: called ? 3.1 + wave * 0.01 : entry.boss ? 3.4 + wave * 0.012 : 5.4 + wave * 0.018,
+    hit: entry.boss ? (called ? 12 : 16) : entry.kind === "steel" ? 5 : 3,
+    slowUntil: 0,
+  });
+}
+
+function slotCovers(battle: DefenseBattle, unit: DefenseUnit, work: WorkItem) {
+  const slot = DEFENSE_SLOTS[unit.slot];
+  const spec = catalogOf(battle, unit.brandId);
+  if (!slot || !spec) return false;
+  const point = pointOnPath(work.progress);
+  return Math.hypot(point.x - slot.x, point.y - slot.y) <= spec.reach + (unit.level - 1) * 0.8;
+}
+
+function chooseWork(battle: DefenseBattle, unit: DefenseUnit) {
+  return battle.works
+    .filter((work) => work.hp > 0 && slotCovers(battle, unit, work))
+    .sort((a, b) => {
+      if (a.boss !== b.boss) return a.boss ? -1 : 1;
+      const affinity = affinityOf(unit.brandId, b.kind) - affinityOf(unit.brandId, a.kind);
+      if (Math.abs(affinity) > 0.05) return affinity;
+      return b.progress - a.progress;
+    })[0];
+}
+
+function grantClear(battle: DefenseBattle, work: WorkItem) {
+  battle.cleared += 1;
+  battle.gold += work.called ? 36 + battle.calledCount * 8 : work.boss ? 28 + battle.wave : 3 + Math.floor(battle.wave / 12);
+  if (work.boss) battle.diamonds += 2;
+}
+
+export function canMerge(a: DefenseUnit | undefined, b: DefenseUnit | undefined) {
+  return Boolean(a && b && a.id !== b.id && a.brandId === b.brandId && a.level === b.level && a.level < MATCH_LEVEL_MAX);
+}
+
+export function applyDefenseAction(battle: DefenseBattle, action: DefenseAction) {
+  if (battle.done) return false;
+  if (action.type === "summon") {
+    if (!battle.catalog.some((item) => item.brandId === action.brandId)) return false;
+    if (!DEFENSE_SLOTS.some((slot) => slot.id === action.slot)) return false;
+    if (unitAt(battle, action.slot)) return false;
+    const spec = catalogOf(battle, action.brandId);
+    const price = spec.cost ?? summonCost(spec.brandId);
+    if (battle.gold < price) return false;
+    battle.gold -= price;
+    battle.units.push({
+      id: battle.nextUnitId++,
+      brandId: spec.brandId,
+      brandKo: spec.brandKo,
+      skill: spec.skill,
+      level: 1,
+      slot: action.slot,
+      nextWorkAt: battle.timeMs + 180,
+      hits: 0,
+    });
+    return true;
+  }
+  if (action.type === "move") {
+    return false;
+  }
+  if (action.type === "merge") {
+    const from = unitAt(battle, action.from);
+    const to = unitAt(battle, action.to);
+    if (!canMerge(from, to) || !from || !to) return false;
+    const nextLevel = to.level + 1;
+    const rolled = randomBrand(battle);
+    battle.units = battle.units.filter((unit) => unit.id !== from.id && unit.id !== to.id);
+    battle.units.push({
+      id: battle.nextUnitId++,
+      brandId: rolled.brandId,
+      brandKo: rolled.brandKo,
+      skill: rolled.skill,
+      level: nextLevel,
+      slot: action.to,
+      nextWorkAt: battle.timeMs + 180,
+      hits: 0,
+    });
+    return true;
+  }
+  if (action.type === "replace") {
+    const unit = unitAt(battle, action.slot);
+    if (!unit || battle.diamonds < REPLACE_COST) return false;
+    const rolled = randomBrand(battle);
+    battle.diamonds -= REPLACE_COST;
+    unit.brandId = rolled.brandId;
+    unit.brandKo = rolled.brandKo;
+    unit.skill = rolled.skill;
+    return true;
+  }
+  if (action.type === "callBoss") {
+    if (battle.timeMs < battle.nextCallAt) return false;
+    if (battle.works.some((work) => work.called && work.hp > 0)) return false;
+    const name = nextCallBossName(battle.calledCount);
+    battle.calledCount += 1;
+    battle.callName = nextCallBossName(battle.calledCount);
+    battle.nextCallAt = battle.timeMs + BOSS_CALL_COOLDOWN_MS;
+    spawnWork(battle, {
+      kind: KIND_CYCLE[battle.calledCount % KIND_CYCLE.length],
+      boss: true,
+      called: true,
+      name,
+    });
+    return true;
+  }
+  const unit = unitAt(battle, action.slot);
+  if (!unit || unit.level >= MATCH_LEVEL_MAX || battle.diamonds < STRENGTHEN_COST) return false;
+  battle.diamonds -= STRENGTHEN_COST;
+  unit.level += 1;
+  return true;
+}
+
+function applyHit(battle: DefenseBattle, unit: DefenseUnit, target: WorkItem, amount: number) {
+  target.hp -= amount;
+  if (target.hp <= 0) grantClear(battle, target);
+}
+
+export function stepDefense(battle: DefenseBattle, dtMs: number) {
+  if (battle.done) return battle;
+  const step = Math.max(0, Math.min(100, dtMs));
+  battle.timeMs += step;
+
+  if (battle.queue.length > 0 && battle.timeMs >= battle.nextSpawnAt) {
+    const entry = battle.queue.shift();
+    if (entry) spawnWork(battle, entry);
+    battle.nextSpawnAt = battle.timeMs + (isBossWave(battle.wave) ? 620 : 480);
+  }
+
+  for (const work of battle.works) {
+    if (work.hp <= 0) continue;
+    const slowed = battle.timeMs < work.slowUntil ? 0.55 : 1;
+    work.progress += (work.speed * slowed * step) / 1000;
+    if (work.progress >= 100) {
+      work.hp = 0;
+      battle.officeHp = Math.max(0, battle.officeHp - work.hit);
+    }
+  }
+
+  for (const unit of battle.units) {
+    if (battle.timeMs < unit.nextWorkAt) continue;
+    const spec = catalogOf(battle, unit.brandId);
+    const target = chooseWork(battle, unit);
+    unit.nextWorkAt = battle.timeMs + Math.max(280, spec.intervalMs - (unit.level - 1) * 35);
+    if (!target) continue;
+    unit.hits += 1;
+    const levelMul = 1 + (unit.level - 1) * 0.45;
+    let amount = spec.power * levelMul * affinityOf(unit.brandId, target.kind);
+    const skill = skillOf(unit.brandId);
+    const skillReady = unit.hits % 4 === 0;
+    if (skillReady && skill.kind === "bonus") amount *= 1.35 + spec.skillPower * 0.15 * unit.level;
+    if (skillReady && skill.kind === "slow") target.slowUntil = battle.timeMs + 900 + unit.level * 120;
+    if (skillReady && skill.kind === "gold") battle.gold += 2 + unit.level;
+    applyHit(battle, unit, target, amount);
+    if (skillReady && skill.kind === "splash") {
+      const splash = amount * (0.35 + spec.skillPower * 0.08);
+      for (const other of battle.works) {
+        if (other.id === target.id || other.hp <= 0) continue;
+        if (Math.abs(other.progress - target.progress) <= 8) applyHit(battle, unit, other, splash);
+      }
+    }
+  }
+
+  battle.works = battle.works.filter((work) => work.hp > 0);
+
+  if (battle.officeHp <= 0) {
+    battle.done = true;
+    battle.success = false;
+    return battle;
+  }
+
+  if (battle.queue.length === 0 && battle.works.every((work) => work.called)) {
+    if (battle.wave >= DEFENSE_WAVES) {
+      if (battle.works.length > 0) {
+        if (battle.timeMs >= DEFENSE_MAX_MS) {
+          battle.done = true;
+          battle.success = false;
+        }
+        return battle;
+      }
+      battle.wavesCleared = battle.wave;
+      battle.gold += 8 + Math.floor(battle.wave / 4);
+      if (battle.wave % 10 === 0) battle.diamonds += 1;
+      battle.done = true;
+      battle.success = true;
+      return battle;
+    }
+    battle.wavesCleared = battle.wave;
+    battle.gold += 8 + Math.floor(battle.wave / 4);
+    if (battle.wave % 10 === 0) battle.diamonds += 1;
+    battle.wave += 1;
+    battle.queue = waveQueue(battle.wave);
+    battle.nextSpawnAt = battle.timeMs + 700;
+  }
+
+  if (battle.timeMs >= DEFENSE_MAX_MS) {
+    battle.done = true;
+    battle.success = false;
+  }
+  return battle;
+}
+
+export function simulateDefense(loadout: DefenseLoadout, actions: DefenseAction[], clearedMs: number) {
+  const battle = createDefenseBattle(loadout);
+  const ordered = [...actions]
+    .filter((action) => action.atMs >= 0 && action.atMs <= clearedMs)
+    .sort((a, b) => a.atMs - b.atMs);
+  let index = 0;
+  const limit = Math.max(0, Math.min(DEFENSE_MAX_MS, Math.floor(clearedMs)));
+  while (!battle.done && battle.timeMs < limit) {
+    while (index < ordered.length && ordered[index].atMs <= battle.timeMs) {
+      applyDefenseAction(battle, ordered[index]);
+      index += 1;
+    }
+    stepDefense(battle, 50);
+  }
+  while (index < ordered.length && ordered[index].atMs <= battle.timeMs) {
+    applyDefenseAction(battle, ordered[index]);
+    index += 1;
+  }
+  return {
+    success: battle.success,
+    officeHp: battle.officeHp,
+    wavesCleared: battle.wavesCleared,
+    cleared: battle.cleared,
+    gold: battle.gold,
+    diamonds: battle.diamonds,
+    clearedMs: battle.timeMs,
+  };
+}
+
+export function defenseReward(
+  success: boolean,
+  officeHp: number,
+  officeMax: number,
+  wavesCleared: number,
+  workshop: boolean,
+  hangar: boolean,
+) {
+  const waveBonus = Math.floor(wavesCleared / 8);
+  if (!success) {
+    return { dirt: 4 + waveBonus, gravel: workshop ? 1 + Math.floor(waveBonus / 2) : 0, steel: hangar ? Math.floor(waveBonus / 3) : 0 };
+  }
+  const ratio = officeMax > 0 ? officeHp / officeMax : 0;
+  return {
+    dirt: 18 + waveBonus + Math.round(ratio * 10),
+    gravel: workshop ? 8 + Math.floor(waveBonus / 2) + Math.round(ratio * 4) : 0,
+    steel: hangar ? 6 + Math.floor(waveBonus / 2) + Math.round(ratio * 3) : 0,
+  };
+}

@@ -1,20 +1,54 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
-import type { Group } from "three";
+import {
+  LinearFilter,
+  SRGBColorSpace,
+  TextureLoader,
+  type Group,
+  type Texture,
+} from "three";
 import { PALETTE } from "../look/palette";
 import { ToonMat, WindowMat } from "./ToonMat";
 import { visualTier } from "@/src/lib/balance";
 
+function useYkMark() {
+  const [texture, setTexture] = useState<Texture | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    let loaded: Texture | null = null;
+    new TextureLoader().load("/images/brand/yk-excavator-mark.png", (map) => {
+      if (cancelled) {
+        map.dispose();
+        return;
+      }
+      map.colorSpace = SRGBColorSpace;
+      map.generateMipmaps = false;
+      map.minFilter = LinearFilter;
+      map.magFilter = LinearFilter;
+      map.needsUpdate = true;
+      loaded = map;
+      setTexture(map);
+    });
+    return () => {
+      cancelled = true;
+      loaded?.dispose();
+    };
+  }, []);
+  return texture;
+}
+
 export function Excavator({
   scale = 1,
   working = false,
+  moving = false,
   level = 1,
   swing = 0,
 }: {
   scale?: number;
   working?: boolean;
+  moving?: boolean;
   level?: number;
   swing?: number;
 }) {
@@ -22,13 +56,18 @@ export function Excavator({
   const arm = useRef<Group>(null);
   const bucket = useRef<Group>(null);
   const body = useRef<Group>(null);
+  const tracks = useRef<Group>(null);
+  const ykMark = useYkMark();
   const tier = visualTier(level);
 
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime();
-    const idle = working ? 2.6 : 0.85;
-    const swingAmt = working ? 0.18 : 0.07;
-    if (body.current) body.current.rotation.y = Math.sin(t * 0.45) * (working ? 0.18 : 0.06) + swing;
+    const idle = working || moving ? 2.6 : 0.85;
+    const swingAmt = working ? 0.18 : moving ? 0.05 : 0.07;
+    if (body.current) {
+      body.current.rotation.y = moving ? swing * 0.15 : Math.sin(t * 0.45) * (working ? 0.18 : 0.06) + swing;
+    }
+    if (tracks.current) tracks.current.position.y = moving ? Math.sin(t * 14) * 0.015 : 0;
     if (boom.current) boom.current.rotation.z = -0.42 + Math.sin(t * idle) * swingAmt;
     if (arm.current) arm.current.rotation.z = 0.78 + Math.sin(t * idle + 0.55) * (swingAmt + 0.04);
     if (bucket.current) bucket.current.rotation.z = 0.2 + Math.sin(t * idle + 1.1) * 0.12;
@@ -37,6 +76,7 @@ export function Excavator({
   return (
     <group scale={scale}>
       {/* tracks */}
+      <group ref={tracks}>
       {[-0.34, 0.34].map((z) => (
         <group key={z} position={[0, 0.16, z]}>
           <mesh castShadow>
@@ -59,6 +99,7 @@ export function Excavator({
             : null}
         </group>
       ))}
+      </group>
 
       <mesh position={[0, 0.34, 0]} castShadow>
         <boxGeometry args={[1.08, 0.16, 0.82]} />
@@ -90,6 +131,26 @@ export function Excavator({
           <boxGeometry args={[0.04, 0.24, 0.42]} />
           <WindowMat />
         </mesh>
+        {ykMark ? (
+          <>
+            <mesh position={[-0.2, 0.7, 0.36]}>
+              <planeGeometry args={[0.54, 0.22]} />
+              <meshBasicMaterial map={ykMark} toneMapped={false} />
+            </mesh>
+            <mesh position={[-0.2, 0.7, -0.36]} rotation={[0, Math.PI, 0]}>
+              <planeGeometry args={[0.54, 0.22]} />
+              <meshBasicMaterial map={ykMark} toneMapped={false} />
+            </mesh>
+            <mesh position={[0.24, 0.72, 0.3]}>
+              <planeGeometry args={[0.4, 0.16]} />
+              <meshBasicMaterial map={ykMark} toneMapped={false} />
+            </mesh>
+            <mesh position={[-0.2, 1.2, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+              <planeGeometry args={[0.56, 0.22]} />
+              <meshBasicMaterial map={ykMark} toneMapped={false} />
+            </mesh>
+          </>
+        ) : null}
         <mesh position={[0.24, 0.7, 0]} castShadow>
           <boxGeometry args={[0.4, 0.3, 0.52]} />
           <ToonMat color="#B91C1C" />

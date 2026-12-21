@@ -13,16 +13,20 @@ export function LoadDirtCanvas({
   excavatorScale,
   excavatorLevel,
   loads,
+  targetLoads = 6,
   working,
   swing,
   flash,
+  ground = PALETTE.dirt,
 }: {
   excavatorScale: number;
   excavatorLevel: number;
   loads: number;
+  targetLoads?: number;
   working: boolean;
   swing: number;
   flash: "perfect" | "good" | "miss" | null;
+  ground?: string;
 }) {
   return (
     <Canvas
@@ -33,7 +37,7 @@ export function LoadDirtCanvas({
       <Lights />
       <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <circleGeometry args={[11, 32]} />
-        <ToonMat color={PALETTE.dirt} />
+        <ToonMat color={ground} />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0]} receiveShadow>
         <circleGeometry args={[4.6, 24]} />
@@ -54,7 +58,7 @@ export function LoadDirtCanvas({
         />
       </group>
       <group position={[2.25, 0, 0.55]}>
-        <DumpTruck fill={Math.min(1, loads / 6)} lights />
+        <DumpTruck fill={Math.min(1, loads / Math.max(1, targetLoads))} lights />
       </group>
       <Cone position={[3.4, 0, -1.2]} />
       <Barrier position={[-3.5, 0, 1.8]} rot={0.4} />

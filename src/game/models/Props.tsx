@@ -249,19 +249,66 @@ export function EmptyLot({
   );
 }
 
-export function DirtPile({ fill }: { fill: number }) {
+export function DirtPile({
+  fill,
+  color = PALETTE.dirt,
+  shade = PALETTE.dirtDark,
+}: {
+  fill: number;
+  color?: string;
+  shade?: string;
+}) {
   const h = 0.18 + Math.min(1, fill) * 0.85;
   const r = 0.42 + Math.min(1, fill) * 0.55;
   return (
     <group>
       <mesh position={[0, h / 2, 0]} castShadow>
         <coneGeometry args={[r, h, 9]} />
-        <ToonMat color={PALETTE.dirt} />
+        <ToonMat color={color} />
       </mesh>
       {fill > 0.35 ? (
         <mesh position={[0.28, 0.16, 0.12]} castShadow>
           <coneGeometry args={[r * 0.45, h * 0.45, 8]} />
-          <ToonMat color={PALETTE.dirtDark} />
+          <ToonMat color={shade} />
+        </mesh>
+      ) : null}
+    </group>
+  );
+}
+
+export function SteelRack({ fill }: { fill: number }) {
+  const bars = Math.max(1, Math.round(1 + Math.min(1, fill) * 4));
+  return (
+    <group>
+      <mesh position={[0, 0.08, 0]} receiveShadow>
+        <boxGeometry args={[1.35, 0.12, 0.72]} />
+        <ToonMat color={PALETTE.concreteDark} />
+      </mesh>
+      {Array.from({ length: bars }, (_, i) => (
+        <mesh key={i} position={[0, 0.2 + i * 0.1, 0]} castShadow>
+          <boxGeometry args={[1.2, 0.08, 0.18]} />
+          <ToonMat color={i % 2 ? PALETTE.steel : "#9CA3AF"} metalness={0.4} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+export function SalvageCrates({ ready }: { ready: boolean }) {
+  return (
+    <group>
+      <mesh position={[-0.28, 0.22, 0.08]} castShadow>
+        <boxGeometry args={[0.52, 0.42, 0.46]} />
+        <ToonMat color={ready ? PALETTE.wood : "#78716C"} />
+      </mesh>
+      <mesh position={[0.3, 0.18, -0.06]} castShadow>
+        <boxGeometry args={[0.46, 0.34, 0.4]} />
+        <ToonMat color={ready ? "#B45309" : "#57534E"} />
+      </mesh>
+      {ready ? (
+        <mesh position={[0.02, 0.52, 0.02]} castShadow>
+          <boxGeometry args={[0.38, 0.22, 0.34]} />
+          <ToonMat color={PALETTE.safety} />
         </mesh>
       ) : null}
     </group>

@@ -5,9 +5,16 @@ import { BRAND_LINEUP, COMPANY } from "@/src/lib/company";
 export default function HomePage() {
   return (
     <main className="yk-shell mx-auto flex min-h-dvh w-full max-w-md flex-col gap-5 px-4 py-6">
-      <header className="yk-panel flex items-center justify-between px-4 py-3">
+      <header className="yk-panel flex items-center justify-between gap-2 px-4 py-3">
         <BrandLogo />
-        <span className="text-sm font-black text-[var(--yk-blue)]">YK BASE</span>
+        <a
+          href={COMPANY.homepage}
+          target="_blank"
+          rel="noreferrer"
+          className="yk-home-link"
+        >
+          YK건기 홈페이지
+        </a>
       </header>
 
       <section className="yk-panel px-5 py-5">
@@ -27,14 +34,6 @@ export default function HomePage() {
           <Link href="/login" className="yk-btn yk-btn-red flex items-center justify-center">
             기지 시작하기
           </Link>
-          <a
-            href={COMPANY.homepage}
-            target="_blank"
-            rel="noreferrer"
-            className="yk-btn yk-btn-blue flex items-center justify-center"
-          >
-            YK건기 홈페이지
-          </a>
         </div>
       </section>
 

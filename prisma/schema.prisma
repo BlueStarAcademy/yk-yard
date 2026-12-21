@@ -24,6 +24,8 @@ model Yard {
   userId             String     @unique
   user               User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   materials          Int        @default(48)
+  gravel             Int        @default(0)
+  steel              Int        @default(0)
   officeLevel        Int        @default(1)
   hangarLevel        Int        @default(1)
   workshopLevel      Int        @default(1)
@@ -39,10 +41,18 @@ model Yard {
   workshopBuilt      Boolean    @default(false)
   warehouseBuilt     Boolean    @default(false)
   layoutMigrated     Boolean    @default(false)
+  resourcesMigrated  Boolean    @default(false)
   unlockedRegions    String[]   @default(["starter"])
   idleBank           Int        @default(0)
+  idleGravel         Int        @default(0)
+  idleSteel          Int        @default(0)
+  truckBank          Int        @default(0)
   lastIdleAt         DateTime   @default(now())
+  lastGravelAt       DateTime   @default(now())
+  lastSteelAt        DateTime   @default(now())
+  lastTruckAt        DateTime   @default(now())
   lastCollectedAt    DateTime   @default(now())
+  lastSalvageAt      DateTime?
   updatedAt          DateTime   @updatedAt
   jobRuns            JobRun[]
   jobBests           JobBest[]

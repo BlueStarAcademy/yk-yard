@@ -6,7 +6,7 @@ const globalForPrisma = globalThis as unknown as {
   prismaSchema?: string;
 };
 
-const PRISMA_SCHEMA_STAMP = "yk-base-layout-idle-v3-utc";
+const PRISMA_SCHEMA_STAMP = "yk-base-materials-v4-utc";
 
 function utcUrl(url: string) {
   if (url.includes("timezone%3DUTC") || url.includes("timezone=UTC")) return url;

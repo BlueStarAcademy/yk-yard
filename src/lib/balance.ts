@@ -1,3 +1,5 @@
+import { cost, type Cost, type MaterialId } from "./materials";
+
 export const BUILDING_IDS = ["office", "hangar", "workshop", "warehouse"] as const;
 export type BuildingId = (typeof BUILDING_IDS)[number];
 
@@ -22,7 +24,7 @@ export const BUILDING_META: Record<
   },
   warehouse: {
     name: "부품 창고",
-    role: "자재 보유 한도",
+    role: "재료 보유 한도",
     promo: "순정 부품과 자재를 안전하게 보관합니다.",
   },
 };
@@ -31,14 +33,62 @@ export const JOBS = {
   "load-dirt": {
     id: "load-dirt",
     name: "한빛 진입로 흙 싣기",
+    region: "starter",
     brandId: "yanmar",
     rivalName: "한빛 박소장",
     rivalMs: 52000,
     targetLoads: 6,
+    action: "지금 굴착",
+    rewards: cost(1, 0, 0),
+    materialLabel: "흙",
+  },
+  "crush-gravel": {
+    id: "crush-gravel",
+    name: "정비 마당 골재 파쇄",
+    region: "workshop",
+    brandId: "wirtgen",
+    rivalName: "정비 김반장",
+    rivalMs: 48000,
+    targetLoads: 6,
+    action: "지금 파쇄",
+    rewards: cost(0, 1, 0),
+    materialLabel: "골재",
+  },
+  "stack-steel": {
+    id: "stack-steel",
+    name: "브랜드 마당 철근 적재",
+    region: "hangar",
+    brandId: "manitou",
+    rivalName: "격납 이팀장",
+    rivalMs: 50000,
+    targetLoads: 5,
+    action: "지금 적재",
+    rewards: cost(0, 0, 1),
+    materialLabel: "철근",
+  },
+  "outer-haul": {
+    id: "outer-haul",
+    name: "외곽 부지 혼합 운반",
+    region: "outer",
+    brandId: "johndeere",
+    rivalName: "외곽 최기사",
+    rivalMs: 56000,
+    targetLoads: 7,
+    action: "지금 운반",
+    rewards: cost(0.6, 0.45, 0.35),
+    materialLabel: "혼합 재료",
   },
 } as const;
 
 export type JobId = keyof typeof JOBS;
+
+export const JOB_IDS = Object.keys(JOBS) as JobId[];
+
+export function isJobId(value: string): value is JobId {
+  return value in JOBS;
+}
+
+export const SALVAGE_COOLDOWN_MS = 28000;
 
 export type YardPowerInput = {
   officeLevel: number;
@@ -63,11 +113,12 @@ export function visualTier(level: number) {
   return 1;
 }
 
-export function buildCost(buildingId: BuildingId) {
-  if (buildingId === "office") return 12;
-  if (buildingId === "warehouse") return 18;
-  if (buildingId === "workshop") return 26;
-  return 34;
+/** 초반 건설은 흙만 쓴다. 정비동부터 구역 재료가 붙는다. */
+export function buildCost(buildingId: BuildingId): Cost {
+  if (buildingId === "office") return cost(12);
+  if (buildingId === "warehouse") return cost(18);
+  if (buildingId === "workshop") return cost(16, 10);
+  return cost(18, 8, 8);
 }
 
 export function buildDurationMs(buildingId: BuildingId) {
@@ -77,9 +128,19 @@ export function buildDurationMs(buildingId: BuildingId) {
   return 18000;
 }
 
-export function upgradeCost(buildingId: BuildingId, level: number) {
+export function upgradeCost(buildingId: BuildingId, level: number): Cost {
   const base = buildingId === "office" ? 28 : 22;
-  return Math.round(base * level ** 1.45);
+  const dirt = Math.round(base * level ** 1.45);
+  if (buildingId === "office") {
+    return level >= 2 ? cost(dirt, Math.round(6 * level ** 1.2)) : cost(dirt);
+  }
+  if (buildingId === "warehouse") {
+    return level >= 2 ? cost(dirt, Math.round(4 * level)) : cost(dirt);
+  }
+  if (buildingId === "workshop") {
+    return cost(dirt, Math.round(8 * level ** 1.2));
+  }
+  return cost(dirt, Math.round(4 * level), Math.round(6 * level ** 1.15));
 }
 
 export function upgradeDurationMs(buildingId: BuildingId, level: number) {
@@ -87,15 +148,18 @@ export function upgradeDurationMs(buildingId: BuildingId, level: number) {
   return Math.round(base * level ** 1.2);
 }
 
-export function excavatorUpgradeCost(level: number) {
-  return Math.round(16 * level ** 1.4);
+export function excavatorUpgradeCost(level: number): Cost {
+  const dirt = Math.round(16 * level ** 1.4);
+  if (level <= 1) return cost(dirt);
+  if (level < 4) return cost(dirt, Math.round(5 * level));
+  return cost(dirt, Math.round(5 * level), Math.round(4 * level));
 }
 
 export function excavatorUpgradeDurationMs(level: number) {
   return Math.round(12000 * level ** 1.15);
 }
 
-/** 자동 굴착: 초당 자재. 격납고·정비·굴착기 레벨이 체감되게 오른다. */
+/** 자동 굴착: 초당 흙. 격납고·정비·굴착기 레벨이 체감되게 오른다. */
 export function idleRatePerSec(yard: YardPowerInput) {
   const hangar = yard.hangarBuilt ? yard.hangarLevel : 0;
   const shop = yard.workshopBuilt ? yard.workshopLevel : 0;
@@ -109,9 +173,59 @@ export function idleRatePerSec(yard: YardPowerInput) {
   );
 }
 
+/** 정비 마당을 열면 골재 더미가 쌓인다. 정비동을 올리면 더 빨라진다. */
+export function gravelRatePerSec(yard: YardPowerInput, workshopOpen: boolean) {
+  if (!workshopOpen) return 0;
+  const shop = yard.workshopBuilt ? yard.workshopLevel : 0;
+  return 0.04 + shop * 0.05 + yard.excavatorLevel * 0.01;
+}
+
+/** 브랜드 마당을 열면 철근 야적이 쌓인다. */
+export function steelRatePerSec(yard: YardPowerInput, hangarOpen: boolean) {
+  if (!hangarOpen) return 0;
+  const hangar = yard.hangarBuilt ? yard.hangarLevel : 0;
+  return 0.032 + hangar * 0.045 + yard.excavatorLevel * 0.008;
+}
+
+export function truckRatePerSec(yard: YardPowerInput) {
+  return 0.055 + yard.excavatorLevel * 0.028;
+}
+
 export function collectorCap(yard: YardPowerInput) {
   const hangar = yard.hangarBuilt ? yard.hangarLevel : 1;
   return 18 + yard.excavatorLevel * 6 + hangar * 8;
+}
+
+export function truckCap(yard: YardPowerInput) {
+  return 8 + yard.excavatorLevel * 3;
+}
+
+export function regionPileCap(yard: YardPowerInput) {
+  return 10 + yard.excavatorLevel * 4 + (yard.workshopBuilt ? yard.workshopLevel * 2 : 0);
+}
+
+export function salvageReward(yard: YardPowerInput): Cost {
+  return cost(
+    4 + yard.excavatorLevel,
+    2 + (yard.workshopBuilt ? yard.workshopLevel : 1),
+    2 + (yard.hangarBuilt ? yard.hangarLevel : 1),
+  );
+}
+
+export function jobRewardAmounts(jobId: JobId, reward: number): Cost {
+  const weights = JOBS[jobId].rewards;
+  return {
+    dirt: Math.round(reward * weights.dirt),
+    gravel: Math.round(reward * weights.gravel),
+    steel: Math.round(reward * weights.steel),
+  };
+}
+
+export function primaryMaterial(jobId: JobId): MaterialId | "mixed" {
+  const rewards = JOBS[jobId].rewards;
+  const filled = (["dirt", "gravel", "steel"] as MaterialId[]).filter((id) => rewards[id] > 0);
+  if (filled.length === 1) return filled[0];
+  return "mixed";
 }
 
 export function jobPower(yard: YardPowerInput) {

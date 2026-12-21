@@ -3,9 +3,10 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BUILDING_META, type BuildingId } from "@/src/lib/balance";
+import { BUILDING_META, type BuildingId, type JobId } from "@/src/lib/balance";
 import { COMPANY } from "@/src/lib/company";
 import { LOTS, REGION_META, type RegionId, type RegionStatus } from "@/src/lib/layout";
+import { canAfford, type CollectKind, type Cost } from "@/src/lib/materials";
 import type { CameraCue } from "@/src/game/yard/YardCamera";
 import type { SelectTarget } from "@/src/game/yard/YardCanvas";
 import { BrandLogo } from "./BrandLogo";
@@ -26,15 +27,29 @@ type RegionRow = {
   status: RegionStatus;
   unlocked: boolean;
   unlockable: boolean;
-  cost: number;
+  cost: Cost;
+  costLabel: string;
+  affordable: boolean;
   opens: string[];
   foundation: BuildingId | null;
   hint: string;
 };
 
+type IdleBank = {
+  bank: number;
+  ratePerSec: number;
+  pileCap: number;
+  paused: boolean;
+  lastAt: string;
+  open?: boolean;
+};
+
 type YardState = {
   yard: {
     materials: number;
+    dirt: number;
+    gravel: number;
+    steel: number;
     cap: number;
     officeLevel: number;
     hangarLevel: number;
@@ -62,19 +77,33 @@ type YardState = {
     lastIdleAt: string;
     ratePerMin: number;
   };
+  gravelIdle: IdleBank;
+  steelIdle: IdleBank;
+  truck: IdleBank;
+  salvage: {
+    open: boolean;
+    ready: boolean;
+    waitMs: number;
+    reward: Cost;
+    lastAt: string | null;
+  };
   buildings: Array<{
     id: BuildingId;
     built: boolean;
     constructing: boolean;
     level: number;
-    cost: number;
+    cost: Cost;
+    costLabel: string;
+    affordable: boolean;
     durationMs: number;
     upgradingUntil: string | null;
     preview: Preview | null;
   }>;
   excavator: {
     level: number;
-    cost: number;
+    cost: Cost;
+    costLabel: string;
+    affordable: boolean;
     durationMs: number;
     upgradingUntil: string | null;
     preview: Preview;
@@ -86,6 +115,16 @@ type YardState = {
     bestMs: number | null;
     perfectWindow: number;
   };
+  jobs: Array<{
+    id: JobId;
+    name: string;
+    unlocked: boolean;
+    materialLabel: string;
+    rivalName: string;
+    rivalMs: number;
+    bestMs: number | null;
+    perfectWindow: number;
+  }>;
   unlockedBrands: Array<{ id: string; brandKo: string; brandEn: string; category: string; blurb: string }>;
   nextBuild: BuildingId | null;
   unlockableRegion: RegionId | null;
@@ -108,6 +147,12 @@ function statusLabel(status: RegionStatus) {
   if (status === "open") return "개방";
   if (status === "unlockable") return "해금 가능";
   return "잠김";
+}
+
+function liveCount(bank: number, lastAt: string, rate: number, cap: number, paused: boolean, now: number) {
+  if (paused || rate <= 0) return bank;
+  const extra = Math.floor(((now - Date.parse(lastAt)) / 1000) * rate);
+  return Math.min(cap, bank + Math.max(0, extra));
 }
 
 export function YardClient({ nickname }: { nickname: string }) {
@@ -243,18 +288,63 @@ export function YardClient({ nickname }: { nickname: string }) {
     };
   }, [load, clearTimers]);
 
-  const liveBank = useMemo(() => {
+  const liveDirt = useMemo(() => {
     if (!state) return 0;
-    if (state.idle.paused) return state.idle.bank;
-    const extra = Math.floor(
-      ((now - Date.parse(state.idle.lastIdleAt)) / 1000) * state.idle.ratePerSec,
+    return liveCount(
+      state.idle.bank,
+      state.idle.lastIdleAt,
+      state.idle.ratePerSec,
+      state.idle.pileCap,
+      state.idle.paused,
+      now,
     );
-    return Math.min(state.idle.pileCap, state.idle.bank + Math.max(0, extra));
+  }, [now, state]);
+
+  const liveTruck = useMemo(() => {
+    if (!state) return 0;
+    return liveCount(
+      state.truck.bank,
+      state.truck.lastAt,
+      state.truck.ratePerSec,
+      state.truck.pileCap,
+      state.truck.paused,
+      now,
+    );
+  }, [now, state]);
+
+  const liveGravel = useMemo(() => {
+    if (!state) return 0;
+    return liveCount(
+      state.gravelIdle.bank,
+      state.gravelIdle.lastAt,
+      state.gravelIdle.ratePerSec,
+      state.gravelIdle.pileCap,
+      state.gravelIdle.paused,
+      now,
+    );
+  }, [now, state]);
+
+  const liveSteel = useMemo(() => {
+    if (!state) return 0;
+    return liveCount(
+      state.steelIdle.bank,
+      state.steelIdle.lastAt,
+      state.steelIdle.ratePerSec,
+      state.steelIdle.pileCap,
+      state.steelIdle.paused,
+      now,
+    );
   }, [now, state]);
 
   const selectedBuilding = useMemo(
     () =>
-      selected && selected !== "excavator" && selected !== "collector"
+      selected &&
+      selected !== "excavator" &&
+      selected !== "collector" &&
+      selected !== "truck" &&
+      selected !== "gravel" &&
+      selected !== "steel" &&
+      selected !== "salvage"
         ? state?.buildings.find((item) => item.id === selected) ?? null
         : null,
     [selected, state],
@@ -275,6 +365,7 @@ export function YardClient({ nickname }: { nickname: string }) {
     const data = (await res.json()) as YardState & {
       error?: string;
       collected?: number;
+      label?: string;
       state?: YardState;
     };
     if (!res.ok) {
@@ -301,13 +392,12 @@ export function YardClient({ nickname }: { nickname: string }) {
     if (data) applyState(data as YardState);
   }
 
-  async function collect() {
-    const data = await post("/api/yard/collect");
+  async function collect(kind: CollectKind) {
+    const data = await post("/api/yard/collect", { kind });
     if (!data) return;
     if (data.state) applyState(data.state);
-    if ((data.collected ?? 0) > 0) showToast(`자동 굴착 자재 +${data.collected}`);
-    else if (data.state?.idle.paused || state?.idle.paused) showToast("창고가 가득 찼습니다. 자재는 그대로입니다.");
-    else showToast("아직 쌓인 흙이 적습니다.");
+    if ((data.collected ?? 0) > 0) showToast(`${data.label ?? "재료"} 수거`);
+    else showToast(data.label ?? "아직 쌓인 재료가 적습니다.");
   }
 
   async function confirmUnlock() {
@@ -316,7 +406,6 @@ export function YardClient({ nickname }: { nickname: string }) {
     setError("");
     const regionId = unlockTarget.id;
     const foundation = unlockTarget.foundation;
-    // 해금 전: 잠긴 구역을 보여 주기
     bumpCue(REGION_META[regionId].center, 0.95, true);
     const data = await post("/api/yard/unlock-region", { regionId });
     setUnlocking(false);
@@ -329,7 +418,23 @@ export function YardClient({ nickname }: { nickname: string }) {
 
   function onSelect(id: SelectTarget) {
     if (id === "collector") {
-      void collect();
+      void collect("dirt");
+      return;
+    }
+    if (id === "truck") {
+      void collect("truck");
+      return;
+    }
+    if (id === "gravel") {
+      void collect("gravel");
+      return;
+    }
+    if (id === "steel") {
+      void collect("steel");
+      return;
+    }
+    if (id === "salvage") {
+      void collect("salvage");
       return;
     }
     setSelected(id);
@@ -343,13 +448,27 @@ export function YardClient({ nickname }: { nickname: string }) {
   const preview =
     selected === "excavator" ? state.excavator.preview : selectedBuilding?.preview ?? null;
   const unlockableIds = state.regions.filter((r) => r.unlockable).map((r) => r.id);
+  const stock = { dirt: state.yard.dirt, gravel: state.yard.gravel, steel: state.yard.steel };
+  const openJobs = state.jobs.filter((job) => job.unlocked);
+  const salvageWait = Math.max(
+    0,
+    Math.ceil(
+      (state.salvage.lastAt
+        ? 28000 - (now - Date.parse(state.salvage.lastAt))
+        : state.salvage.waitMs) / 1000,
+    ),
+  );
 
   return (
     <main className="relative mx-auto h-dvh w-full max-w-md overflow-hidden bg-[#8ed0f0]">
       <div className="absolute inset-0">
         <YardCanvas
           yard={state.yard}
-          idleFill={liveBank / Math.max(1, state.idle.pileCap)}
+          idleFill={liveDirt / Math.max(1, state.idle.pileCap)}
+          truckFill={liveTruck / Math.max(1, state.truck.pileCap)}
+          gravelFill={liveGravel / Math.max(1, state.gravelIdle.pileCap)}
+          steelFill={liveSteel / Math.max(1, state.steelIdle.pileCap)}
+          salvageReady={state.salvage.ready || salvageWait <= 0}
           nextBuild={state.nextBuild}
           cameraLimits={state.camera}
           cameraCue={cameraCue}
@@ -361,16 +480,28 @@ export function YardClient({ nickname }: { nickname: string }) {
       </div>
 
       <div className="pointer-events-none absolute inset-x-0 top-0 p-3">
-        <div className="yk-hud pointer-events-auto flex items-center justify-between px-3 py-2">
-          <BrandLogo className="h-7 w-auto" />
-          <div className="text-right text-xs font-black">
+        <div className="yk-hud pointer-events-auto px-3 py-2">
+          <div className="flex items-center justify-between gap-2">
+            <BrandLogo className="h-7 w-auto" />
+            <a
+              href={COMPANY.homepage}
+              target="_blank"
+              rel="noreferrer"
+              className="yk-home-link"
+            >
+              YK건기 홈페이지
+            </a>
+          </div>
+          <div className="mt-1 flex items-end justify-between gap-2 text-xs font-black">
             <div>{nickname} 소장</div>
-            <div>
-              자재 {state.yard.materials}/{state.yard.cap}
+            <div className="text-right text-[10px] text-slate-600">
+              흙 생산 {state.idle.ratePerMin}/분 {state.idle.paused ? "· 창고 가득" : ""}
             </div>
-            <div className="text-[10px] text-slate-600">
-              자동 {state.idle.ratePerMin}/분 {state.idle.paused ? "· 창고 가득" : ""}
-            </div>
+          </div>
+          <div className="yk-mat-row mt-1">
+            <span>흙 {state.yard.dirt}/{state.yard.cap}</span>
+            <span>골재 {state.yard.gravel}/{state.yard.cap}</span>
+            <span>철근 {state.yard.steel}/{state.yard.cap}</span>
           </div>
         </div>
 
@@ -390,15 +521,6 @@ export function YardClient({ nickname }: { nickname: string }) {
           ))}
         </div>
 
-        <button
-          type="button"
-          className="yk-collect pointer-events-auto mt-2"
-          onClick={() => void collect()}
-        >
-          수거 더미 {liveBank}
-          {state.idle.paused ? " · 생산 일시정지" : " · 탭해서 싣기"}
-        </button>
-
         {unlockTarget ? (
           <button
             type="button"
@@ -407,7 +529,7 @@ export function YardClient({ nickname }: { nickname: string }) {
           >
             <span className="yk-unlock-eyebrow">새 구역 개방</span>
             <span className="yk-unlock-title">{unlockTarget.name}</span>
-            <span className="yk-unlock-cta">탭해서 열기 · 자재 {unlockTarget.cost}</span>
+            <span className="yk-unlock-cta">탭해서 열기 · {unlockTarget.costLabel}</span>
           </button>
         ) : nextMeta ? (
           <p className="yk-next mt-2">다음 건설 · {nextMeta.name}</p>
@@ -439,7 +561,7 @@ export function YardClient({ nickname }: { nickname: string }) {
               </p>
             ) : (
               <button className="yk-btn mt-2 w-full" type="button" onClick={() => void upgradeExcavator()}>
-                장비 강화 · 자재 {state.excavator.cost}
+                장비 강화 · {state.excavator.costLabel}
               </button>
             )}
             {error ? <p className="mt-1 text-sm font-bold text-red-700">{error}</p> : null}
@@ -468,11 +590,11 @@ export function YardClient({ nickname }: { nickname: string }) {
               </p>
             ) : selectedBuilding.built ? (
               <button className="yk-btn mt-2 w-full" type="button" onClick={() => void upgrade()}>
-                업그레이드 · 자재 {selectedBuilding.cost}
+                업그레이드 · {selectedBuilding.costLabel}
               </button>
             ) : (
               <button className="yk-btn yk-btn-red mt-2 w-full" type="button" onClick={() => void build()}>
-                이 땅에 건설 · 자재 {selectedBuilding.cost}
+                이 땅에 건설 · {selectedBuilding.costLabel}
               </button>
             )}
             {selectedBuilding.id === "hangar" && selectedBuilding.built ? (
@@ -491,26 +613,46 @@ export function YardClient({ nickname }: { nickname: string }) {
           </div>
         ) : null}
 
-        <div className="grid grid-cols-2 gap-2">
-          <Link href="/job/load-dirt" className="yk-btn yk-btn-red flex items-center justify-center">
-            현장 출동
-          </Link>
-          <a
-            href={COMPANY.homepage}
-            target="_blank"
-            rel="noreferrer"
-            className="yk-btn yk-btn-blue flex items-center justify-center"
-          >
-            YK건기
-          </a>
+        <div className="yk-game-actions">
+          <button type="button" className="yk-collect" onClick={() => void collect("dirt")}>
+            흙 수거 {liveDirt}
+          </button>
+          <button type="button" className="yk-collect" onClick={() => void collect("truck")}>
+            트럭 하역 {liveTruck}
+          </button>
+          {state.gravelIdle.open ? (
+            <button type="button" className="yk-collect" onClick={() => void collect("gravel")}>
+              골재 수거 {liveGravel}
+            </button>
+          ) : null}
+          {state.steelIdle.open ? (
+            <button type="button" className="yk-collect" onClick={() => void collect("steel")}>
+              철근 수거 {liveSteel}
+            </button>
+          ) : null}
+          {state.salvage.open ? (
+            <button type="button" className="yk-collect" onClick={() => void collect("salvage")}>
+              {salvageWait > 0 ? `외곽 정리 ${salvageWait}초` : "외곽 정리"}
+            </button>
+          ) : null}
+          {openJobs.map((job) => (
+            <Link
+              key={job.id}
+              href={`/job/${job.id}`}
+              className="yk-btn yk-btn-red flex items-center justify-center text-center text-xs"
+            >
+              {job.id === "load-dirt"
+                ? "흙 싣기"
+                : job.id === "crush-gravel"
+                  ? "골재 파쇄"
+                  : job.id === "stack-steel"
+                    ? "철근 적재"
+                    : "혼합 운반"}
+            </Link>
+          ))}
         </div>
-        <p className="mt-2 text-center text-xs font-bold text-slate-800">
-          {state.job.rivalName} 기록 {(state.job.rivalMs / 1000).toFixed(1)}초
-          {state.job.bestMs ? ` · 내 최고 ${(state.job.bestMs / 1000).toFixed(1)}초` : ""}
-          {` · 퍼펙트 창 ${Math.round(state.job.perfectWindow * 100)}%`}
-        </p>
-        <p className="text-center text-[10px] font-bold text-slate-700">
-          한 손가락으로 밀고, 두 손가락 또는 휠로 확대·축소
+        <p className="mt-2 text-center text-[10px] font-bold text-slate-700">
+          더미·트럭·현장을 눌러 재료를 모읍니다
         </p>
       </div>
 
@@ -532,17 +674,17 @@ export function YardClient({ nickname }: { nickname: string }) {
               ))}
             </ul>
             <p className="mt-3 text-xs text-slate-600">
-              상태 {statusLabel(unlockTarget.status)} · 부지 정리 자재 {unlockTarget.cost}
-              {state.yard.materials < unlockTarget.cost ? " · 자재 부족" : ""}
+              상태 {statusLabel(unlockTarget.status)} · 부지 정리 {unlockTarget.costLabel}
+              {!canAfford(stock, unlockTarget.cost) ? " · 재료 부족" : ""}
             </p>
             {error ? <p className="mt-1 text-sm font-bold text-red-700">{error}</p> : null}
             <button
               type="button"
               className="yk-btn yk-btn-red mt-4 w-full"
-              disabled={unlocking || state.yard.materials < unlockTarget.cost}
+              disabled={unlocking || !canAfford(stock, unlockTarget.cost)}
               onClick={() => void confirmUnlock()}
             >
-              {unlocking ? "개방 중..." : `새 구역 개방 · 자재 ${unlockTarget.cost}`}
+              {unlocking ? "개방 중..." : `새 구역 개방 · ${unlockTarget.costLabel}`}
             </button>
             <button
               type="button"

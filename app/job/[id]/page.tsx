@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/src/lib/auth";
+import { isJobId } from "@/src/lib/balance";
 import { JobClient } from "@/src/components/JobClient";
 import { Providers } from "../../providers";
 
@@ -11,10 +12,10 @@ export default async function JobPage({
   const session = await auth();
   if (!session?.user) redirect("/login");
   const { id } = await params;
-  if (id !== "load-dirt") redirect("/yard");
+  if (!isJobId(id)) redirect("/yard");
   return (
     <Providers>
-      <JobClient />
+      <JobClient jobId={id} />
     </Providers>
   );
 }

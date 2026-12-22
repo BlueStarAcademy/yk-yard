@@ -315,31 +315,31 @@ export function DefenseClient() {
         </div>
       </div>
 
-      {battle?.wavePhase === "countdown" && !result ? (
-        <div className="yk-wave-banner is-countdown" aria-live="polite">
-          <p className="yk-wave-banner-eyebrow">준비</p>
-          <h2 className="yk-wave-banner-title">
-            웨이브 {battle.wave} · {battle.waveThemeLabel}
-          </h2>
-          <p className="yk-wave-banner-count">
-            {Math.max(0, Math.ceil((battle.waveStartsAt - battle.timeMs) / 1000))}
-          </p>
-          <p className="yk-wave-banner-sub">카운트다운 후 일거리가 밀려옵니다</p>
-        </div>
-      ) : null}
-
-      {battle &&
-      battle.wavePhase === "active" &&
-      battle.timeMs < battle.waveAnnounceUntil &&
-      !result ? (
-        <div className="yk-wave-banner is-start" aria-live="assertive">
-          <p className="yk-wave-banner-eyebrow">시작</p>
-          <h2 className="yk-wave-banner-title">웨이브 {battle.wave} 시작!</h2>
-          <p className="yk-wave-banner-sub">{battle.waveThemeLabel}</p>
-        </div>
-      ) : null}
-
       <div className="yk-defense-field">
+        {battle?.wavePhase === "countdown" && !result ? (
+          <div className="yk-wave-banner is-countdown" aria-live="polite">
+            <p className="yk-wave-banner-eyebrow">준비</p>
+            <h2 className="yk-wave-banner-title">
+              웨이브 {battle.wave} · {battle.waveThemeLabel}
+            </h2>
+            <p className="yk-wave-banner-count">
+              {Math.max(0, Math.ceil((battle.waveStartsAt - battle.timeMs) / 1000))}
+            </p>
+            <p className="yk-wave-banner-sub">카운트다운 후 일거리가 밀려옵니다</p>
+          </div>
+        ) : null}
+
+        {battle &&
+        battle.wavePhase === "active" &&
+        battle.timeMs < battle.waveAnnounceUntil &&
+        !result ? (
+          <div className="yk-wave-banner is-start" aria-live="assertive">
+            <p className="yk-wave-banner-eyebrow">시작</p>
+            <h2 className="yk-wave-banner-title">웨이브 {battle.wave} 시작!</h2>
+            <p className="yk-wave-banner-sub">{battle.waveThemeLabel}</p>
+          </div>
+        ) : null}
+
         <div className="yk-defense-road-layer" aria-hidden="true">
           {roadSegments.map((segment, index) => (
             <div
@@ -348,13 +348,13 @@ export function DefenseClient() {
               style={
                 segment.horizontal
                   ? {
-                      left: `calc(${segment.x}% - 18px)`,
-                      width: `calc(${segment.span}% + 36px)`,
+                      left: `calc(${segment.x}% - 21px)`,
+                      width: `calc(${segment.span}% + 42px)`,
                       top: `${segment.axis}%`,
                     }
                   : {
-                      top: `calc(${segment.y}% - 18px)`,
-                      height: `calc(${segment.span}% + 36px)`,
+                      top: `calc(${segment.y}% - 21px)`,
+                      height: `calc(${segment.span}% + 42px)`,
                       left: `${segment.axis}%`,
                     }
               }

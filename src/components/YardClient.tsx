@@ -11,6 +11,7 @@ import type { CameraCue } from "@/src/game/yard/YardCamera";
 import type { SelectTarget } from "@/src/game/yard/YardCanvas";
 import Image from "next/image";
 import { BrandLogo } from "./BrandLogo";
+import { ResourceBar } from "./ResourceBar";
 
 const YardCanvas = dynamic(
   () => import("@/src/game/yard/YardCanvas").then((mod) => mod.YardCanvas),
@@ -60,6 +61,8 @@ type YardState = {
     dirt: number;
     gravel: number;
     steel: number;
+    gold: number;
+    diamonds: number;
     cap: number;
     officeLevel: number;
     hangarLevel: number;
@@ -147,24 +150,46 @@ type YardState = {
       upgrading: boolean;
       upgradingUntil: string | null;
     }>;
-    slots: Array<{
-      gearId: string;
-      name: string;
-      effect: string;
-      image: string;
-      equippedId: string | null;
-      spareId: string | null;
-    }>;
   }>;
   shop: Array<{
     gearId: string;
     name: string;
     effect: string;
+    defenseEffect: string;
     image: string;
     cost: Cost;
     costLabel: string;
     affordable: boolean;
     owned: number;
+    level: number;
+    copies: number;
+  }>;
+  gear: Array<{
+    gearId: string;
+    name: string;
+    effect: string;
+    defenseEffect: string;
+    image: string;
+    level: number;
+    copies: number;
+    owned: number;
+    maxed: boolean;
+    needCopies: number;
+    needGold: number;
+    needDiamonds: number;
+    canUpgrade: boolean;
+  }>;
+  market: Array<{
+    material: "dirt" | "gravel" | "steel";
+    name: string;
+    amount: number;
+    sellGold: number;
+    buyGold: number;
+    open: boolean;
+    held: number;
+    canSell: boolean;
+    canBuy: boolean;
+    lockHint: string;
   }>;
   excavator: {
     level: number;
@@ -269,6 +294,7 @@ export function YardClient({ nickname }: { nickname: string }) {
   const [celebrate, setCelebrate] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [shopOpen, setShopOpen] = useState(false);
+  const [marketOpen, setMarketOpen] = useState(false);
   const [missionsOpen, setMissionsOpen] = useState(false);
   const [jobsOpen, setJobsOpen] = useState(false);
   const [missionHistoryOpen, setMissionHistoryOpen] = useState(false);
@@ -505,6 +531,7 @@ export function YardClient({ nickname }: { nickname: string }) {
     setMissionsOpen(false);
     setJobsOpen(false);
     setShopOpen(false);
+    setMarketOpen(false);
     setSelected(null);
     setSelectedMachineId(null);
   }
@@ -632,23 +659,24 @@ export function YardClient({ nickname }: { nickname: string }) {
     const data = await post("/api/yard/shop", { gearId });
     if (data) {
       applyState(data as YardState);
-      showToast("장비를 구매했습니다");
+      showToast("장비를 수집했습니다");
     }
   }
 
-  async function toggleGear(brandId: string, gearId: string, equipped: boolean, spare: boolean) {
-    if (!equipped && !spare) {
-      showToast("상점에서 먼저 구매하세요");
-      setShopOpen(true);
-      setMissionsOpen(false);
-      return;
+  async function upgradeGear(gearId: string) {
+    const data = await post("/api/yard/gear", { gearId });
+    if (data) {
+      applyState(data as YardState);
+      showToast("장비를 강화했습니다");
     }
-    const data = await post("/api/yard/gear", {
-      brandId,
-      gearId,
-      action: equipped ? "unequip" : "equip",
-    });
-    if (data) applyState(data as YardState);
+  }
+
+  async function tradeMarket(side: "sell" | "buy", material: string, name: string, amount: number, gold: number) {
+    const data = await post("/api/yard/trade", { side, material });
+    if (data) {
+      applyState(data as YardState);
+      showToast(side === "sell" ? `${name} ${amount}개를 팔아 골드 ${gold}` : `${name} ${amount}개를 골드 ${gold}에 샀습니다`);
+    }
   }
 
   async function claimMission(missionId: string) {
@@ -776,7 +804,12 @@ export function YardClient({ nickname }: { nickname: string }) {
             </a>
           </div>
           <div className="mt-1 flex items-end justify-between gap-2 text-xs font-black">
-            <div>{nickname} 소장</div>
+            <div className="flex items-center gap-2">
+              <span>{nickname} 소장</span>
+              <Link href="/ranking" className="yk-rank-link">
+                랭킹
+              </Link>
+            </div>
             <div className="text-right text-[10px] text-slate-600">
               흙 생산 {state.idle.ratePerMin}/분 {state.idle.paused ? "· 창고 가득" : ""}
             </div>
@@ -795,10 +828,15 @@ export function YardClient({ nickname }: { nickname: string }) {
                 : ""}
             </span>
           </div>
-          <div className="yk-mat-row mt-1">
-            <span>흙 {state.yard.dirt}/{state.yard.cap}</span>
-            <span>골재 {state.yard.gravel}/{state.yard.cap}</span>
-            <span>철근 {state.yard.steel}/{state.yard.cap}</span>
+          <div className="mt-1">
+            <ResourceBar
+              dirt={state.yard.dirt}
+              gravel={state.yard.gravel}
+              steel={state.yard.steel}
+              cap={state.yard.cap}
+              gold={state.yard.gold ?? 0}
+              diamonds={state.yard.diamonds ?? 0}
+            />
           </div>
           {activeMission ? (
             <button
@@ -879,21 +917,9 @@ export function YardClient({ nickname }: { nickname: string }) {
             </div>
             <p className="mt-2 text-sm font-bold">장비 레벨 {state.excavator.level}</p>
             <Compare preview={state.excavator.preview} />
-            <div className="yk-gear-grid mt-2">
-              {(state.machines.find((machine) => machine.brandId === "yanmar")?.slots ?? []).map((slot) => (
-                <button
-                  key={slot.gearId}
-                  type="button"
-                  className="yk-gear-slot"
-                  onClick={() =>
-                    void toggleGear("yanmar", slot.gearId, Boolean(slot.equippedId), Boolean(slot.spareId))
-                  }
-                >
-                  <Image src={slot.image} alt={slot.name} width={96} height={64} />
-                  <span>{slot.equippedId ? `${slot.name} 장착` : slot.name}</span>
-                </button>
-              ))}
-            </div>
+            <p className="mt-2 text-xs font-bold text-slate-600">
+              수집한 장비는 모든 중장비와 방어에 함께 적용됩니다. 상점 탭에서 강화하세요.
+            </p>
             <div className="mt-2 grid gap-2">
               {(state.machines.find((machine) => machine.brandId === "yanmar")?.parts ?? []).map((part) => (
                 <button
@@ -994,26 +1020,6 @@ export function YardClient({ nickname }: { nickname: string }) {
                         {machine.brandEn} {machine.category}
                       </p>
                       <p className="text-[11px] text-slate-700">{machine.blurb}</p>
-                      <div className="yk-gear-grid mt-1">
-                        {machine.slots.map((slot) => (
-                          <button
-                            key={slot.gearId}
-                            type="button"
-                            className="yk-gear-slot"
-                            onClick={() =>
-                              void toggleGear(
-                                machine.brandId,
-                                slot.gearId,
-                                Boolean(slot.equippedId),
-                                Boolean(slot.spareId),
-                              )
-                            }
-                          >
-                            <Image src={slot.image} alt={slot.name} width={96} height={64} />
-                            <span>{slot.equippedId ? `${slot.name} 장착` : slot.name}</span>
-                          </button>
-                        ))}
-                      </div>
                       <div className="mt-1 grid grid-cols-2 gap-1">
                         {machine.parts.map((part) => (
                           <button
@@ -1155,6 +1161,7 @@ export function YardClient({ nickname }: { nickname: string }) {
                       setMissionsOpen(false);
                       setJobsOpen(false);
                       setShopOpen(false);
+                      setMarketOpen(false);
                       setSelected(null);
                       setSelectedMachineId(brand.id);
                     }}
@@ -1228,27 +1235,9 @@ export function YardClient({ nickname }: { nickname: string }) {
                 닫기
               </button>
             </div>
-            <p className="mt-2 text-xs font-black">장비 장착</p>
-            <div className="yk-gear-grid mt-1">
-              {selectedMachine.slots.map((slot) => (
-                <button
-                  key={slot.gearId}
-                  type="button"
-                  className={`yk-gear-slot${slot.equippedId ? " is-on" : ""}`}
-                  onClick={() =>
-                    void toggleGear(
-                      selectedMachine.brandId,
-                      slot.gearId,
-                      Boolean(slot.equippedId),
-                      Boolean(slot.spareId),
-                    )
-                  }
-                >
-                  <Image src={slot.image} alt={slot.name} width={96} height={64} />
-                  <span>{slot.equippedId ? `${slot.name} 장착` : slot.name}</span>
-                </button>
-              ))}
-            </div>
+            <p className="mt-2 text-xs font-bold text-slate-600">
+              장비 효과는 수집 레벨로 전체에 적용됩니다.
+            </p>
             <p className="mt-2 text-xs font-black">부품 업그레이드</p>
             <div className="mt-1 grid gap-2">
               {selectedMachine.parts.map((part) => (
@@ -1275,7 +1264,7 @@ export function YardClient({ nickname }: { nickname: string }) {
                 setShopOpen(true);
               }}
             >
-              장비 상점 열기
+              장비 수집·강화
             </button>
             {error ? <p className="mt-1 text-sm font-bold text-red-700">{error}</p> : null}
           </div>
@@ -1285,19 +1274,49 @@ export function YardClient({ nickname }: { nickname: string }) {
           <div className="yk-panel yk-shop-panel mb-2 overflow-y-auto px-3 py-3">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <h2 className="text-lg font-black">YK건기 장비 상점</h2>
-                <p className="text-xs text-slate-700">구매한 장비는 중장비에 장착합니다</p>
+                <h2 className="text-lg font-black">YK건기 장비 수집</h2>
+                <p className="text-xs text-slate-700">
+                  같은 장비를 모아 골드·다이아로 강화합니다. 효과는 모든 중장비에 적용됩니다.
+                </p>
               </div>
               <button className="text-sm font-black" type="button" onClick={() => setShopOpen(false)}>
                 닫기
               </button>
             </div>
+            <div className="yk-gear-collect mt-2">
+              {(state.gear ?? []).map((item) => (
+                <div key={item.gearId} className="yk-gear-collect-card">
+                  <Image src={item.image} alt={item.name} width={96} height={64} />
+                  <div>
+                    <p className="text-xs font-black">
+                      {item.name} · {item.level > 0 ? `Lv.${item.level}` : "미수집"}
+                    </p>
+                    <p className="text-[11px] font-bold text-slate-700">
+                      중복 {item.copies} · {item.effect} · {item.defenseEffect}
+                    </p>
+                    <button
+                      type="button"
+                      className="yk-btn mt-1 w-full text-[11px]"
+                      disabled={!item.canUpgrade}
+                      onClick={() => void upgradeGear(item.gearId)}
+                    >
+                      {item.level <= 0
+                        ? "먼저 수집"
+                        : item.maxed
+                          ? "최대 레벨"
+                          : `강화 · 중복 ${item.needCopies} · 골드 ${item.needGold} · 다이아 ${item.needDiamonds}`}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <p className="mt-3 text-xs font-black">장비 구매</p>
             <div className="yk-gear-grid mt-2">
               {state.shop.map((item) => (
                 <div key={item.gearId} className="yk-shop-card">
                   <Image src={item.image} alt={item.name} width={96} height={64} />
                   <span>
-                    {item.name} · 보유 {item.owned}
+                    {item.name} · Lv.{item.level} · 중복 {item.copies}
                   </span>
                   <p>{item.effect}</p>
                   <button
@@ -1308,6 +1327,58 @@ export function YardClient({ nickname }: { nickname: string }) {
                   >
                     {item.costLabel}
                   </button>
+                </div>
+              ))}
+            </div>
+            {error ? <p className="mt-1 text-sm font-bold text-red-700">{error}</p> : null}
+          </div>
+        ) : null}
+
+        {marketOpen ? (
+          <div className="yk-panel yk-shop-panel mb-2 overflow-y-auto px-3 py-3">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="text-lg font-black">YK건기 재료 상점</h2>
+                <p className="text-xs text-slate-700">
+                  재료를 팔아 골드를 얻거나, 골드로 재료를 삽니다. 판매가가 구매가보다 낮습니다.
+                </p>
+              </div>
+              <button className="text-sm font-black" type="button" onClick={() => setMarketOpen(false)}>
+                닫기
+              </button>
+            </div>
+            <div className="yk-market-list mt-2">
+              {(state.market ?? []).map((item) => (
+                <div key={item.material} className="yk-market-card">
+                  <p className="text-xs font-black">
+                    {item.name} · 보유 {item.held}
+                  </p>
+                  {item.open ? (
+                    <div className="mt-1 grid grid-cols-2 gap-1">
+                      <button
+                        type="button"
+                        className="yk-btn text-[11px]"
+                        disabled={!item.canSell}
+                        onClick={() =>
+                          void tradeMarket("sell", item.material, item.name, item.amount, item.sellGold)
+                        }
+                      >
+                        {item.amount}개 판매 · 골드 {item.sellGold}
+                      </button>
+                      <button
+                        type="button"
+                        className="yk-btn text-[11px]"
+                        disabled={!item.canBuy}
+                        onClick={() =>
+                          void tradeMarket("buy", item.material, item.name, item.amount, item.buyGold)
+                        }
+                      >
+                        {item.amount}개 구매 · 골드 {item.buyGold}
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="mt-1 text-[11px] font-bold text-slate-600">{item.lockHint}</p>
+                  )}
                 </div>
               ))}
             </div>
@@ -1407,6 +1478,7 @@ export function YardClient({ nickname }: { nickname: string }) {
               setSelected(null);
               setSelectedMachineId(null);
               setShopOpen(false);
+              setMarketOpen(false);
               setJobsOpen(false);
               setMissionsOpen((open) => !open);
             }}
@@ -1421,8 +1493,23 @@ export function YardClient({ nickname }: { nickname: string }) {
               setSelected(null);
               setSelectedMachineId(null);
               setMissionsOpen(false);
+              setMarketOpen(false);
               setJobsOpen(false);
               setShopOpen((open) => !open);
+            }}
+          >
+            장비
+          </button>
+          <button
+            type="button"
+            className={`yk-btn text-xs${marketOpen ? " is-on" : ""}`}
+            onClick={() => {
+              setSelected(null);
+              setSelectedMachineId(null);
+              setMissionsOpen(false);
+              setShopOpen(false);
+              setJobsOpen(false);
+              setMarketOpen((open) => !open);
             }}
           >
             상점
@@ -1435,6 +1522,7 @@ export function YardClient({ nickname }: { nickname: string }) {
               setSelectedMachineId(null);
               setMissionsOpen(false);
               setShopOpen(false);
+              setMarketOpen(false);
               setJobsOpen((open) => !open);
             }}
           >

@@ -42,7 +42,7 @@ export const JOBS = {
     rewards: cost(1, 0, 0),
     materialLabel: "흙",
     mode: "timing",
-    hint: "금색 구간에 맞춰 굴착하고, 한 번 실으면 게이지가 처음부터 다시 흐릅니다",
+    hint: "화면의 금색 타이밍에 맞춰 화면을 터치하세요. 한 번 실으면 타이밍이 처음부터 다시 흐릅니다",
     minClearMs: 7000,
   },
   "crush-gravel": {
@@ -57,7 +57,7 @@ export const JOBS = {
     rewards: cost(0, 1, 0),
     materialLabel: "골재",
     mode: "crush",
-    hint: "원이 목표에 겹칠 때 깨고, 한 번 실으면 게이지가 처음부터 다시 흐릅니다",
+    hint: "원이 목표에 겹칠 때 화면을 터치하세요. 한 번 실으면 타이밍이 처음부터 다시 흐릅니다",
     minClearMs: 7000,
   },
   "stack-steel": {
@@ -72,7 +72,7 @@ export const JOBS = {
     rewards: cost(0, 0, 1),
     materialLabel: "철근",
     mode: "stack",
-    hint: "표시된 자리에 철근을 올리고, 한 번 실으면 게이지가 처음부터 다시 흐릅니다",
+    hint: "빛나는 자리 쪽 화면을 터치하세요. 한 번 실으면 타이밍이 처음부터 다시 흐릅니다",
     minClearMs: 4000,
   },
 } as const;
@@ -346,7 +346,7 @@ export function jobPower(yard: YardPowerInput) {
   const loadBonus = yard.gearLoad ?? 0;
   const harvestBonus = yard.gearHarvest ?? 0;
 
-  // 기본은 좁고 빠른 판정. 붐을 달면 노란 구간이 넓어지고, 암을 달면 게이지가 느려진다.
+  // 기본은 좁고 빠른 판정. 붐을 수집하면 노란 구간이 넓어지고, 암을 수집하면 게이지가 느려진다.
   const perfectWindow = Math.min(0.3, 0.08 + windowBonus * 0.08 + hydraulics * 0.004);
   const goodWindow = Math.min(0.48, perfectWindow + 0.08 + windowBonus * 0.06);
 

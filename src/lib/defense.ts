@@ -1,5 +1,71 @@
 import { BRAND_LINEUP } from "./company";
+import {
+  defenseBonusFromCollection,
+  stocksFromLevels,
+  type GearDefenseBonus,
+  type GearId,
+} from "./gear";
 import type { PartLevels } from "./parts";
+
+export const DEFENSE_DIFFICULTIES = ["normal", "hard", "hell"] as const;
+export type DefenseDifficulty = (typeof DEFENSE_DIFFICULTIES)[number];
+
+export const DEFENSE_DIFFICULTY_META: Record<
+  DefenseDifficulty,
+  {
+    id: DefenseDifficulty;
+    name: string;
+    summary: string;
+    hp: number;
+    speed: number;
+    hit: number;
+    extraCount: number;
+    reward: number;
+    unlockAfter: DefenseDifficulty | null;
+  }
+> = {
+  normal: {
+    id: "normal",
+    name: "노멀",
+    summary: "기본 80웨이브",
+    hp: 1,
+    speed: 1,
+    hit: 1,
+    extraCount: 0,
+    reward: 1,
+    unlockAfter: null,
+  },
+  hard: {
+    id: "hard",
+    name: "하드",
+    summary: "일거리가 더 질기고 빠릅니다",
+    hp: 1.5,
+    speed: 1.1,
+    hit: 1.2,
+    extraCount: 1,
+    reward: 1.65,
+    unlockAfter: "normal",
+  },
+  hell: {
+    id: "hell",
+    name: "헬",
+    summary: "사무소가 크게 깎이고 보상이 가장 큽니다",
+    hp: 2.15,
+    speed: 1.2,
+    hit: 1.45,
+    extraCount: 2,
+    reward: 2.4,
+    unlockAfter: "hard",
+  },
+};
+
+export function isDefenseDifficulty(value: string): value is DefenseDifficulty {
+  return (DEFENSE_DIFFICULTIES as readonly string[]).includes(value);
+}
+
+export function difficultyMeta(id: DefenseDifficulty) {
+  return DEFENSE_DIFFICULTY_META[id];
+}
 
 export const DEFENSE_WAVES = 80;
 export const DEFENSE_MAX_MS = 12 * 60 * 1000;
@@ -33,14 +99,16 @@ export const REPLACE_COST = 2;
 export const STRENGTHEN_COST = 2;
 export const STRENGTHEN_MAX = 5;
 export const MATCH_LEVEL_MAX = 5;
+export const REPAIR_HP_PER_LEVEL = 6;
+export const DEFENSE_MAX_SPEED = 3;
 
-/** 타워디펜스 전역 버프. 다이아로 단계 구매. */
+/** 타워디펜스 전역 버프. 강화부품으로 단계 구매. */
 export const FIELD_BUFFS = [
   {
     id: "payroll",
     name: "정산특근",
-    summary: "일거리 처치·스킬 골드 획득량 증가",
-    effect: "골드 +20%/Lv",
+    summary: "일거리 처치·스킬 중장비코인 획득량 증가",
+    effect: "중장비코인 +20%/Lv",
     baseCost: 2,
   },
   {
@@ -78,6 +146,13 @@ export const FIELD_BUFFS = [
     effect: "일거리 둔화 +4%/Lv",
     baseCost: 2,
   },
+  {
+    id: "repair",
+    name: "사무소보수",
+    summary: "매 웨이브가 끝날 때 사무소를 수리",
+    effect: "웨이브 종료 시 HP +6/Lv",
+    baseCost: 2,
+  },
 ] as const;
 
 export type FieldBuffId = (typeof FIELD_BUFFS)[number]["id"];
@@ -92,6 +167,7 @@ export function emptyFieldBuffs(): FieldBuffLevels {
     efficiency: 0,
     radius: 0,
     traffic: 0,
+    repair: 0,
   };
 }
 
@@ -103,7 +179,7 @@ export function fieldBuffOf(id: FieldBuffId) {
   return FIELD_BUFFS.find((buff) => buff.id === id) ?? FIELD_BUFFS[0];
 }
 
-/** 버프별 다이아 비용 (현재 단계 기준 다음 구매가). */
+/** 버프별 강화부품 비용 (현재 단계 기준 다음 구매가). */
 export function strengthenCost(buffId: FieldBuffId, level: number) {
   const buff = fieldBuffOf(buffId);
   return buff.baseCost + Math.max(0, level);
@@ -135,6 +211,16 @@ export function fieldBuffIntervalCut(battle: { buffs: FieldBuffLevels }) {
 
 export function fieldBuffSlow(battle: { buffs: FieldBuffLevels }) {
   return Math.max(0, Math.min(0.28, buffLevel(battle, "traffic") * 0.04));
+}
+
+export function fieldRepairAmount(battle: { buffs: FieldBuffLevels }) {
+  return buffLevel(battle, "repair") * REPAIR_HP_PER_LEVEL;
+}
+
+function repairOfficeAfterWave(battle: DefenseBattle) {
+  const heal = fieldRepairAmount(battle);
+  if (heal <= 0) return;
+  battle.officeHp = Math.min(battle.officeMax, battle.officeHp + heal);
 }
 
 export function activeFieldBuffSummary(buffs: FieldBuffLevels) {
@@ -299,6 +385,8 @@ export type DefenseLoadout = {
   startGold?: number;
   startDiamonds?: number;
   seed?: number;
+  difficulty?: DefenseDifficulty;
+  gear?: Partial<Record<GearId, number>>;
 };
 
 export type WorkItem = {
@@ -333,8 +421,10 @@ export type DefenseBattle = {
   officeMax: number;
   gold: number;
   diamonds: number;
-  /** 이름 있는 전역 버프 단계. 소환 장비·골드·보스 피해·일거리에 적용. */
+  /** 이름 있는 전역 버프 단계. 소환 장비·중장비코인·보스 피해·일거리에 적용. */
   buffs: FieldBuffLevels;
+  difficulty: DefenseDifficulty;
+  gear: GearDefenseBonus;
   wave: number;
   wavesCleared: number;
   wavePhase: "countdown" | "active";
@@ -483,9 +573,9 @@ function entry(kind: WorkKind, boss = false, name?: string) {
   return { kind, boss, name: name ?? materialName(kind) };
 }
 
-function waveQueue(wave: number) {
+function waveQueue(wave: number, extraCount = 0) {
   const theme = waveThemeOf(wave);
-  const baseCount = 5 + Math.floor((wave - 1) / 10);
+  const baseCount = 5 + Math.floor((wave - 1) / 10) + Math.max(0, extraCount);
 
   if (theme === "boss") {
     const kind = KIND_CYCLE[(wave / 20 - 1) % KIND_CYCLE.length];
@@ -550,6 +640,8 @@ export function createDefenseBattle(loadout: DefenseLoadout): DefenseBattle {
     gold: loadout.startGold ?? START_GOLD,
     diamonds: loadout.startDiamonds ?? START_DIAMONDS,
     buffs: emptyFieldBuffs(),
+    difficulty: loadout.difficulty && isDefenseDifficulty(loadout.difficulty) ? loadout.difficulty : "normal",
+    gear: defenseBonusFromCollection(stocksFromLevels(loadout.gear)),
     wave: 1,
     wavesCleared: 0,
     wavePhase: "countdown",
@@ -576,11 +668,15 @@ export function createDefenseBattle(loadout: DefenseLoadout): DefenseBattle {
 
 function spawnWork(battle: DefenseBattle, entry: { kind: WorkKind; boss: boolean; name: string; called?: boolean }) {
   const wave = battle.wave;
+  const diff = difficultyMeta(battle.difficulty);
   const base = 10 + wave * 1.35 + (entry.kind === "rock" || entry.kind === "steel" ? 4 : 0);
   const called = Boolean(entry.called);
-  const maxHp = entry.boss
-    ? Math.round(base * (called ? 3.4 + battle.calledCount * 0.45 : 6 + wave / 25))
-    : Math.round(base);
+  const rawHp = entry.boss
+    ? base * (called ? 3.4 + battle.calledCount * 0.45 : 6 + wave / 25)
+    : base;
+  const maxHp = Math.max(1, Math.round(rawHp * diff.hp));
+  const rawSpeed = called ? 3.1 + wave * 0.01 : entry.boss ? 3.4 + wave * 0.012 : 5.4 + wave * 0.018;
+  const rawHit = entry.boss ? (called ? 12 : 16) : entry.kind === "steel" ? 5 : 3;
   battle.works.push({
     id: battle.nextWorkId++,
     wave,
@@ -591,8 +687,8 @@ function spawnWork(battle: DefenseBattle, entry: { kind: WorkKind; boss: boolean
     hp: maxHp,
     maxHp,
     progress: 0,
-    speed: called ? 3.1 + wave * 0.01 : entry.boss ? 3.4 + wave * 0.012 : 5.4 + wave * 0.018,
-    hit: entry.boss ? (called ? 12 : 16) : entry.kind === "steel" ? 5 : 3,
+    speed: rawSpeed * diff.speed,
+    hit: Math.max(1, Math.round(rawHit * diff.hit)),
     slowUntil: 0,
   });
 }
@@ -602,7 +698,7 @@ function slotCovers(battle: DefenseBattle, unit: DefenseUnit, work: WorkItem) {
   const spec = catalogOf(battle, unit.brandId);
   if (!slot || !spec) return false;
   const point = pointOnPath(work.progress);
-  const reach = spec.reach + (unit.level - 1) * 0.8 + fieldBuffReach(battle);
+  const reach = spec.reach + (unit.level - 1) * 0.8 + fieldBuffReach(battle) + battle.gear.reachAdd;
   return Math.hypot(point.x - slot.x, point.y - slot.y) <= reach;
 }
 
@@ -732,7 +828,7 @@ export function stepDefense(battle: DefenseBattle, dtMs: number) {
 
   if (battle.wavePhase === "countdown" && battle.timeMs >= battle.waveStartsAt) {
     battle.wavePhase = "active";
-    battle.queue = waveQueue(battle.wave);
+    battle.queue = waveQueue(battle.wave, difficultyMeta(battle.difficulty).extraCount);
     battle.nextSpawnAt = battle.timeMs;
     battle.waveAnnounceUntil = battle.timeMs + WAVE_ANNOUNCE_MS;
     battle.waveTheme = waveThemeOf(battle.wave);
@@ -760,7 +856,7 @@ export function stepDefense(battle: DefenseBattle, dtMs: number) {
   for (const work of battle.works) {
     if (work.hp <= 0) continue;
     const slowed = battle.timeMs < work.slowUntil ? 0.55 : 1;
-    const fieldSlow = 1 - fieldBuffSlow(battle);
+    const fieldSlow = 1 - Math.min(0.42, fieldBuffSlow(battle) + battle.gear.slowAdd);
     work.progress += (work.speed * slowed * fieldSlow * step) / 1000;
     if (work.progress >= 100) {
       work.hp = 0;
@@ -774,13 +870,22 @@ export function stepDefense(battle: DefenseBattle, dtMs: number) {
     const target = chooseWork(battle, unit);
     unit.nextWorkAt =
       battle.timeMs +
-      Math.max(240, spec.intervalMs - (unit.level - 1) * 35 - fieldBuffIntervalCut(battle));
+      Math.max(
+        240,
+        Math.round(
+          (spec.intervalMs - (unit.level - 1) * 35 - fieldBuffIntervalCut(battle)) * battle.gear.intervalMul,
+        ),
+      );
     if (!target) continue;
     unit.hits += 1;
     const levelMul = 1 + (unit.level - 1) * 0.45;
     let amount =
-      spec.power * levelMul * fieldPowerMul(battle) * affinityOf(unit.brandId, target.kind);
-    if (target.boss) amount *= fieldBossMul(battle);
+      spec.power *
+      levelMul *
+      fieldPowerMul(battle) *
+      battle.gear.powerMul *
+      affinityOf(unit.brandId, target.kind);
+    if (target.boss) amount *= fieldBossMul(battle) * battle.gear.bossMul;
     const skill = skillOf(unit.brandId);
     const skillReady = unit.hits % 4 === 0;
     if (skillReady && skill.kind === "bonus") amount *= 1.35 + spec.skillPower * 0.15 * unit.level;
@@ -822,6 +927,7 @@ export function stepDefense(battle: DefenseBattle, dtMs: number) {
       battle.wavesCleared = battle.wave;
       battle.gold += 8 + Math.floor(battle.wave / 4);
       if (battle.wave % 10 === 0) battle.diamonds += 1;
+      repairOfficeAfterWave(battle);
       battle.done = true;
       battle.success = true;
       return battle;
@@ -829,6 +935,7 @@ export function stepDefense(battle: DefenseBattle, dtMs: number) {
     battle.wavesCleared = battle.wave;
     battle.gold += 8 + Math.floor(battle.wave / 4);
     if (battle.wave % 10 === 0) battle.diamonds += 1;
+    repairOfficeAfterWave(battle);
     battle.wave += 1;
     battle.wavePhase = "countdown";
     battle.waveStartsAt = battle.timeMs + WAVE_COUNTDOWN_MS;
@@ -875,6 +982,10 @@ export function simulateDefense(loadout: DefenseLoadout, actions: DefenseAction[
   };
 }
 
+function scaleReward(value: number, mul: number) {
+  return Math.max(0, Math.round(value * mul));
+}
+
 export function defenseReward(
   success: boolean,
   officeHp: number,
@@ -882,15 +993,48 @@ export function defenseReward(
   wavesCleared: number,
   workshop: boolean,
   hangar: boolean,
+  difficulty: DefenseDifficulty = "normal",
 ) {
+  const meta = difficultyMeta(difficulty);
   const waveBonus = Math.floor(wavesCleared / 8);
-  if (!success) {
-    return { dirt: 4 + waveBonus, gravel: workshop ? 1 + Math.floor(waveBonus / 2) : 0, steel: hangar ? Math.floor(waveBonus / 3) : 0 };
-  }
-  const ratio = officeMax > 0 ? officeHp / officeMax : 0;
+  const materials = !success
+    ? {
+        dirt: 4 + waveBonus,
+        gravel: workshop ? 1 + Math.floor(waveBonus / 2) : 0,
+        steel: hangar ? Math.floor(waveBonus / 3) : 0,
+      }
+    : (() => {
+        const ratio = officeMax > 0 ? officeHp / officeMax : 0;
+        return {
+          dirt: 18 + waveBonus + Math.round(ratio * 10),
+          gravel: workshop ? 8 + Math.floor(waveBonus / 2) + Math.round(ratio * 4) : 0,
+          steel: hangar ? 6 + Math.floor(waveBonus / 2) + Math.round(ratio * 3) : 0,
+        };
+      })();
+  const waves = Math.max(0, Math.floor(wavesCleared));
+  const ratio = officeMax > 0 ? Math.max(0, officeHp) / officeMax : 0;
+  const goldBase = waves * 2 + (success ? 24 + Math.round(ratio * 16) : waves > 0 ? 2 : 0);
+  const diamondStep = difficulty === "hell" ? 8 : difficulty === "hard" ? 12 : 16;
+  const diamondBase =
+    Math.floor(waves / diamondStep) +
+    (success ? (difficulty === "hell" ? 3 : difficulty === "hard" ? 2 : 1) : 0);
   return {
-    dirt: 18 + waveBonus + Math.round(ratio * 10),
-    gravel: workshop ? 8 + Math.floor(waveBonus / 2) + Math.round(ratio * 4) : 0,
-    steel: hangar ? 6 + Math.floor(waveBonus / 2) + Math.round(ratio * 3) : 0,
+    dirt: scaleReward(materials.dirt, meta.reward),
+    gravel: scaleReward(materials.gravel, meta.reward),
+    steel: scaleReward(materials.steel, meta.reward),
+    gold: scaleReward(goldBase, meta.reward),
+    diamonds: diamondBase,
   };
+}
+
+export function defenseRewardHint(difficulty: DefenseDifficulty) {
+  const clear = defenseReward(true, 80, 80, DEFENSE_WAVES, true, true, difficulty);
+  return `클리어 시 골드 ${clear.gold} · 다이아 ${clear.diamonds}`;
+}
+
+export function defenseGearDrops(success: boolean, wavesCleared: number, difficulty: DefenseDifficulty) {
+  const drops = Math.floor(wavesCleared / 20) + (success ? 1 : 0);
+  if (difficulty === "hard" && success) return drops + 1;
+  if (difficulty === "hell") return drops + (success ? 2 : wavesCleared >= 20 ? 1 : 0);
+  return drops;
 }

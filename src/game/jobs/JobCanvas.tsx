@@ -133,6 +133,7 @@ export function JobCanvas({
   pulse = 0,
   slot = 0,
   ground,
+  timingHot = "idle",
 }: {
   mode: JobMode;
   excavatorScale: number;
@@ -145,6 +146,7 @@ export function JobCanvas({
   pulse?: number;
   slot?: number;
   ground: string;
+  timingHot?: "perfect" | "good" | "idle";
 }) {
   return (
     <Canvas
@@ -158,14 +160,22 @@ export function JobCanvas({
         <ToonMat color={ground} />
       </mesh>
       {mode === "timing" ? (
-        <DirtSite
-          excavatorScale={excavatorScale}
-          excavatorLevel={excavatorLevel}
-          loads={loads}
-          targetLoads={targetLoads}
-          working={working}
-          swing={swing}
-        />
+        <>
+          <DirtSite
+            excavatorScale={excavatorScale}
+            excavatorLevel={excavatorLevel}
+            loads={loads}
+            targetLoads={targetLoads}
+            working={working}
+            swing={swing}
+          />
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0.2, 0.05, 1.35]}>
+            <ringGeometry args={[0.72, 0.92, 28]} />
+            <meshBasicMaterial
+              color={timingHot === "perfect" ? "#F5C518" : timingHot === "good" ? "#60A5FA" : "#FFF7E8"}
+            />
+          </mesh>
+        </>
       ) : null}
       {mode === "crush" ? (
         <CrushSite loads={loads} targetLoads={targetLoads} working={working} pulse={pulse} />

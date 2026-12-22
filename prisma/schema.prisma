@@ -26,6 +26,8 @@ model Yard {
   materials          Int        @default(48)
   gravel             Int        @default(0)
   steel              Int        @default(0)
+  gold               Int        @default(0)
+  diamonds           Int        @default(0)
   officeLevel        Int        @default(1)
   hangarLevel        Int        @default(1)
   workshopLevel      Int        @default(1)
@@ -43,6 +45,7 @@ model Yard {
   layoutMigrated     Boolean    @default(false)
   resourcesMigrated  Boolean    @default(false)
   partsMigrated      Boolean    @default(false)
+  gearMigrated       Boolean    @default(false)
   completedMissions  String[]   @default([])
   stamina            Int        @default(24)
   staminaAt          DateTime   @default(now())
@@ -64,6 +67,7 @@ model Yard {
   jobBests           JobBest[]
   machines           Machine[]
   ownedGear          OwnedGear[]
+  gearStock          GearStock[]
   defenseRuns        DefenseRun[]
 
   @@schema("yk_base")
@@ -97,6 +101,18 @@ model OwnedGear {
   @@schema("yk_base")
 }
 
+model GearStock {
+  id      String @id @default(cuid())
+  yardId  String
+  yard    Yard   @relation(fields: [yardId], references: [id], onDelete: Cascade)
+  gearId  String
+  copies  Int    @default(0)
+  level   Int    @default(0)
+
+  @@unique([yardId, gearId])
+  @@schema("yk_base")
+}
+
 model DefenseRun {
   id           String    @id @default(cuid())
   yardId       String
@@ -107,9 +123,14 @@ model DefenseRun {
   officeHp     Int       @default(0)
   wavesCleared Int       @default(0)
   clearedMs    Int?
+  difficulty   String    @default("normal")
   rewardDirt   Int       @default(0)
   rewardGravel Int       @default(0)
   rewardSteel  Int       @default(0)
+  rewardGold   Int       @default(0)
+  rewardDiamonds Int     @default(0)
+  rewardGear   String    @default("")
+  score        Int       @default(0)
   loadout      Json
 
   @@index([yardId])

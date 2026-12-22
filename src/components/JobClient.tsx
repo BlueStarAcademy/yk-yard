@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import {
   JOBS,
   STACK_SLOTS,
@@ -10,6 +10,7 @@ import {
   type JobId,
 } from "@/src/lib/balance";
 import type { Cost } from "@/src/lib/materials";
+import { ResourceBar } from "./ResourceBar";
 
 const JobCanvas = dynamic(
   () => import("@/src/game/jobs/JobCanvas").then((mod) => mod.JobCanvas),
@@ -27,12 +28,32 @@ type FinishResult = {
   clearedMs: number;
   perfects?: number;
   error?: string;
+  state?: {
+    yard: Stock;
+  };
 };
 
 type Power = {
   perfectWindow: number;
   goodWindow: number;
   sweepMs: number;
+  loadSize: number;
+};
+
+type Stock = {
+  dirt: number;
+  gravel: number;
+  steel: number;
+  gold: number;
+  diamonds: number;
+  cap: number;
+};
+
+type FloatGain = {
+  id: number;
+  amount: number;
+  label: string;
+  x: number;
 };
 
 const GROUND: Record<JobId, string> = {
@@ -41,8 +62,21 @@ const GROUND: Record<JobId, string> = {
   "stack-steel": "#94A3B8",
 };
 
+const EMPTY_STOCK: Stock = {
+  dirt: 0,
+  gravel: 0,
+  steel: 0,
+  gold: 0,
+  diamonds: 0,
+  cap: 56,
+};
+
 function nowMs() {
   return Date.now();
+}
+
+function hitAmount(loadSize: number, grade: "perfect" | "good") {
+  return Math.max(1, loadSize) + (grade === "perfect" ? 2 : 0);
 }
 
 export function JobClient({ jobId }: { jobId: JobId }) {
@@ -58,10 +92,13 @@ export function JobClient({ jobId }: { jobId: JobId }) {
     perfectWindow: 0.08,
     goodWindow: 0.16,
     sweepMs: 1050,
+    loadSize: 1,
   });
+  const [stock, setStock] = useState<Stock>(EMPTY_STOCK);
   const [marker, setMarker] = useState(0);
   const [flash, setFlash] = useState<"perfect" | "good" | "miss" | null>(null);
   const [popup, setPopup] = useState("");
+  const [gains, setGains] = useState<FloatGain[]>([]);
   const [gaugeReady, setGaugeReady] = useState(true);
   const [result, setResult] = useState<FinishResult | null>(null);
   const [startError, setStartError] = useState("");
@@ -77,6 +114,7 @@ export function JobClient({ jobId }: { jobId: JobId }) {
   const loadsRef = useRef(0);
   const perfectsRef = useRef(0);
   const goodsRef = useRef(0);
+  const gainId = useRef(0);
   const targetLoads = job.targetLoads;
   const slot = loads % STACK_SLOTS.length;
 
@@ -103,13 +141,26 @@ export function JobClient({ jobId }: { jobId: JobId }) {
         return;
       }
       const yard = (await yardRes.json()) as {
-        yard: { hangarLevel: number; excavatorLevel: number; hangarBuilt: boolean };
+        yard: Stock & { hangarLevel: number; excavatorLevel: number; hangarBuilt: boolean };
         job: Power;
       };
       setHangarLevel(yard.yard.hangarLevel);
       setExcavatorLevel(yard.yard.excavatorLevel);
       setHangarBuilt(yard.yard.hangarBuilt);
-      setPower(yard.job);
+      setStock({
+        dirt: yard.yard.dirt,
+        gravel: yard.yard.gravel,
+        steel: yard.yard.steel,
+        gold: yard.yard.gold ?? 0,
+        diamonds: yard.yard.diamonds ?? 0,
+        cap: yard.yard.cap,
+      });
+      setPower({
+        perfectWindow: yard.job.perfectWindow,
+        goodWindow: yard.job.goodWindow,
+        sweepMs: yard.job.sweepMs,
+        loadSize: yard.job.loadSize ?? 1,
+      });
       const startRes = await fetch("/api/jobs/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -120,7 +171,14 @@ export function JobClient({ jobId }: { jobId: JobId }) {
         setStartError(start.error ?? "현장을 시작할 수 없습니다.");
         return;
       }
-      if (start.power) setPower(start.power);
+      if (start.power) {
+        setPower({
+          perfectWindow: start.power.perfectWindow,
+          goodWindow: start.power.goodWindow,
+          sweepMs: start.power.sweepMs,
+          loadSize: start.power.loadSize ?? 1,
+        });
+      }
       setSessionId(start.sessionId);
       const now = nowMs();
       startedAt.current = now;
@@ -161,6 +219,26 @@ export function JobClient({ jobId }: { jobId: JobId }) {
     window.setTimeout(() => setPopup(""), 500);
   }
 
+  function spawnGain(amount: number, x = 50) {
+    const id = ++gainId.current;
+    setGains((current) => [...current, { id, amount, label: job.materialLabel, x }]);
+    window.setTimeout(() => {
+      setGains((current) => current.filter((item) => item.id !== id));
+    }, 900);
+  }
+
+  function previewStock(amount: number) {
+    setStock((current) => {
+      if (job.materialLabel === "골재") {
+        return { ...current, gravel: Math.min(current.cap, current.gravel + amount) };
+      }
+      if (job.materialLabel === "철근") {
+        return { ...current, steel: Math.min(current.cap, current.steel + amount) };
+      }
+      return { ...current, dirt: Math.min(current.cap, current.dirt + amount) };
+    });
+  }
+
   async function finish(nextLoads: number, nextPerfects: number, nextGoods: number) {
     if (!sessionId || finishing.current) return;
     finishing.current = true;
@@ -175,10 +253,22 @@ export function JobClient({ jobId }: { jobId: JobId }) {
         clearedMs: nowMs() - startedAt.current,
       }),
     });
-    setResult((await res.json()) as FinishResult);
+    const next = (await res.json()) as FinishResult;
+    if (next.state?.yard) {
+      setStock({
+        dirt: next.state.yard.dirt,
+        gravel: next.state.yard.gravel,
+        steel: next.state.yard.steel,
+        gold: next.state.yard.gold ?? 0,
+        diamonds: next.state.yard.diamonds ?? 0,
+        cap: next.state.yard.cap,
+      });
+    }
+    setResult(next);
   }
 
-  function acceptHit(grade: "perfect" | "good") {
+  function acceptHit(grade: "perfect" | "good", x = 50) {
+    const amount = hitAmount(powerRef.current.loadSize, grade);
     const nextLoads = loadsRef.current + 1;
     const nextPerfects = perfectsRef.current + (grade === "perfect" ? 1 : 0);
     const nextGoods = goodsRef.current + (grade === "good" ? 1 : 0);
@@ -188,6 +278,8 @@ export function JobClient({ jobId }: { jobId: JobId }) {
     setLoads(nextLoads);
     setPerfects(nextPerfects);
     setGoods(nextGoods);
+    previewStock(amount);
+    spawnGain(amount, x);
     promptAt.current = nowMs();
     if (nextLoads >= targetLoads) void finish(nextLoads, nextPerfects, nextGoods);
   }
@@ -200,8 +292,9 @@ export function JobClient({ jobId }: { jobId: JobId }) {
     setMarker(0);
   }
 
-  function strike() {
+  function strike(x = 50) {
     if (result || finishing.current || !sessionId || inputBusy.current) return;
+    if (!cycleReady.current) return;
     inputBusy.current = true;
     window.setTimeout(() => {
       inputBusy.current = false;
@@ -215,27 +308,47 @@ export function JobClient({ jobId }: { jobId: JobId }) {
     else if (dist <= goodWindow / 2) grade = "good";
     showGrade(grade);
     if (grade === "miss") return;
-    acceptHit(grade);
+    acceptHit(grade, x);
     restartGauge();
   }
 
-  function choose(ok: boolean) {
+  function choose(ok: boolean, x = 50) {
     if (result || finishing.current || !sessionId || !cycleReady.current) return;
     if (!ok) {
       showGrade("miss");
       return;
     }
     const quick = nowMs() - promptAt.current <= 1400;
-    showGrade(quick ? "perfect" : "good");
-    acceptHit(quick ? "perfect" : "good");
+    const grade = quick ? "perfect" : "good";
+    showGrade(grade);
+    acceptHit(grade, x);
     restartGauge();
+  }
+
+  function onPlayfieldPointer(event: PointerEvent<HTMLDivElement>) {
+    if (event.button !== 0 && event.pointerType === "mouse") return;
+    event.preventDefault();
+    const rect = event.currentTarget.getBoundingClientRect();
+    const x = ((event.clientX - rect.left) / Math.max(1, rect.width)) * 100;
+    if (job.mode === "stack") {
+      const index = Math.min(2, Math.max(0, Math.floor((x / 100) * 3)));
+      choose(index === slot, ((index + 0.5) / 3) * 100);
+      return;
+    }
+    strike(x);
   }
 
   const goldLeft = 50 - power.perfectWindow * 50;
   const goldWidth = power.perfectWindow * 100;
   const goodLeft = 50 - power.goodWindow * 50;
   const goodWidth = power.goodWindow * 100;
-  const ring = 42 + marker * 78;
+  const ring = 78 + marker * 132;
+  const timingHot =
+    Math.abs(marker - 0.5) <= power.goodWindow / 2
+      ? Math.abs(marker - 0.5) <= power.perfectWindow / 2
+        ? "perfect"
+        : "good"
+      : "idle";
 
   return (
     <main className="relative mx-auto h-dvh w-full max-w-md overflow-hidden" style={{ background: GROUND[jobId] }}>
@@ -252,77 +365,101 @@ export function JobClient({ jobId }: { jobId: JobId }) {
           pulse={marker}
           slot={slot}
           ground={GROUND[jobId]}
+          timingHot={timingHot}
         />
       </div>
-      <div className="absolute inset-x-0 top-0 p-3">
+
+      <div
+        className="yk-job-touch"
+        onPointerDown={onPlayfieldPointer}
+        role="button"
+        tabIndex={0}
+        aria-label={job.mode === "stack" ? "화면을 나눠 철근 자리를 고릅니다" : "화면을 터치해 타이밍을 맞춥니다"}
+        onKeyDown={(event) => {
+          if (event.key === " " || event.key === "Enter") {
+            event.preventDefault();
+            if (job.mode === "stack") choose(true, ((slot + 0.5) / 3) * 100);
+            else strike(50);
+          }
+        }}
+      />
+
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 p-3">
         <div className="yk-hud px-3 py-2">
           <p className="text-xs font-black text-[var(--yk-red)]">YK건기 현장</p>
           <h1 className="text-lg font-black">{job.name}</h1>
           <p className="text-sm font-bold" data-loads={loads}>
-            {job.hint} · {loads}/{targetLoads} · 퍼펙트 {perfects}
+            {loads}/{targetLoads} · 퍼펙트 {perfects}
           </p>
+          <div className="mt-2">
+            <ResourceBar
+              dirt={stock.dirt}
+              gravel={stock.gravel}
+              steel={stock.steel}
+              cap={stock.cap}
+              gold={stock.gold}
+              diamonds={stock.diamonds}
+            />
+          </div>
         </div>
       </div>
 
-      {flash ? <div className={`yk-flash yk-flash-${flash}`} /> : null}
-      {popup ? <div className={`yk-grade yk-grade-${popup.toLowerCase()}`}>{popup}</div> : null}
-
-      <div className="absolute inset-x-0 bottom-0 p-3">
-        {job.mode === "timing" || job.mode === "stack" ? (
-          <div className="yk-gauge mb-2" aria-hidden data-marker={marker.toFixed(3)}>
+      {job.mode === "timing" ? (
+        <div className={`yk-job-timing is-${timingHot}${gaugeReady ? "" : " is-wait"}`} aria-hidden>
+          <div className="yk-gauge">
             <div className="yk-gauge-good" style={{ left: `${goodLeft}%`, width: `${goodWidth}%` }} />
             <div className="yk-gauge-gold" style={{ left: `${goldLeft}%`, width: `${goldWidth}%` }} />
             <div className="yk-gauge-marker" style={{ left: `${marker * 100}%` }} />
           </div>
-        ) : null}
+          <p>{gaugeReady ? "지금 화면을 터치" : "다음 타이밍 준비"}</p>
+        </div>
+      ) : null}
 
-        {job.mode === "crush" ? (
-          <div className="yk-crush mb-2" aria-hidden data-marker={marker.toFixed(3)}>
-            <div className="yk-crush-target" />
-            <div className="yk-crush-ring" style={{ width: ring, height: ring }} />
-          </div>
-        ) : null}
+      {job.mode === "crush" ? (
+        <div className={`yk-job-crush${gaugeReady ? "" : " is-wait"}`} aria-hidden data-marker={marker.toFixed(3)}>
+          <div className="yk-crush-target" />
+          <div
+            className={`yk-crush-ring${timingHot !== "idle" ? " is-hot" : ""}`}
+            style={{ width: ring, height: ring }}
+          />
+          <p>{gaugeReady ? "원이 겹칠 때 터치" : "다음 타이밍 준비"}</p>
+        </div>
+      ) : null}
 
-        {job.mode === "timing" || job.mode === "crush" ? (
-          <button
-            className="yk-btn yk-btn-red w-full"
-            type="button"
-            onPointerDown={(event) => {
-              if (event.button !== 0 && event.pointerType === "mouse") return;
-              event.preventDefault();
-              strike();
-            }}
-          >
-            {job.action}
-          </button>
-        ) : null}
+      {job.mode === "stack" ? (
+        <div className="yk-job-lanes" aria-hidden>
+          {STACK_SLOTS.map((label, index) => (
+            <div key={label} className={`yk-job-lane${index === slot ? " is-hot" : ""}`}>
+              {label}
+            </div>
+          ))}
+        </div>
+      ) : null}
 
-        {job.mode === "stack" ? (
-          <div className="yk-choice-row">
-            {STACK_SLOTS.map((label, index) => (
-              <button
-                key={label}
-                type="button"
-                className={`yk-btn ${index === slot ? "yk-btn-red" : ""}`}
-                onClick={() => choose(index === slot)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        ) : null}
+      {flash ? <div className={`yk-flash yk-flash-${flash}`} /> : null}
+      {popup ? <div className={`yk-grade yk-grade-${popup.toLowerCase()}`}>{popup}</div> : null}
+      {gains.map((gain) => (
+        <div
+          key={gain.id}
+          className="yk-gain-float"
+          style={{ left: `${gain.x}%` }}
+        >
+          +{gain.amount} {gain.label}
+        </div>
+      ))}
 
-        <p className="mt-2 text-center text-xs font-bold text-slate-800" data-gauge-ready={gaugeReady ? "1" : "0"}>
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 p-3">
+        <p className="text-center text-xs font-bold text-slate-800" data-gauge-ready={gaugeReady ? "1" : "0"}>
           {job.mode === "stack"
             ? gaugeReady
-              ? `다음은 ${STACK_SLOTS[slot]} 자리`
-              : "게이지가 처음부터 다시 흐릅니다"
-            : `이 현장에서는 ${job.materialLabel}${job.materialLabel === "골재" ? "를" : "을"} 모읍니다`}
+              ? `다음은 ${STACK_SLOTS[slot]} 자리 · 화면을 터치`
+              : "타이밍이 처음부터 다시 흐릅니다"
+            : `화면을 터치해 ${job.materialLabel}${job.materialLabel === "골재" ? "를" : "을"} 모읍니다`}
         </p>
       </div>
 
       {startError ? (
-        <div className="absolute inset-0 grid place-items-center bg-black/35 p-4">
+        <div className="absolute inset-0 z-30 grid place-items-center bg-black/35 p-4">
           <div className="yk-panel w-full px-5 py-5">
             <h2 className="text-2xl font-black">현장 준비 실패</h2>
             <p className="mt-2 text-sm">{startError}</p>
@@ -334,7 +471,7 @@ export function JobClient({ jobId }: { jobId: JobId }) {
       ) : null}
 
       {result ? (
-        <div className="absolute inset-0 grid place-items-center bg-black/35 p-4">
+        <div className="absolute inset-0 z-30 grid place-items-center bg-black/35 p-4">
           <div className="yk-panel w-full px-5 py-5">
             <p className="text-xs font-black text-[var(--yk-red)]">YK건기 현장</p>
             <h2 className="text-2xl font-black">{result.success ? "현장 완료" : "작업 종료"}</h2>

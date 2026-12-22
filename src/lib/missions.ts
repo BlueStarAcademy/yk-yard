@@ -24,7 +24,7 @@ export type MissionRequirement =
   | { type: "partMin"; brandId: string; part: PartId; level: number }
   | { type: "avgParts"; brandId: string; level: number }
   | { type: "allAvgParts"; level: number }
-  | { type: "gearEquipped"; brandId: string; count: number }
+  | { type: "gearCollected"; count: number }
   | { type: "hangarBuilt" }
   | { type: "hangarLevel"; level: number }
   | { type: "officeLevel"; level: number }
@@ -79,12 +79,12 @@ export const MISSIONS: MissionDef[] = [
   },
   {
     id: "manitou-gear",
-    title: "마니또 장착",
-    summary: "마니또에 장비를 2개 이상 장착하세요.",
+    title: "마니또와 장비 수집",
+    summary: "장비를 2종 이상 수집하세요.",
     unlockBrand: "johndeere",
     requires: [
       { type: "brandOwned", brandId: "manitou" },
-      { type: "gearEquipped", brandId: "manitou", count: 2 },
+      { type: "gearCollected", count: 2 },
     ],
   },
   {
@@ -124,12 +124,12 @@ export const MISSIONS: MissionDef[] = [
   },
   {
     id: "gehl-equip",
-    title: "겔 장비 장착",
-    summary: "겔에 장비를 2개 장착하고 부품 평균을 3 이상으로 올리세요.",
+    title: "겔과 장비 수집",
+    summary: "장비를 2종 수집하고 겔 부품 평균을 3 이상으로 올리세요.",
     unlockBrand: "kleemann",
     requires: [
       { type: "brandOwned", brandId: "gehl" },
-      { type: "gearEquipped", brandId: "gehl", count: 2 },
+      { type: "gearCollected", count: 2 },
       { type: "avgParts", brandId: "gehl", level: 3 },
     ],
   },
@@ -199,7 +199,7 @@ export type MissionEvalContext = {
   defenseWaves: number;
   ownedBrandIds: string[];
   partsByBrand: Record<string, Record<PartId, number>>;
-  equippedCountByBrand: Record<string, number>;
+  collectedGearCount: number;
   clearedJobs: Set<string>;
 };
 
@@ -237,8 +237,8 @@ export function requirementMet(req: MissionRequirement, ctx: MissionEvalContext)
         ctx.ownedBrandIds.length > 0 &&
         ctx.ownedBrandIds.every((brandId) => avgOf(ctx.partsByBrand[brandId]) >= req.level)
       );
-    case "gearEquipped":
-      return (ctx.equippedCountByBrand[req.brandId] ?? 0) >= req.count;
+    case "gearCollected":
+      return ctx.collectedGearCount >= req.count;
     case "jobCleared":
       return ctx.clearedJobs.has(req.jobId);
     case "allJobsCleared":
@@ -267,8 +267,8 @@ export function requirementJump(req: MissionRequirement): MissionJump {
       return { kind: "machine", brandId: req.brandId };
     case "allAvgParts":
       return { kind: "machine", brandId: "yanmar" };
-    case "gearEquipped":
-      return { kind: "machine", brandId: req.brandId };
+    case "gearCollected":
+      return { kind: "shop" };
     case "jobCleared":
       return { kind: "job", jobId: req.jobId };
     case "allJobsCleared":
@@ -323,10 +323,8 @@ export function requirementLabel(req: MissionRequirement): string {
     }
     case "allAvgParts":
       return `전 장비 부품 평균 ${req.level}`;
-    case "gearEquipped": {
-      const brand = BRAND_LINEUP.find((item) => item.id === req.brandId);
-      return `${brand?.brandKo ?? req.brandId} 장비 ${req.count}개 장착`;
-    }
+    case "gearCollected":
+      return `장비 ${req.count}종 수집`;
     case "jobCleared":
       return req.jobId === "crush-gravel"
         ? "골재 파쇄 완료"

@@ -175,7 +175,7 @@ export function Lights() {
   return (
     <>
       <color attach="background" args={[PALETTE.sky]} />
-      <fog attach="fog" args={[PALETTE.fog, 72, 140]} />
+      <fog attach="fog" args={[PALETTE.fog, 96, 180]} />
       <hemisphereLight args={["#FFF4D6", "#6B8F4E", 0.9]} />
       <directionalLight
         position={[10, 18, 8]}
@@ -183,11 +183,11 @@ export function Lights() {
         castShadow
         shadow-mapSize-width={2048}
         shadow-mapSize-height={2048}
-        shadow-camera-far={60}
-        shadow-camera-left={-24}
-        shadow-camera-right={24}
-        shadow-camera-top={24}
-        shadow-camera-bottom={-24}
+        shadow-camera-far={90}
+        shadow-camera-left={-32}
+        shadow-camera-right={32}
+        shadow-camera-top={32}
+        shadow-camera-bottom={-32}
       />
       <ambientLight intensity={0.22} />
     </>

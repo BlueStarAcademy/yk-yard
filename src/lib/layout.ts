@@ -176,8 +176,8 @@ export function cameraLimits(regions: readonly string[]) {
   const span = Math.max(b.maxX - b.minX, b.maxZ - b.minZ);
   return {
     minDistance: 9.5,
-    maxDistance: Math.min(78, 30 + span * 1.2),
-    defaultDistance: Math.min(54, 26 + span * 0.72),
+    maxDistance: Math.min(92, 40 + span * 1.4),
+    defaultDistance: Math.min(68, 38 + span * 1.02),
     pan: b,
   };
 }

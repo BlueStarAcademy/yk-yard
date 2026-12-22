@@ -5,11 +5,13 @@ import { useEffect, useRef, useState } from "react";
 import {
   DEFENSE_SLOTS,
   DEFENSE_WAVES,
+  FIELD_BUFFS,
   LEVEL_NAMES,
-  MATCH_LEVEL_MAX,
   REPLACE_COST,
-  STRENGTHEN_COST,
+  STRENGTHEN_MAX,
+  activeFieldBuffSummary,
   sellRefund,
+  strengthenCost,
   summonCost,
   WORK_META,
   applyDefenseAction,
@@ -21,6 +23,7 @@ import {
   type DefenseAction,
   type DefenseBattle,
   type DefenseLoadout,
+  type FieldBuffId,
 } from "@/src/lib/defense";
 import { DefenseWorkSprite } from "@/src/components/DefenseWorkSprite";
 
@@ -36,6 +39,7 @@ type FinishResult = {
 function snapshot(battle: DefenseBattle): DefenseBattle {
   return {
     ...battle,
+    buffs: { ...battle.buffs },
     queue: battle.queue.map((entry) => ({ ...entry })),
     works: battle.works.map((work) => ({ ...work })),
     catalog: battle.catalog.map((machine) => ({ ...machine })),
@@ -47,12 +51,14 @@ export function DefenseClient() {
   const [loadout, setLoadout] = useState<DefenseLoadout | null>(null);
   const [battle, setBattle] = useState<DefenseBattle | null>(null);
   const [result, setResult] = useState<FinishResult | null>(null);
+  const [leaveConfirm, setLeaveConfirm] = useState(false);
   const [error, setError] = useState("");
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
   const [selectedBrandId, setSelectedBrandId] = useState<string | null>(null);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
   const [dragMoved, setDragMoved] = useState(false);
   const [dragPoint, setDragPoint] = useState<{ x: number; y: number } | null>(null);
+  const [buffMenuOpen, setBuffMenuOpen] = useState(false);
   const [hint, setHint] = useState("슬롯을 눌러 소환·판매·교체하세요");
   const battleRef = useRef<DefenseBattle | null>(null);
   const fieldRef = useRef<HTMLDivElement | null>(null);
@@ -258,7 +264,7 @@ export function DefenseClient() {
     setHint(`${unit.brandKo} 판매 · +${refund}골드`);
   }
 
-  function diamondAction(type: "replace" | "strengthen") {
+  function replaceSelected() {
     const current = battleRef.current;
     if (!current || selectedSlot == null) {
       setHint("먼저 배치된 중장비를 고르세요");
@@ -269,23 +275,32 @@ export function DefenseClient() {
       setHint("배치된 중장비가 있는 칸을 고르세요");
       return;
     }
-    if (!commit({ atMs: current.timeMs, type, slot: selectedSlot })) {
-      setHint(
-        type === "replace"
-          ? `교체에 다이아 ${REPLACE_COST}개가 필요합니다`
-          : unit.level >= MATCH_LEVEL_MAX
-            ? "이미 최고 레벨입니다"
-            : `강화에 다이아 ${STRENGTHEN_COST}개가 필요합니다`,
-      );
+    if (!commit({ atMs: current.timeMs, type: "replace", slot: selectedSlot })) {
+      setHint(`교체에 다이아 ${REPLACE_COST}개가 필요합니다`);
       setBattle(snapshot(current));
       return;
     }
     const next = battleRef.current?.units.find((item) => item.slot === selectedSlot);
-    setHint(
-      type === "replace"
-        ? `${next?.brandKo ?? "장비"}(으)로 교체했습니다`
-        : `${next?.brandKo ?? "장비"} ${LEVEL_NAMES[next?.level ?? 1]}으로 강화했습니다`,
-    );
+    setHint(`${next?.brandKo ?? "장비"}(으)로 교체했습니다`);
+  }
+
+  function buyFieldBuff(buffId: FieldBuffId) {
+    const current = battleRef.current;
+    if (!current) return;
+    const level = current.buffs[buffId] ?? 0;
+    const buff = FIELD_BUFFS.find((item) => item.id === buffId);
+    const price = strengthenCost(buffId, level);
+    if (!commit({ atMs: current.timeMs, type: "strengthen", buffId })) {
+      setHint(
+        level >= STRENGTHEN_MAX
+          ? `${buff?.name ?? "버프"}가 최대입니다`
+          : `${buff?.name ?? "버프"}에 다이아 ${price}개가 필요합니다`,
+      );
+      setBattle(snapshot(current));
+      return;
+    }
+    const next = battleRef.current?.buffs[buffId] ?? level + 1;
+    setHint(`${buff?.name ?? "버프"} Lv.${next} · ${buff?.summary ?? "필드 강화"}`);
   }
 
   function callBoss() {
@@ -329,6 +344,17 @@ export function DefenseClient() {
     : 50;
   const dragUnit =
     dragFrom != null ? (battle?.units.find((unit) => unit.slot === dragFrom) ?? null) : null;
+  const countdownSec =
+    battle?.wavePhase === "countdown"
+      ? Math.max(0, Math.ceil(((battle.waveStartsAt ?? 0) - (battle.timeMs ?? 0)) / 1000))
+      : 0;
+  const waveStarting = Boolean(
+    battle &&
+      battle.wavePhase === "active" &&
+      battle.timeMs < battle.waveAnnounceUntil &&
+      !result,
+  );
+  const activeBuffs = battle ? activeFieldBuffSummary(battle.buffs) : [];
 
   return (
     <main className="yk-defense-screen">
@@ -339,13 +365,26 @@ export function DefenseClient() {
             웨이브 {battle?.wave ?? 1}/{DEFENSE_WAVES}
             {battle?.waveThemeLabel ? ` · ${battle.waveThemeLabel}` : ""}
           </h1>
-          <p className="mt-0.5 min-h-4 text-xs font-black text-[var(--yk-blue)]">
-            {battle?.wavePhase === "countdown"
-              ? `다음 웨이브까지 ${Math.max(0, Math.ceil(((battle.waveStartsAt ?? 0) - (battle.timeMs ?? 0)) / 1000))}초 · 배치·합성 준비`
-              : battle?.works.some((work) => work.called)
-                ? `소환 보스 · ${battle.works.find((work) => work.called)?.name}`
-                : "\u00a0"}
+          <p className="text-xs font-bold leading-snug">
+            {activeBuffs.length
+              ? activeBuffs.map((buff) => `${buff.name} ${buff.level}`).join(" · ")
+              : "현장 버프 없음 · 하단 강화에서 구입"}
           </p>
+          {battle?.wavePhase === "countdown" && !result ? (
+            <div className="yk-defense-prep" aria-live="polite">
+              <p className="yk-defense-prep-label">준비 · 배치·합성</p>
+              <p className="yk-defense-prep-count">{countdownSec}</p>
+              <p className="yk-defense-prep-sub">다음 웨이브까지</p>
+            </div>
+          ) : (
+            <p className="mt-0.5 min-h-4 text-xs font-black text-[var(--yk-blue)]">
+              {waveStarting
+                ? `웨이브 ${battle?.wave} 시작!`
+                : battle?.works.some((work) => work.called)
+                  ? `소환 보스 · ${battle.works.find((work) => work.called)?.name}`
+                  : "\u00a0"}
+            </p>
+          )}
         </div>
       </div>
 
@@ -365,30 +404,6 @@ export function DefenseClient() {
       </div>
 
       <div className="yk-defense-field" ref={fieldRef}>
-        {battle?.wavePhase === "countdown" && !result ? (
-          <div className="yk-wave-banner is-countdown" aria-live="polite">
-            <p className="yk-wave-banner-eyebrow">준비</p>
-            <h2 className="yk-wave-banner-title">
-              웨이브 {battle.wave} · {battle.waveThemeLabel}
-            </h2>
-            <p className="yk-wave-banner-count">
-              {Math.max(0, Math.ceil((battle.waveStartsAt - battle.timeMs) / 1000))}
-            </p>
-            <p className="yk-wave-banner-sub">카운트다운 후 일거리가 밀려옵니다</p>
-          </div>
-        ) : null}
-
-        {battle &&
-        battle.wavePhase === "active" &&
-        battle.timeMs < battle.waveAnnounceUntil &&
-        !result ? (
-          <div className="yk-wave-banner is-start" aria-live="assertive">
-            <p className="yk-wave-banner-eyebrow">시작</p>
-            <h2 className="yk-wave-banner-title">웨이브 {battle.wave} 시작!</h2>
-            <p className="yk-wave-banner-sub">{battle.waveThemeLabel}</p>
-          </div>
-        ) : null}
-
         <div className="yk-defense-road-layer" aria-hidden="true">
           {roadSegments.map((segment, index) => (
             <div
@@ -453,16 +468,17 @@ export function DefenseClient() {
                   data-slot={slot.id}
                   style={{ left: `${slot.x}%`, top: `${slot.y}%` }}
                   onPointerDown={(event) => {
-                    if (!occupant) return;
                     event.preventDefault();
                     event.currentTarget.setPointerCapture(event.pointerId);
-                    dragFromRef.current = slot.id;
+                    dragFromRef.current = occupant ? slot.id : null;
                     dragOriginRef.current = { x: event.clientX, y: event.clientY };
                     dragMovedRef.current = false;
-                    setDragFrom(slot.id);
-                    setDragMoved(false);
-                    setDragPoint(pointInField(event.clientX, event.clientY));
-                    closeSlotMenu();
+                    if (occupant) {
+                      setDragFrom(slot.id);
+                      setDragMoved(false);
+                      setDragPoint(pointInField(event.clientX, event.clientY));
+                      closeSlotMenu();
+                    }
                   }}
                   onPointerMove={(event) => {
                     if (dragFromRef.current == null) return;
@@ -492,11 +508,15 @@ export function DefenseClient() {
                     clearDrag();
                     if (moved && from != null && Number.isInteger(to) && from !== to) {
                       tryDrop(from, to);
+                      window.setTimeout(() => {
+                        skipClick.current = false;
+                      }, 400);
                       return;
                     }
-                    if (!moved && from != null) {
-                      tapSlot(from);
-                    }
+                    tapSlot(from ?? slot.id);
+                    window.setTimeout(() => {
+                      skipClick.current = false;
+                    }, 400);
                   }}
                   onClick={() => {
                     if (skipClick.current) {
@@ -631,7 +651,7 @@ export function DefenseClient() {
                 type="button"
                 className="yk-btn text-xs"
                 disabled={!selectedUnit}
-                onClick={() => diamondAction("replace")}
+                onClick={replaceSelected}
               >
                 교체 · 다이아 {REPLACE_COST}
               </button>
@@ -666,14 +686,61 @@ export function DefenseClient() {
       </div>
 
       <div className="yk-defense-bottom">
+        {buffMenuOpen && battle && !result ? (
+          <div className="yk-defense-buff-panel" aria-label="현장 버프 목록">
+            <div className="yk-defense-buff-head">
+              <p className="yk-defense-buff-title">현장 버프</p>
+              <button
+                type="button"
+                className="yk-defense-buff-close"
+                onClick={() => setBuffMenuOpen(false)}
+              >
+                닫기
+              </button>
+            </div>
+            <div className="yk-defense-buff-list">
+              {FIELD_BUFFS.map((buff) => {
+                const level = battle.buffs[buff.id] ?? 0;
+                const price = strengthenCost(buff.id, level);
+                const maxed = level >= STRENGTHEN_MAX;
+                const canBuy = !maxed && battle.diamonds >= price;
+                return (
+                  <button
+                    key={buff.id}
+                    type="button"
+                    className={`yk-defense-buff-item${canBuy ? "" : " is-disabled"}`}
+                    disabled={!canBuy}
+                    onClick={() => buyFieldBuff(buff.id)}
+                  >
+                    <span className="yk-defense-buff-name">
+                      {buff.name}
+                      <span className="yk-defense-buff-lv">
+                        Lv.{level}/{STRENGTHEN_MAX}
+                      </span>
+                    </span>
+                    <span className="yk-defense-buff-summary">{buff.summary}</span>
+                    <span className="yk-defense-buff-meta">
+                      {buff.effect}
+                      {" · "}
+                      {maxed ? "최대" : `다이아 ${price}`}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+
         <div className="yk-defense-row">
           <button
             type="button"
-            className="yk-btn text-xs"
-            disabled={!selectedUnit || selectedUnit.level >= MATCH_LEVEL_MAX}
-            onClick={() => diamondAction("strengthen")}
+            className={`yk-btn text-xs${buffMenuOpen ? " is-active" : ""}`}
+            disabled={!battle}
+            onClick={() => setBuffMenuOpen((open) => !open)}
           >
-            강화 · 다이아 {STRENGTHEN_COST}
+            강화
+            <br />
+            현장 버프
           </button>
           <button type="button" className="yk-btn yk-btn-red text-xs" onClick={callBoss}>
             보스 소환
@@ -685,7 +752,7 @@ export function DefenseClient() {
           <button
             type="button"
             className="yk-btn text-xs"
-            onClick={() => void finishBattle(true)}
+            onClick={() => setLeaveConfirm(true)}
           >
             나가기
           </button>
@@ -702,6 +769,32 @@ export function DefenseClient() {
             <Link href="/yard" className="yk-btn mt-4 flex items-center justify-center">
               기지로 돌아가기
             </Link>
+          </div>
+        </div>
+      ) : null}
+
+      {leaveConfirm && !result ? (
+        <div className="absolute inset-0 z-40 grid place-items-center bg-black/45 p-4">
+          <div className="yk-panel w-full px-5 py-5" role="dialog" aria-modal="true" aria-labelledby="yk-leave-title">
+            <p className="text-xs font-black text-[var(--yk-red)]">YK건기 기지 방어</p>
+            <h2 id="yk-leave-title" className="text-xl font-black">
+              게임을 포기하고 나가시겠습니까?
+            </h2>
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <button type="button" className="yk-btn" onClick={() => setLeaveConfirm(false)}>
+                계속하기
+              </button>
+              <button
+                type="button"
+                className="yk-btn yk-btn-red"
+                onClick={() => {
+                  setLeaveConfirm(false);
+                  void finishBattle(true);
+                }}
+              >
+                포기하고 나가기
+              </button>
+            </div>
           </div>
         </div>
       ) : null}

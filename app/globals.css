@@ -503,6 +503,36 @@ body {
   padding: 8px 10px;
 }
 
+.yk-defense-prep {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 4px;
+  min-height: 28px;
+}
+
+.yk-defense-prep-label {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 900;
+  color: var(--yk-red);
+}
+
+.yk-defense-prep-count {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--yk-blue);
+}
+
+.yk-defense-prep-sub {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 800;
+  color: #334155;
+}
+
 .yk-defense-currency {
   position: absolute;
   top: 10px;
@@ -570,6 +600,91 @@ body {
   gap: 6px;
   border-top: 2px solid #1f2937;
   background: #d7c4a3;
+}
+
+.yk-defense-buff-panel {
+  border: 2px solid #1f2937;
+  border-radius: 14px;
+  background: #fff7ed;
+  padding: 8px;
+  max-height: 210px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.yk-defense-buff-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.yk-defense-buff-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.yk-defense-buff-close {
+  border: 2px solid #1f2937;
+  border-radius: 8px;
+  background: #fff;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.yk-defense-buff-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  overflow-y: auto;
+}
+
+.yk-defense-buff-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+  border: 2px solid #1f2937;
+  border-radius: 12px;
+  background: #fff8ee;
+  padding: 7px 8px;
+  line-height: 1.2;
+}
+
+.yk-defense-buff-item.is-disabled {
+  opacity: 0.55;
+}
+
+.yk-defense-buff-name {
+  display: flex;
+  width: 100%;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.yk-defense-buff-lv {
+  font-size: 10px;
+  font-weight: 800;
+  color: #475569;
+}
+
+.yk-defense-buff-summary {
+  font-size: 10px;
+  font-weight: 700;
+  color: #334155;
+}
+
+.yk-defense-buff-meta {
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--yk-red, #dc1e37);
 }
 
 .yk-defense-bubble {
@@ -887,7 +1002,8 @@ body {
   font-weight: 800;
   line-height: 1.15;
   padding: 3px;
-  z-index: 4;
+  z-index: 8;
+  pointer-events: auto;
   touch-action: none;
   transition: border-color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease;
 }

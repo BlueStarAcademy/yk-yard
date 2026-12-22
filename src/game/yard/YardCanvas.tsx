@@ -1,16 +1,19 @@
 "use client";
 
-import { useMemo, useRef, type MutableRefObject } from "react";
+import { useMemo, useRef, type MutableRefObject, type PointerEvent } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { ContactShadows } from "@react-three/drei";
+import { ContactShadows, Html } from "@react-three/drei";
 import type { Group } from "three";
-import { excavatorScale, type BuildingId } from "@/src/lib/balance";
+import { BUILDING_META, excavatorScale, type BuildingId } from "@/src/lib/balance";
+import type { CollectKind } from "@/src/lib/materials";
 import {
   COLLECTOR_PAD,
   EXCAVATOR_PAD,
   GRAVEL_PAD,
+  HANGAR_LINEUP_SLOTS,
   LOTS,
   OUTER_DISPLAY,
+  OUTER_LINEUP_SLOTS,
   REGION_META,
   SALVAGE_PAD,
   STEEL_PAD,
@@ -18,6 +21,7 @@ import {
   type RegionId,
 } from "@/src/lib/layout";
 import { Excavator } from "../models/Excavator";
+import { BrandMachine } from "../models/Lineup";
 import {
   HangarBuilding,
   OfficeBuilding,
@@ -62,7 +66,127 @@ export type SelectTarget =
   | "truck"
   | "gravel"
   | "steel"
-  | "salvage";
+  | "salvage"
+  | `brand:${string}`;
+
+function shownHarvest(amount: number, cap: number) {
+  return Math.min(Math.max(0, Math.floor(amount)), Math.max(0, cap));
+}
+
+function HarvestBadge({
+  amount,
+  cap,
+  label,
+  height,
+  offsetX = 0,
+  offsetZ = 0,
+  kind,
+  draggedRef,
+  onHarvest,
+}: {
+  amount: number;
+  cap: number;
+  label: string;
+  height: number;
+  offsetX?: number;
+  offsetZ?: number;
+  kind: CollectKind;
+  draggedRef: MutableRefObject<boolean>;
+  onHarvest: (kind: CollectKind) => void;
+}) {
+  const shown = shownHarvest(amount, cap);
+  const ratio = shown / Math.max(1, cap);
+  const tone = ratio >= 1 ? " is-full" : ratio >= 0.7 ? " is-high" : "";
+
+  function collect(event: PointerEvent<HTMLButtonElement> | { stopPropagation: () => void }) {
+    event.stopPropagation();
+    if (draggedRef.current) return;
+    onHarvest(kind);
+  }
+
+  return (
+    <Html
+      position={[offsetX, height, offsetZ]}
+      center
+      sprite
+      zIndexRange={[6, 1]}
+      pointerEvents="none"
+      style={{ pointerEvents: "none" }}
+    >
+      <div className="yk-harvest-anchor">
+        {shown > 0 ? (
+          <button
+            type="button"
+            className={`yk-harvest${tone}`}
+            aria-label={`${label} 수거 ${shown}/${Math.max(1, cap)}`}
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={(event) => collect(event)}
+          >
+            <img className="yk-harvest-icon" src="/images/harvest.svg" alt="" width={22} height={22} />
+            <span className="yk-harvest-num">{shown}</span>
+            <span className="yk-harvest-cap">/{Math.max(1, cap)}</span>
+          </button>
+        ) : null}
+      </div>
+    </Html>
+  );
+}
+
+const UPGRADE_MARK: Record<BuildingId, { x: number; y: number; z: number }> = {
+  office: { x: 1.42, y: 1.42, z: 0.18 },
+  warehouse: { x: 1.48, y: 1.28, z: 0.12 },
+  workshop: { x: 1.42, y: 1.32, z: 0.1 },
+  hangar: { x: 1.62, y: 1.38, z: 0.08 },
+};
+
+function UpgradeMark({
+  buildingId,
+  visible,
+  draggedRef,
+  onSelect,
+}: {
+  buildingId: BuildingId;
+  visible: boolean;
+  draggedRef: MutableRefObject<boolean>;
+  onSelect: (id: SelectTarget) => void;
+}) {
+  const lot = LOTS[buildingId];
+  const mark = UPGRADE_MARK[buildingId];
+  return (
+    <Html
+      position={[lot.x + mark.x, mark.y, lot.z + mark.z]}
+      center
+      sprite
+      zIndexRange={[6, 1]}
+    >
+      {visible ? (
+        <button
+          type="button"
+          className="yk-upgrade-mark"
+          aria-label={`${BUILDING_META[buildingId].name} 업그레이드 가능`}
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            event.stopPropagation();
+            if (draggedRef.current) return;
+            onSelect(buildingId);
+          }}
+        >
+          <span className="yk-upgrade-mark-rise" aria-hidden="true">
+            <span>^</span>
+            <span>^</span>
+          </span>
+        </button>
+      ) : null}
+    </Html>
+  );
+}
+
+function buildingBuilt(view: YardView, id: BuildingId) {
+  if (id === "office") return view.officeBuilt;
+  if (id === "hangar") return view.hangarBuilt;
+  if (id === "workshop") return view.workshopBuilt;
+  return view.warehouseBuilt;
+}
 
 function patrolPoints(unlocked: string[]) {
   const points = [
@@ -156,14 +280,7 @@ function LotBuilding({
 }) {
   const lot = LOTS[id];
   const unlocked = view.unlockedRegions.includes(lot.region);
-  const built =
-    id === "office"
-      ? view.officeBuilt
-      : id === "hangar"
-        ? view.hangarBuilt
-        : id === "workshop"
-          ? view.workshopBuilt
-          : view.warehouseBuilt;
+  const built = buildingBuilt(view, id);
   const until = view.upgrades[id];
   const constructing = Boolean(until) && !built;
   const upgrading = Boolean(until) && built;
@@ -206,13 +323,19 @@ export function YardCanvas({
   gravelFill = 0,
   steelFill = 0,
   salvageReady = false,
+  harvest,
+  ownedBrandIds = ["yanmar"],
+  upgradeReady,
   nextBuild,
   cameraLimits,
   cameraCue,
   unlockableRegions,
   revealRegion,
+  emphasizeRegion = null,
   highlightLot,
+  worldUiHidden = false,
   onSelect,
+  onHarvest,
 }: {
   yard: YardView;
   idleFill: number;
@@ -220,13 +343,25 @@ export function YardCanvas({
   gravelFill?: number;
   steelFill?: number;
   salvageReady?: boolean;
+  ownedBrandIds?: string[];
+  harvest?: {
+    dirt: { amount: number; cap: number };
+    truck: { amount: number; cap: number };
+    gravel: { amount: number; cap: number };
+    steel: { amount: number; cap: number };
+    salvage: { amount: number; cap: number };
+  };
+  upgradeReady?: Partial<Record<BuildingId, boolean>>;
   nextBuild: BuildingId | null;
   cameraLimits: CameraLimits;
   cameraCue: CameraCue | null;
   unlockableRegions: string[];
   revealRegion: string | null;
+  emphasizeRegion?: string | null;
   highlightLot: BuildingId | null;
+  worldUiHidden?: boolean;
   onSelect: (id: SelectTarget) => void;
+  onHarvest?: (kind: CollectKind) => void;
 }) {
   const draggedRef = useRef(false);
   const hangarOk = yard.hangarBuilt;
@@ -239,11 +374,16 @@ export function YardCanvas({
       style={{ width: "100%", height: "100%", touchAction: "none" }}
     >
       <Lights />
+      {/* drei Html can drop the first overlay in this canvas, so keep a hidden anchor first. */}
+      <Html position={[0, -40, 0]} zIndexRange={[1, 0]}>
+        <span />
+      </Html>
       <YardWorld
         officeLevel={yard.officeLevel}
         unlockedRegions={yard.unlockedRegions}
         unlockableRegions={unlockableRegions}
         revealRegion={revealRegion}
+        emphasizeRegion={emphasizeRegion}
       />
       {(["office", "warehouse", "workshop", "hangar"] as BuildingId[]).map((id) => (
         <LotBuilding
@@ -256,6 +396,19 @@ export function YardCanvas({
           draggedRef={draggedRef}
         />
       ))}
+      {(["office", "warehouse", "workshop", "hangar"] as BuildingId[]).map((id) => {
+        const built = buildingBuilt(yard, id);
+        const upgrading = Boolean(yard.upgrades[id]) && built;
+        return (
+          <UpgradeMark
+            key={`upgrade-${id}`}
+            buildingId={id}
+            visible={!worldUiHidden && built && Boolean(upgradeReady?.[id]) && !upgrading}
+            draggedRef={draggedRef}
+            onSelect={onSelect}
+          />
+        );
+      })}
       <MovingExcavator
         unlockedRegions={yard.unlockedRegions}
         scale={scale}
@@ -273,17 +426,44 @@ export function YardCanvas({
         }}
       >
         <DirtPile fill={idleFill} />
+        {!worldUiHidden && harvest && onHarvest ? (
+          <HarvestBadge
+            amount={harvest.dirt.amount}
+            cap={harvest.dirt.cap}
+            label="흙"
+            height={1.32}
+            offsetX={-0.72}
+            offsetZ={0.22}
+            kind="dirt"
+            draggedRef={draggedRef}
+            onHarvest={onHarvest}
+          />
+        ) : null}
       </group>
       <group
         position={[TRUCK_PAD.x, 0, TRUCK_PAD.z]}
-        rotation={[0, -0.5, 0]}
         onClick={(event) => {
           event.stopPropagation();
           if (draggedRef.current) return;
           onSelect("truck");
         }}
       >
-        <DumpTruck fill={truckFill} lights={yard.officeLevel >= 2} />
+        <group rotation={[0, -0.5, 0]}>
+          <DumpTruck fill={truckFill} lights={yard.officeLevel >= 2} />
+        </group>
+        {!worldUiHidden && harvest && onHarvest ? (
+          <HarvestBadge
+            amount={harvest.truck.amount}
+            cap={harvest.truck.cap}
+            label="트럭"
+            height={1.34}
+            offsetX={0.88}
+            offsetZ={0.12}
+            kind="truck"
+            draggedRef={draggedRef}
+            onHarvest={onHarvest}
+          />
+        ) : null}
       </group>
       {yard.unlockedRegions.includes("workshop") ? (
         <group
@@ -294,7 +474,18 @@ export function YardCanvas({
             onSelect("gravel");
           }}
         >
-          <DirtPile fill={gravelFill} color="#9CA3AF" shade="#6B7280" />
+          <DirtPile fill={gravelFill} color="#C4B5A0" shade="#8A8478" />
+          {!worldUiHidden && harvest && onHarvest ? (
+            <HarvestBadge
+              amount={harvest.gravel.amount}
+              cap={harvest.gravel.cap}
+              label="골재"
+              height={1.85}
+              kind="gravel"
+              draggedRef={draggedRef}
+              onHarvest={onHarvest}
+            />
+          ) : null}
         </group>
       ) : null}
       {yard.unlockedRegions.includes("hangar") ? (
@@ -307,13 +498,62 @@ export function YardCanvas({
           }}
         >
           <SteelRack fill={steelFill} />
+          {!worldUiHidden && harvest && onHarvest ? (
+            <HarvestBadge
+              amount={harvest.steel.amount}
+              cap={harvest.steel.cap}
+              label="철근"
+              height={1.7}
+              kind="steel"
+              draggedRef={draggedRef}
+              onHarvest={onHarvest}
+            />
+          ) : null}
         </group>
       ) : null}
+      {yard.unlockedRegions.includes("hangar")
+        ? ownedBrandIds
+            .filter((brandId) => brandId !== "yanmar")
+            .map((brandId, index) => {
+              const slot = HANGAR_LINEUP_SLOTS[index];
+              if (!slot) return null;
+              return (
+                <group
+                  key={`hangar-${brandId}`}
+                  position={[slot.x, 0, slot.z]}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    if (draggedRef.current) return;
+                    onSelect(`brand:${brandId}`);
+                  }}
+                >
+                  <BrandMachine brandId={brandId} />
+                </group>
+              );
+            })
+        : null}
       {yard.unlockedRegions.includes("outer") ? (
         <>
           <group position={[OUTER_DISPLAY.x, 0, OUTER_DISPLAY.z]}>
             <HangarBuilding level={Math.max(2, yard.hangarLevel)} />
           </group>
+          {ownedBrandIds.map((brandId, index) => {
+            const slot = OUTER_LINEUP_SLOTS[index];
+            if (!slot) return null;
+            return (
+              <group
+                key={`outer-${brandId}`}
+                position={[slot.x, 0, slot.z]}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  if (draggedRef.current) return;
+                  onSelect(`brand:${brandId}`);
+                }}
+              >
+                <BrandMachine brandId={brandId} />
+              </group>
+            );
+          })}
           <group
             position={[SALVAGE_PAD.x, 0, SALVAGE_PAD.z]}
             onClick={(event) => {
@@ -323,6 +563,17 @@ export function YardCanvas({
             }}
           >
             <SalvageCrates ready={salvageReady} />
+            {!worldUiHidden && harvest && onHarvest ? (
+              <HarvestBadge
+                amount={salvageReady ? harvest.salvage.amount : 0}
+                cap={harvest.salvage.cap}
+                label="부품"
+                height={1.65}
+                kind="salvage"
+                draggedRef={draggedRef}
+                onHarvest={onHarvest}
+              />
+            ) : null}
           </group>
         </>
       ) : null}

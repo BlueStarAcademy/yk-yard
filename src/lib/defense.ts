@@ -68,6 +68,8 @@ export function difficultyMeta(id: DefenseDifficulty) {
 }
 
 export const DEFENSE_WAVES = 80;
+/** 이 웨이브 수를 막기 전에 나가면 티켓을 돌려준다. */
+export const DEFENSE_REFUND_BEFORE_WAVES = 1;
 export const DEFENSE_MAX_MS = 12 * 60 * 1000;
 export const DEFENSE_MIN_WIN_MS = 90000;
 export const OFFICE_BASE_HP = 80;
@@ -262,6 +264,11 @@ export const WORK_META: Record<WorkKind, { name: string; color: string }> = {
 };
 
 export const LEVEL_NAMES = ["", "일반", "숙련", "전문", "특급", "명장"] as const;
+
+export function defenseGradeClass(level: number) {
+  const safe = Math.min(MATCH_LEVEL_MAX, Math.max(1, Math.trunc(level) || 1));
+  return `is-grade-${safe}`;
+}
 
 /** 기본 방어 맵: 직교 ㄹ자형. 일거리는 이 중심선을 따라 이동한다. */
 export const DEFENSE_PATH = [

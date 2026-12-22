@@ -84,6 +84,29 @@ export const STEEL_PAD = { x: 12.1, z: 3.2 };
 export const SALVAGE_PAD = { x: -12.6, z: 2.6 };
 export const OUTER_DISPLAY = { x: -14.2, z: 0.6 };
 
+/** 해금된 라인업을 세워 두는 자리. 얀마는 마당을 돌아다니므로 전시에서 빠질 수 있다. */
+export const HANGAR_LINEUP_SLOTS = [
+  { x: 11.3, z: -3.4 },
+  { x: 13.1, z: -3.4 },
+  { x: 14.9, z: -3.4 },
+  { x: 16.7, z: -3.4 },
+  { x: 11.3, z: -5.2 },
+  { x: 13.1, z: -5.2 },
+  { x: 14.9, z: -5.2 },
+  { x: 16.7, z: -5.2 },
+] as const;
+
+export const OUTER_LINEUP_SLOTS = [
+  { x: -17.2, z: -2.6 },
+  { x: -15.4, z: -2.6 },
+  { x: -13.6, z: -2.6 },
+  { x: -11.8, z: -2.6 },
+  { x: -17.2, z: 3.4 },
+  { x: -15.4, z: 3.4 },
+  { x: -13.6, z: 3.4 },
+  { x: -11.8, z: 3.4 },
+] as const;
+
 export type LayoutSnapshot = {
   officeBuilt: boolean;
   hangarBuilt: boolean;
@@ -171,14 +194,25 @@ export function unlockedBounds(regions: readonly string[]) {
   );
 }
 
+/** 카메라가 잠긴 구역까지 훑을 수 있게 전 구역을 포함한다. */
+export function worldBounds() {
+  return unlockedBounds(REGION_IDS);
+}
+
 export function cameraLimits(regions: readonly string[]) {
   const b = unlockedBounds(regions);
   const span = Math.max(b.maxX - b.minX, b.maxZ - b.minZ);
+  const peek = worldBounds();
   return {
     minDistance: 9.5,
-    maxDistance: Math.min(92, 40 + span * 1.4),
+    maxDistance: Math.min(96, 44 + span * 1.45),
     defaultDistance: Math.min(68, 38 + span * 1.02),
-    pan: b,
+    pan: {
+      minX: peek.minX - 1.4,
+      maxX: peek.maxX + 1.4,
+      minZ: peek.minZ - 1.4,
+      maxZ: peek.maxZ + 1.4,
+    },
   };
 }
 

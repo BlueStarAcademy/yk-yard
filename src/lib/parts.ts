@@ -52,7 +52,7 @@ export function machineUnlocked(
 ) {
   if (brandId === "yanmar") return true;
   if (missionBrandIds.includes(brandId)) return true;
-  // 격납고 레벨만으로는 라인업이 한꺼번에 열리지 않게 한다. 기존 보유 장비는 호출 쪽에서 유지.
+  // 라인업은 미션 완료로만 들어온다. 기존 보유 장비는 호출 쪽에서 유지.
   void hangarBuilt;
   void hangarLevel;
   return false;

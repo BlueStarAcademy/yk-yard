@@ -12,6 +12,7 @@ import {
   type DefenseDifficulty,
   FIELD_BUFFS,
   LEVEL_NAMES,
+  defenseGradeClass,
   REPLACE_COST,
   STRENGTHEN_MAX,
   activeFieldBuffSummary,
@@ -30,6 +31,7 @@ import {
   type DefenseLoadout,
   type FieldBuffId,
 } from "@/src/lib/defense";
+import { DefenseUnitSprite } from "@/src/components/DefenseUnitSprite";
 import { DefenseWorkSprite } from "@/src/components/DefenseWorkSprite";
 
 type FinishResult = {
@@ -41,6 +43,7 @@ type FinishResult = {
   unlockedNext?: DefenseDifficulty | null;
   score?: number;
   rewardLabel?: string;
+  refundedTicket?: boolean;
   error?: string;
 };
 
@@ -212,7 +215,7 @@ export function DefenseClient() {
     setStarting(false);
   }
 
-  const finishBattle = useCallback(async (navigate = false) => {
+  const finishBattle = useCallback(async (navigate = false, abandon = false) => {
     if (!sessionId.current || finishing.current || !battleRef.current) return;
     finishing.current = true;
     const res = await fetch("/api/defense/finish", {
@@ -222,6 +225,7 @@ export function DefenseClient() {
         sessionId: sessionId.current,
         actions: actions.current,
         clearedMs: battleRef.current.timeMs,
+        abandon,
       }),
     });
     const data = (await res.json()) as FinishResult;
@@ -341,6 +345,7 @@ export function DefenseClient() {
       return;
     }
     setHint(`${spec?.brandKo ?? "장비"} 소환 · ${price} 중장비코인`);
+    setSelectedSlot(null);
   }
 
   function sellSelected() {
@@ -360,6 +365,7 @@ export function DefenseClient() {
       return;
     }
     setHint(`${unit.brandKo} 판매 · +${refund} 중장비코인`);
+    setSelectedSlot(null);
   }
 
   function replaceSelected() {
@@ -380,6 +386,7 @@ export function DefenseClient() {
     }
     const next = battleRef.current?.units.find((item) => item.slot === selectedSlot);
     setHint(`${next?.brandKo ?? "장비"}(으)로 교체했습니다`);
+    setSelectedSlot(null);
   }
 
   function buyFieldBuff(buffId: FieldBuffId) {
@@ -473,6 +480,21 @@ export function DefenseClient() {
     catalog.length,
     result,
   ]);
+
+  useEffect(() => {
+    if (selectedSlot == null || result) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (bubbleRef.current?.contains(target)) return;
+      if (target instanceof Element && target.closest("[data-slot]")) return;
+      setSelectedSlot(null);
+      setHint("슬롯을 눌러 소환·판매·교체하세요");
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () => document.removeEventListener("pointerdown", onPointerDown, true);
+  }, [selectedSlot, result]);
+
   const dragUnit =
     dragFrom != null ? (battle?.units.find((unit) => unit.slot === dragFrom) ?? null) : null;
   const countdownSec =
@@ -597,7 +619,7 @@ export function DefenseClient() {
                 <button
                   key={slot.id}
                   type="button"
-                  className={`yk-defense-slot${occupant ? " is-filled" : ""}${
+                  className={`yk-defense-slot${occupant ? ` is-filled ${defenseGradeClass(occupant.level)}` : ""}${
                     selectedSlot === slot.id && !dragMoved ? " is-selected" : ""
                   }${draggingHere ? " is-dragging" : ""}${mergeHint}`}
                   data-slot={slot.id}
@@ -663,6 +685,7 @@ export function DefenseClient() {
                 >
                   {occupant && !draggingHere ? (
                     <>
+                      <DefenseUnitSprite brandId={occupant.brandId} />
                       {occupant.brandKo}
                       <br />
                       {LEVEL_NAMES[occupant.level]}
@@ -679,10 +702,11 @@ export function DefenseClient() {
 
         {dragUnit && dragMoved && dragPoint ? (
           <div
-            className="yk-defense-drag-ghost"
+            className={`yk-defense-drag-ghost ${defenseGradeClass(dragUnit.level)}`}
             style={{ left: dragPoint.x, top: dragPoint.y }}
             aria-hidden="true"
           >
+            <DefenseUnitSprite brandId={dragUnit.brandId} />
             {dragUnit.brandKo}
             <br />
             {LEVEL_NAMES[dragUnit.level]}
@@ -692,7 +716,9 @@ export function DefenseClient() {
         {selectedSlotPos && !result ? (
           <div
             ref={bubbleRef}
-            className={`yk-defense-bubble${bubbleBox?.below === false ? " is-above" : " is-below"}`}
+            className={`yk-defense-bubble${bubbleBox?.below === false ? " is-above" : " is-below"} ${
+              selectedUnit ? defenseGradeClass(selectedUnit.level) : "is-grade-1"
+            }`}
             style={{
               left: bubbleBox?.left ?? 0,
               top: bubbleBox?.top ?? 0,
@@ -720,7 +746,7 @@ export function DefenseClient() {
                   <button
                     key={machine.brandId}
                     type="button"
-                    className={`yk-defense-inv-item${active ? " is-active" : ""}`}
+                    className={`yk-defense-inv-item is-grade-1${active ? " is-active" : ""}`}
                     disabled={gold < price && selectedEmpty}
                     onClick={() => {
                       setSelectedBrandId(machine.brandId);
@@ -729,6 +755,7 @@ export function DefenseClient() {
                       );
                     }}
                   >
+                    <DefenseUnitSprite brandId={machine.brandId} />
                     <span className="yk-defense-inv-name">{machine.brandKo}</span>
                     <span className="yk-defense-inv-meta">{price}</span>
                   </button>
@@ -736,7 +763,11 @@ export function DefenseClient() {
               })}
             </div>
 
-            <div className="yk-defense-info">
+            <div
+              className={`yk-defense-info ${
+                selectedUnit ? defenseGradeClass(selectedUnit.level) : "is-grade-1"
+              }`}
+            >
               {selectedUnit && selectedCatalog ? (
                 <>
                   <p className="yk-defense-info-title">
@@ -936,6 +967,9 @@ export function DefenseClient() {
             <p className="text-xs font-black text-[var(--yk-red)]">YK건기 기지 방어</p>
             <h2 className="text-2xl font-black">난이도 선택</h2>
             <p className="mt-1 text-sm">80웨이브를 클리어하면 다음 난이도가 열립니다. 티켓 {lobby.tickets}</p>
+            <p className="mt-1 text-xs font-bold text-slate-700">
+              출동하면 티켓 1장을 씁니다. 1웨이브를 막기 전에 나가면 티켓을 돌려주고, 그 뒤에는 막은 웨이브만큼 보상을 정산합니다.
+            </p>
             <div className="yk-diff-grid mt-3">
               {lobby.difficulties.map((item) => (
                 <button
@@ -986,6 +1020,11 @@ export function DefenseClient() {
             <h2 id="yk-leave-title" className="text-xl font-black">
               게임을 포기하고 나가시겠습니까?
             </h2>
+            <p className="mt-2 text-sm font-bold text-slate-700">
+              {(battle?.wavesCleared ?? 0) < 1
+                ? "아직 1웨이브를 막지 않았습니다. 나가면 출동 티켓을 돌려줍니다."
+                : "나가면 지금까지 막은 웨이브로 보상을 정산합니다. 티켓은 이미 사용됩니다."}
+            </p>
             <div className="mt-4 grid grid-cols-2 gap-2">
               <button type="button" className="yk-btn" onClick={() => setLeaveConfirm(false)}>
                 계속하기
@@ -995,7 +1034,7 @@ export function DefenseClient() {
                 className="yk-btn yk-btn-red"
                 onClick={() => {
                   setLeaveConfirm(false);
-                  void finishBattle(true);
+                  void finishBattle(true, true);
                 }}
               >
                 포기하고 나가기
@@ -1016,6 +1055,9 @@ export function DefenseClient() {
               {result.officeMax ? `/${result.officeMax}` : ""}
             </p>
             <p className="text-sm">보상 {result.rewardLabel ?? "없음"}</p>
+            {result.refundedTicket ? (
+              <p className="text-sm font-black text-[var(--yk-blue)]">출동 티켓을 돌려받았습니다</p>
+            ) : null}
             <p className="text-sm font-black">점수 {(result.score ?? 0).toLocaleString("ko-KR")}</p>
             {result.unlockedNext ? (
               <p className="text-sm font-black text-[var(--yk-blue)]">

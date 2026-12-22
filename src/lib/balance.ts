@@ -1,3 +1,4 @@
+import { BRAND_LINEUP } from "./company";
 import { cost, type Cost, type MaterialId } from "./materials";
 
 export const BUILDING_IDS = ["office", "hangar", "workshop", "warehouse"] as const;
@@ -88,6 +89,40 @@ export function isJobId(value: string): value is JobId {
   return value in JOBS;
 }
 
+export type JobDispatch = {
+  requiredBrandId: string;
+  requiredBrandKo: string;
+  requiredBrandEn: string;
+  requiredCategory: string;
+  owned: boolean;
+  rental: boolean;
+  dispatchedBrandId: string;
+  dispatchedBrandKo: string;
+  label: string;
+};
+
+/** 필요 브랜드가 없으면 출동을 막지 않고 YK건기 렌탈(얀마)을 명시한다. */
+export function jobDispatch(jobId: JobId, ownedBrandIds: readonly string[]): JobDispatch {
+  const job = JOBS[jobId];
+  const required =
+    BRAND_LINEUP.find((brand) => brand.id === job.brandId) ?? BRAND_LINEUP[0];
+  const owned = ownedBrandIds.includes(job.brandId);
+  const rental = !owned;
+  return {
+    requiredBrandId: required.id,
+    requiredBrandKo: required.brandKo,
+    requiredBrandEn: required.brandEn,
+    requiredCategory: required.category,
+    owned,
+    rental,
+    dispatchedBrandId: owned ? required.id : "yanmar",
+    dispatchedBrandKo: owned ? required.brandKo : "얀마",
+    label: rental
+      ? `필요 ${required.brandKo} ${required.category} · YK건기 렌탈 얀마로 출동`
+      : `${required.brandKo} ${required.category} 출동`,
+  };
+}
+
 export const SALVAGE_COOLDOWN_MS = 28000;
 
 export type YardPowerInput = {
@@ -140,22 +175,33 @@ export function buildDurationMs(buildingId: BuildingId) {
 
 export function upgradeCost(buildingId: BuildingId, level: number): Cost {
   const base = buildingId === "office" ? 28 : 22;
-  const dirt = Math.round(base * level ** 1.45);
+  const pace = level >= 5 ? 1.58 : 1.45;
+  const dirt = Math.round(base * level ** pace);
   if (buildingId === "office") {
-    return level >= 2 ? cost(dirt, Math.round(6 * level ** 1.2)) : cost(dirt);
+    return level >= 2 ? cost(dirt, Math.round(6 * level ** 1.25)) : cost(dirt);
   }
   if (buildingId === "warehouse") {
-    return level >= 2 ? cost(dirt, Math.round(4 * level)) : cost(dirt);
+    return level >= 2 ? cost(dirt, Math.round(4 * level ** 1.1)) : cost(dirt);
   }
   if (buildingId === "workshop") {
-    return cost(dirt, Math.round(8 * level ** 1.2));
+    return cost(dirt, Math.round(8 * level ** 1.25));
   }
-  return cost(dirt, Math.round(4 * level), Math.round(6 * level ** 1.15));
+  return cost(dirt, Math.round(4 * level), Math.round(6 * level ** 1.22));
 }
 
+/** 현재 레벨에서 다음 레벨. 1→2는 첫 세션용으로 짧게, 이후는 클래시처럼 길어진다. */
+const OFFICE_UPGRADE_SEC = [0, 25, 90, 240, 720, 1800, 3600, 7200, 14400, 28800] as const;
+const SUPPORT_UPGRADE_SEC = [0, 18, 70, 180, 480, 1200, 2700, 5400, 10800, 21600] as const;
+
 export function upgradeDurationMs(buildingId: BuildingId, level: number) {
-  const base = buildingId === "office" ? 22000 : 16000;
-  return Math.round(base * level ** 1.2);
+  const table = buildingId === "office" ? OFFICE_UPGRADE_SEC : SUPPORT_UPGRADE_SEC;
+  const index = Math.min(Math.max(1, Math.floor(level)), table.length - 1);
+  return table[index] * 1000;
+}
+
+/** 남은 건설 시간을 다이아로 바로 끝낼 때. 20초당 1개, 최소 1. 미접속해도 줄지 않는다. */
+export function rushDiamondCost(remainMs: number) {
+  return Math.max(1, Math.ceil(Math.max(0, remainMs) / 20000));
 }
 
 /** 건물 절대 상한. 사무소만 이 값까지, 나머지는 사무소 레벨로 한 번 더 막힘. */
@@ -262,8 +308,12 @@ export function excavatorUpgradeCost(level: number): Cost {
   return cost(dirt, Math.round(5 * level), Math.round(4 * level));
 }
 
+/** 얀마 부품 강화와 같은 초반 학습 후, 후반만 분 단위로 늘린다. */
+const EXCAVATOR_UPGRADE_SEC = [0, 15, 40, 90, 180, 360, 720, 1200, 1800] as const;
+
 export function excavatorUpgradeDurationMs(level: number) {
-  return Math.round(12000 * level ** 1.15);
+  const index = Math.min(Math.max(1, Math.floor(level)), EXCAVATOR_UPGRADE_SEC.length - 1);
+  return EXCAVATOR_UPGRADE_SEC[index] * 1000;
 }
 
 /** 자동 굴착: 초당 흙. 격납고·정비·굴착기 레벨이 체감되게 오른다. */

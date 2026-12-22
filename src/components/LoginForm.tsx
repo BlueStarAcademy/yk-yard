@@ -98,7 +98,7 @@ export function LoginForm() {
             onChange={(e) => setPassword(e.target.value)}
           />
           {error ? <p className="text-sm font-bold text-red-700">{error}</p> : null}
-          <button className="yk-btn yk-btn-red" disabled={busy} type="submit">
+          <button className="yk-btn" disabled={busy} type="submit">
             {mode === "login" ? "기지로 들어가기" : "새 기지 만들기"}
           </button>
         </form>

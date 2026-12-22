@@ -46,7 +46,14 @@ model Yard {
   resourcesMigrated  Boolean    @default(false)
   partsMigrated      Boolean    @default(false)
   gearMigrated       Boolean    @default(false)
+  gearBoxes          Int        @default(0)
+  premiumGearBoxes   Int        @default(0)
   completedMissions  String[]   @default([])
+  collectCount       Int        @default(0)
+  jobClearCount      Int        @default(0)
+  repeatCollectClaimed Int      @default(0)
+  repeatJobClaimed   Int        @default(0)
+  repeatWaveClaimed  Int        @default(0)
   stamina            Int        @default(24)
   staminaAt          DateTime   @default(now())
   tickets            Int        @default(5)
@@ -89,6 +96,7 @@ model Machine {
   @@schema("yk_base")
 }
 
+/// 예전 장비 직접 구매 기록. 6등급 GearStock으로 옮긴 뒤에만 읽고, 새 구매에는 쓰지 않는다.
 model OwnedGear {
   id               String   @id @default(cuid())
   yardId           String
@@ -106,10 +114,11 @@ model GearStock {
   yardId  String
   yard    Yard   @relation(fields: [yardId], references: [id], onDelete: Cascade)
   gearId  String
+  grade   String @default("normal")
   copies  Int    @default(0)
   level   Int    @default(0)
 
-  @@unique([yardId, gearId])
+  @@unique([yardId, gearId, grade])
   @@schema("yk_base")
 }
 

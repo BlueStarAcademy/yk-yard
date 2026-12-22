@@ -4,8 +4,8 @@ import { PALETTE } from "../look/palette";
 
 export function ToonMat({
   color,
-  roughness = 0.58,
-  metalness = 0.08,
+  roughness = 0.38,
+  metalness = 0.1,
 }: {
   color: string;
   roughness?: number;
@@ -25,11 +25,11 @@ export function WindowMat({ glow = 0.18 }: { glow?: number }) {
     <meshStandardMaterial
       color={PALETTE.window}
       roughness={0.12}
-      metalness={0.42}
-      emissive="#1d4e89"
+      metalness={0.28}
+      emissive="#38bdf8"
       emissiveIntensity={glow}
       transparent
-      opacity={0.86}
+      opacity={0.88}
     />
   );
 }

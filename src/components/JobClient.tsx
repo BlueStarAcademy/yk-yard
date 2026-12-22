@@ -8,6 +8,8 @@ import {
   JOBS,
   STACK_SLOTS,
   excavatorScale,
+  jobDispatch,
+  type JobDispatch,
   type JobId,
 } from "@/src/lib/balance";
 import type { Cost } from "@/src/lib/materials";
@@ -58,9 +60,9 @@ type FloatGain = {
 };
 
 const GROUND: Record<JobId, string> = {
-  "load-dirt": "#c9843a",
-  "crush-gravel": "#9CA3AF",
-  "stack-steel": "#94A3B8",
+  "load-dirt": "#d4a05a",
+  "crush-gravel": "#d2c4a4",
+  "stack-steel": "#d5cbb6",
 };
 
 const EMPTY_STOCK: Stock = {
@@ -104,6 +106,7 @@ export function JobClient({ jobId }: { jobId: JobId }) {
   const [gaugeReady, setGaugeReady] = useState(true);
   const [result, setResult] = useState<FinishResult | null>(null);
   const [startError, setStartError] = useState("");
+  const [dispatch, setDispatch] = useState<JobDispatch>(() => jobDispatch(jobId, ["yanmar"]));
   const startedAt = useRef(0);
   const promptAt = useRef(0);
   const finishing = useRef(false);
@@ -145,7 +148,12 @@ export function JobClient({ jobId }: { jobId: JobId }) {
       const yard = (await yardRes.json()) as {
         yard: Stock & { hangarLevel: number; excavatorLevel: number; hangarBuilt: boolean };
         job: Power;
+        jobs?: Array<{ id: JobId; dispatch?: JobDispatch }>;
+        machines?: Array<{ brandId: string }>;
       };
+      const owned = (yard.machines ?? []).map((machine) => machine.brandId);
+      const listed = yard.jobs?.find((item) => item.id === jobId)?.dispatch;
+      setDispatch(listed ?? jobDispatch(jobId, owned.length ? owned : ["yanmar"]));
       setHangarLevel(yard.yard.hangarLevel);
       setExcavatorLevel(yard.yard.excavatorLevel);
       setHangarBuilt(yard.yard.hangarBuilt);
@@ -168,7 +176,12 @@ export function JobClient({ jobId }: { jobId: JobId }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ jobId }),
       });
-      const start = (await startRes.json()) as { sessionId?: string; power?: Power; error?: string };
+      const start = (await startRes.json()) as {
+        sessionId?: string;
+        power?: Power;
+        dispatch?: JobDispatch;
+        error?: string;
+      };
       if (!startRes.ok || !start.sessionId) {
         setStartError(start.error ?? "현장을 시작할 수 없습니다.");
         return;
@@ -181,6 +194,7 @@ export function JobClient({ jobId }: { jobId: JobId }) {
           loadSize: start.power.loadSize ?? 1,
         });
       }
+      if (start.dispatch) setDispatch(start.dispatch);
       setSessionId(start.sessionId);
       const now = nowMs();
       startedAt.current = now;
@@ -345,7 +359,7 @@ export function JobClient({ jobId }: { jobId: JobId }) {
   const goldWidth = power.perfectWindow * 100;
   const goodLeft = 50 - power.goodWindow * 50;
   const goodWidth = power.goodWindow * 100;
-  const ring = 78 + marker * 132;
+  const ring = 34 + marker * 52;
   const timingHot =
     Math.abs(marker - 0.5) <= power.goodWindow / 2
       ? Math.abs(marker - 0.5) <= power.perfectWindow / 2
@@ -354,8 +368,37 @@ export function JobClient({ jobId }: { jobId: JobId }) {
       : "idle";
 
   return (
-    <main className="relative mx-auto h-dvh w-full max-w-md overflow-hidden" style={{ background: GROUND[jobId] }}>
-      <div className="absolute inset-0">
+    <main className="yk-job-shell mx-auto h-dvh w-full max-w-md overflow-hidden" style={{ background: GROUND[jobId] }}>
+      <header className="yk-job-top">
+        <div className="yk-hud px-3 py-2">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[11px] font-black text-[var(--yk-red)]">YK건기 현장</p>
+              <h1 className="truncate text-base font-black leading-tight">{job.name}</h1>
+            </div>
+            <p className="shrink-0 text-sm font-black" data-loads={loads}>
+              {loads}/{targetLoads}
+            </p>
+          </div>
+          <p className="mt-0.5 truncate text-[11px] font-bold text-slate-700">
+            {dispatch.rental
+              ? `${dispatch.requiredBrandKo} 없음 · YK건기 렌탈 얀마`
+              : `${dispatch.label} · 퍼펙트 ${perfects}`}
+          </p>
+          <div className="mt-1">
+            <ResourceBar
+              dirt={stock.dirt}
+              gravel={stock.gravel}
+              steel={stock.steel}
+              cap={stock.cap}
+              gold={stock.gold}
+              diamonds={stock.diamonds}
+            />
+          </div>
+        </div>
+      </header>
+
+      <div className="yk-job-stage">
         <JobCanvas
           mode={job.mode}
           excavatorScale={excavatorScale(hangarLevel, excavatorLevel, hangarBuilt)}
@@ -370,96 +413,76 @@ export function JobClient({ jobId }: { jobId: JobId }) {
           ground={GROUND[jobId]}
           timingHot={timingHot}
         />
-      </div>
-
-      <div
-        className="yk-job-touch"
-        onPointerDown={onPlayfieldPointer}
-        role="button"
-        tabIndex={0}
-        aria-label={job.mode === "stack" ? "화면을 나눠 철근 자리를 고릅니다" : "화면을 터치해 타이밍을 맞춥니다"}
-        onKeyDown={(event) => {
-          if (event.key === " " || event.key === "Enter") {
-            event.preventDefault();
-            if (job.mode === "stack") choose(true, ((slot + 0.5) / 3) * 100);
-            else strike(50);
-          }
-        }}
-      />
-
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 p-3">
-        <div className="yk-hud px-3 py-2">
-          <p className="text-xs font-black text-[var(--yk-red)]">YK건기 현장</p>
-          <h1 className="text-lg font-black">{job.name}</h1>
-          <p className="text-sm font-bold" data-loads={loads}>
-            {loads}/{targetLoads} · 퍼펙트 {perfects}
-          </p>
-          <div className="mt-2">
-            <ResourceBar
-              dirt={stock.dirt}
-              gravel={stock.gravel}
-              steel={stock.steel}
-              cap={stock.cap}
-              gold={stock.gold}
-              diamonds={stock.diamonds}
-            />
-          </div>
-        </div>
-      </div>
-
-      {job.mode === "timing" ? (
-        <div className={`yk-job-timing is-${timingHot}${gaugeReady ? "" : " is-wait"}`} aria-hidden>
-          <div className="yk-gauge">
-            <div className="yk-gauge-good" style={{ left: `${goodLeft}%`, width: `${goodWidth}%` }} />
-            <div className="yk-gauge-gold" style={{ left: `${goldLeft}%`, width: `${goldWidth}%` }} />
-            <div className="yk-gauge-marker" style={{ left: `${marker * 100}%` }} />
-          </div>
-          <p>{gaugeReady ? "지금 화면을 터치" : "다음 타이밍 준비"}</p>
-        </div>
-      ) : null}
-
-      {job.mode === "crush" ? (
-        <div className={`yk-job-crush${gaugeReady ? "" : " is-wait"}`} aria-hidden data-marker={marker.toFixed(3)}>
-          <div className="yk-crush-target" />
-          <div
-            className={`yk-crush-ring${timingHot !== "idle" ? " is-hot" : ""}`}
-            style={{ width: ring, height: ring }}
-          />
-          <p>{gaugeReady ? "원이 겹칠 때 터치" : "다음 타이밍 준비"}</p>
-        </div>
-      ) : null}
-
-      {job.mode === "stack" ? (
-        <div className="yk-job-lanes" aria-hidden>
-          {STACK_SLOTS.map((label, index) => (
-            <div key={label} className={`yk-job-lane${index === slot ? " is-hot" : ""}`}>
-              {label}
-            </div>
-          ))}
-        </div>
-      ) : null}
-
-      {flash ? <div className={`yk-flash yk-flash-${flash}`} /> : null}
-      {popup ? <div className={`yk-grade yk-grade-${popup.toLowerCase()}`}>{popup}</div> : null}
-      {gains.map((gain) => (
         <div
-          key={gain.id}
-          className="yk-gain-float"
-          style={{ left: `${gain.x}%` }}
-        >
-          +{gain.amount} {gain.label}
-        </div>
-      ))}
+          className="yk-job-touch"
+          onPointerDown={onPlayfieldPointer}
+          role="button"
+          tabIndex={0}
+          aria-label={job.mode === "stack" ? "화면을 나눠 철근 자리를 고릅니다" : "화면을 터치해 타이밍을 맞춥니다"}
+          onKeyDown={(event) => {
+            if (event.key === " " || event.key === "Enter") {
+              event.preventDefault();
+              if (job.mode === "stack") choose(true, ((slot + 0.5) / 3) * 100);
+              else strike(50);
+            }
+          }}
+        />
+        {flash ? <div className={`yk-flash yk-flash-${flash}`} /> : null}
+        {popup ? <div className={`yk-grade yk-grade-${popup.toLowerCase()}`}>{popup}</div> : null}
+        {gains.map((gain) => (
+          <div
+            key={gain.id}
+            className="yk-gain-float"
+            style={{ left: `${gain.x}%` }}
+          >
+            +{gain.amount} {gain.label}
+          </div>
+        ))}
+      </div>
 
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 p-3">
-        <p className="text-center text-xs font-bold text-slate-800" data-gauge-ready={gaugeReady ? "1" : "0"}>
+      <footer className="yk-job-dock">
+        {job.mode === "timing" ? (
+          <div className={`yk-job-timing is-${timingHot}${gaugeReady ? "" : " is-wait"}`} aria-hidden>
+            <div className="yk-gauge">
+              <div className="yk-gauge-good" style={{ left: `${goodLeft}%`, width: `${goodWidth}%` }} />
+              <div className="yk-gauge-gold" style={{ left: `${goldLeft}%`, width: `${goldWidth}%` }} />
+              <div className="yk-gauge-marker" style={{ left: `${marker * 100}%` }} />
+            </div>
+            <p>{gaugeReady ? "지금 화면을 터치" : "다음 타이밍 준비"}</p>
+          </div>
+        ) : null}
+
+        {job.mode === "crush" ? (
+          <div className={`yk-job-crush${gaugeReady ? "" : " is-wait"}`} aria-hidden data-marker={marker.toFixed(3)}>
+            <div className="yk-crush-meter">
+              <div className="yk-crush-target" />
+              <div
+                className={`yk-crush-ring${timingHot !== "idle" ? " is-hot" : ""}`}
+                style={{ width: ring, height: ring }}
+              />
+            </div>
+            <p>{gaugeReady ? "원이 겹칠 때 터치" : "다음 타이밍 준비"}</p>
+          </div>
+        ) : null}
+
+        {job.mode === "stack" ? (
+          <div className="yk-job-lanes" aria-hidden>
+            {STACK_SLOTS.map((label, index) => (
+              <div key={label} className={`yk-job-lane${index === slot ? " is-hot" : ""}`}>
+                {label}
+              </div>
+            ))}
+          </div>
+        ) : null}
+
+        <p className="yk-job-hint" data-gauge-ready={gaugeReady ? "1" : "0"}>
           {job.mode === "stack"
             ? gaugeReady
               ? `다음은 ${STACK_SLOTS[slot]} 자리 · 화면을 터치`
               : "타이밍이 처음부터 다시 흐릅니다"
             : `화면을 터치해 ${job.materialLabel}${job.materialLabel === "골재" ? "를" : "을"} 모읍니다`}
         </p>
-      </div>
+      </footer>
 
       {startError ? (
         <div className="absolute inset-0 z-30 grid place-items-center bg-black/35 p-4">

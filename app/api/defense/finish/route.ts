@@ -12,13 +12,20 @@ export async function POST(request: Request) {
     sessionId?: string;
     actions?: DefenseAction[];
     clearedMs?: number;
+    abandon?: boolean;
   };
   if (!body.sessionId) {
     return NextResponse.json({ error: "sessionId가 필요합니다." }, { status: 400 });
   }
   try {
     return NextResponse.json(
-      await finishDefense(session.user.id, body.sessionId, body.actions ?? [], body.clearedMs ?? 0),
+      await finishDefense(
+        session.user.id,
+        body.sessionId,
+        body.actions ?? [],
+        body.clearedMs ?? 0,
+        Boolean(body.abandon),
+      ),
     );
   } catch (error) {
     return NextResponse.json(

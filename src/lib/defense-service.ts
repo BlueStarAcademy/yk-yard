@@ -12,6 +12,7 @@ import {
   DEFENSE_MAX_MS,
   DEFENSE_MAX_SPEED,
   DEFENSE_MIN_WIN_MS,
+  DEFENSE_REFUND_BEFORE_WAVES,
   DEFENSE_WAVES,
   SLOT_COUNT,
   START_DIAMONDS,
@@ -29,10 +30,10 @@ import {
   type DefenseDifficulty,
   type DefenseLoadout,
 } from "./defense";
-import { GEAR_CATALOG, GEAR_IDS, gearLevelsOf, isGearId, type GearId } from "./gear";
+import { gearLevelsOf, gearRewardLabel } from "./gear";
 import { type PartLevels } from "./parts";
 import { defenseScore } from "./ranking";
-import { addGearCopies, ensureYard, getYardState } from "./yard-service";
+import { addGearBoxes, ensureYard, getYardState } from "./yard-service";
 import { cost, formatCost } from "./materials";
 import { warehouseCap } from "./balance";
 
@@ -76,7 +77,7 @@ function rewardLabel(input: {
     formatCost(cost(input.dirt, input.gravel, input.steel)),
     input.gold > 0 ? `골드 ${input.gold}` : "",
     input.diamonds > 0 ? `다이아 ${input.diamonds}` : "",
-    input.gearNames.length ? `장비 ${input.gearNames.join(", ")}` : "",
+    input.gearNames.length ? input.gearNames.join(", ") : "",
   ].filter((part) => part && part !== "무료");
   return parts.length ? parts.join(" · ") : "없음";
 }
@@ -175,7 +176,12 @@ export async function startDefense(userId: string, difficultyRaw = "normal") {
     seed: Math.floor(Math.random() * 1_000_000_000) + 1,
     difficulty,
     gear: gearLevelsOf(
-      stocks.map((row) => ({ gearId: row.gearId, copies: row.copies, level: row.level })),
+      stocks.map((row) => ({
+        gearId: row.gearId,
+        grade: row.grade,
+        copies: row.copies,
+        level: row.level,
+      })),
     ),
     machines: machines.map((machine) =>
       buildDefenseMachine(machine.brandId, {
@@ -216,6 +222,7 @@ export async function finishDefense(
   sessionId: string,
   actions: DefenseAction[],
   clearedMs: number,
+  abandon = false,
 ) {
   const yard = await ensureYard(userId);
   const run = await prisma.defenseRun.findUnique({ where: { id: sessionId } });
@@ -223,8 +230,8 @@ export async function finishDefense(
   if (run.finishedAt) {
     const gearNames = run.rewardGear
       .split(",")
-      .filter((id): id is GearId => isGearId(id))
-      .map((id) => GEAR_CATALOG[id].name);
+      .map((token) => gearRewardLabel(token.trim()))
+      .filter(Boolean);
     return {
       alreadyFinished: true,
       success: run.success,
@@ -240,6 +247,7 @@ export async function finishDefense(
         diamonds: run.rewardDiamonds,
         gearNames,
       }),
+      refundedTicket: false,
       state: await getYardState(userId),
     };
   }
@@ -282,8 +290,11 @@ export async function finishDefense(
       return [];
     });
   const result = simulateDefense(loadout, safeActions, safeMs);
-  const success = result.success && result.clearedMs >= DEFENSE_MIN_WIN_MS;
-  const wanted = defenseReward(
+  const refundTicket = abandon && result.wavesCleared < DEFENSE_REFUND_BEFORE_WAVES;
+  const success = !refundTicket && result.success && result.clearedMs >= DEFENSE_MIN_WIN_MS;
+  const wanted = refundTicket
+    ? { dirt: 0, gravel: 0, steel: 0, gold: 0, diamonds: 0 }
+    : defenseReward(
     success,
     result.officeHp,
     loadout.officeHp,
@@ -304,12 +315,11 @@ export async function finishDefense(
     officeHp: result.officeHp,
     difficulty,
   });
-  const dropCount = defenseGearDrops(success, result.wavesCleared, difficulty);
-  const gearDrops: GearId[] = [];
-  for (let index = 0; index < dropCount; index += 1) {
-    const pick = GEAR_IDS[((loadout.seed ?? 1) + index * 17 + result.wavesCleared) % GEAR_IDS.length];
-    gearDrops.push(pick);
-  }
+  const dropCount = refundTicket ? 0 : defenseGearDrops(success, result.wavesCleared, difficulty);
+  const boxDrop = dropCount;
+  const gearDrops = boxDrop > 0 ? [`box:${boxDrop}`] : [];
+  const settledScore = refundTicket ? 0 : score;
+  const refundedTickets = refundTicket ? Math.min(TICKET_MAX, yard.tickets + 1) : yard.tickets;
 
   await prisma.$transaction([
     prisma.defenseRun.update({
@@ -327,7 +337,7 @@ export async function finishDefense(
         rewardGold: wanted.gold,
         rewardDiamonds: wanted.diamonds,
         rewardGear: gearDrops.join(","),
-        score,
+        score: settledScore,
       },
     }),
     prisma.yard.update({
@@ -338,12 +348,13 @@ export async function finishDefense(
         steel: steel.next,
         gold: yard.gold + wanted.gold,
         diamonds: yard.diamonds + wanted.diamonds,
+        tickets: refundedTickets,
       },
     }),
   ]);
 
-  for (const gearId of gearDrops) {
-    await addGearCopies(yard.id, gearId, 1);
+  if (boxDrop > 0) {
+    await addGearBoxes(yard.id, boxDrop, "standard");
   }
 
   const unlockedNext =
@@ -360,22 +371,25 @@ export async function finishDefense(
     cleared: result.cleared,
     clearedMs: result.clearedMs,
     difficulty,
-    score,
+    score: settledScore,
     unlockedNext,
+    refundedTicket: refundTicket,
     rewards: {
       ...added,
       gold: wanted.gold,
       diamonds: wanted.diamonds,
-      gear: gearDrops.map((id) => GEAR_CATALOG[id].name),
+      gear: gearDrops.map((token) => gearRewardLabel(token)).filter(Boolean),
     },
-    rewardLabel: rewardLabel({
-      dirt: added.dirt,
-      gravel: added.gravel,
-      steel: added.steel,
-      gold: wanted.gold,
-      diamonds: wanted.diamonds,
-      gearNames: gearDrops.map((id) => GEAR_CATALOG[id].name),
-    }),
+    rewardLabel: refundTicket
+      ? "티켓 반환 · 보상 없음"
+      : rewardLabel({
+          dirt: added.dirt,
+          gravel: added.gravel,
+          steel: added.steel,
+          gold: wanted.gold,
+          diamonds: wanted.diamonds,
+          gearNames: gearDrops.map((token) => gearRewardLabel(token)).filter(Boolean),
+        }),
     state: await getYardState(userId),
   };
 }

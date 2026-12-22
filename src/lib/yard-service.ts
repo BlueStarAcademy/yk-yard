@@ -31,9 +31,13 @@ import {
   type YardPowerInput,
   buildCost,
   buildDurationMs,
+  buildingMaxLevel,
+  canUpgradeBuilding,
   collectorCap,
+  evaluateUpgradeReqs,
   excavatorUpgradeCost,
   excavatorUpgradeDurationMs,
+  formatUnmetUpgradeReqs,
   gravelRatePerSec,
   idleRatePerSec,
   isJobId,
@@ -47,7 +51,9 @@ import {
   upgradeCost,
   upgradeDurationMs,
   upgradePreview,
+  upgradeReqsMet,
   warehouseCap,
+  type BuildingLevelSnapshot,
 } from "./balance";
 import { BRAND_LINEUP } from "./company";
 import {
@@ -85,10 +91,12 @@ import {
   brandsUnlockedByMissions,
   isMissionId,
   nextMission,
+  requirementJump,
   requirementLabel,
   requirementMet,
   type MissionEvalContext,
   type MissionId,
+  type MissionJump,
 } from "./missions";
 
 const upgradeField = {
@@ -203,6 +211,15 @@ async function yardBusy(yard: Yard) {
   if (busy(yard)) return true;
   const machines = await loadMachines(yard.id);
   return machines.some((machine) => machine.upgradeAt);
+}
+
+function buildingLevelSnapshot(yard: Yard): BuildingLevelSnapshot {
+  return {
+    office: { built: yard.officeBuilt, level: yard.officeLevel },
+    hangar: { built: yard.hangarBuilt, level: yard.hangarLevel },
+    workshop: { built: yard.workshopBuilt, level: yard.workshopLevel },
+    warehouse: { built: yard.warehouseBuilt, level: yard.warehouseLevel },
+  };
 }
 
 function assertAfford(yard: Yard, need: Cost) {
@@ -570,9 +587,17 @@ export async function getYardState(userId: string) {
   const power = jobPower(powerIn);
   const cap = warehouseCap(yard.warehouseLevel, yard.warehouseBuilt);
   const missionIds = missionBrandIds(yard);
-  const brands = BRAND_LINEUP.filter((brand) =>
-    machineUnlocked(brand.id, yard.hangarBuilt, yard.hangarLevel, missionIds),
+  const ownedBrandIds = new Set(machines.map((machine) => machine.brandId));
+  const brands = BRAND_LINEUP.filter(
+    (brand) =>
+      ownedBrandIds.has(brand.id) ||
+      machineUnlocked(brand.id, yard.hangarBuilt, yard.hangarLevel, missionIds),
   );
+  const defenseRuns = await prisma.defenseRun.findMany({
+    where: { yardId: yard.id, finishedAt: { not: null } },
+    select: { wavesCleared: true },
+  });
+  const defenseWaves = defenseRuns.reduce((best, run) => Math.max(best, run.wavesCleared), 0);
   const layout = layoutOf(yard);
   const nextBuild = nextBuildTarget(layout);
   const unlockable = nextUnlockableRegion(layout);
@@ -677,14 +702,25 @@ export async function getYardState(userId: string) {
       const level = yard[levelField[id]];
       const constructing = Boolean(yard[upgradeField[id]]) && !built;
       const need = gatedCost(built ? upgradeCost(id, level) : buildCost(id), yard);
+      const levels = buildingLevelSnapshot(yard);
+      const officeLevel = levels.office.built ? levels.office.level : 0;
+      const maxLevel = buildingMaxLevel(id, officeLevel);
+      const atMax = built && level >= maxLevel;
+      const reqs = built && !atMax ? evaluateUpgradeReqs(id, level, levels) : [];
+      const reqsMet = built ? (!atMax && upgradeReqsMet(id, level, levels)) : true;
       return {
         id,
         built,
         constructing,
         level: built ? level : 0,
+        maxLevel,
+        atMax,
         cost: need,
         costLabel: formatCost(need),
         affordable: canAfford(stock, need),
+        reqs,
+        reqsMet,
+        canUpgrade: built ? canUpgradeBuilding(id, level, levels) : false,
         durationMs: built ? upgradeDurationMs(id, level) : buildDurationMs(id),
         upgradingUntil: yard[upgradeField[id]]?.toISOString() ?? null,
         preview: built ? upgradePreview(powerIn, id) : null,
@@ -775,7 +811,7 @@ export async function getYardState(userId: string) {
     },
     jobs,
     unlockedBrands: brands,
-    missions: buildMissionRows(yard, machines, gearItems, bestByJob),
+    missions: buildMissionRows(yard, machines, gearItems, bestByJob, defenseWaves),
     fleet: brands.map((brand) => ({
       id: brand.id,
       brandKo: brand.brandKo,
@@ -860,6 +896,10 @@ export async function startUpgrade(userId: string, buildingId: BuildingId) {
     throw new Error("다른 건설이 끝난 뒤 시작할 수 있습니다.");
   }
   const level = yard[levelField[buildingId]];
+  const unmet = formatUnmetUpgradeReqs(buildingId, level, buildingLevelSnapshot(yard));
+  if (unmet) {
+    throw new Error(unmet);
+  }
   const need = gatedCost(upgradeCost(buildingId, level), yard);
   assertAfford(yard, need);
   const ends = new Date(Date.now() + upgradeDurationMs(buildingId, level));
@@ -907,7 +947,11 @@ export async function startBuild(userId: string, buildingId: BuildingId) {
 export async function startPartUpgrade(userId: string, brandId: string, part: string) {
   if (!isPartId(part)) throw new Error("알 수 없는 부품입니다.");
   const yard = await ensureYard(userId);
-  if (!machineUnlocked(brandId, yard.hangarBuilt, yard.hangarLevel, missionBrandIds(yard))) {
+  const ownedMachines = await loadMachines(yard.id);
+  if (
+    !ownedMachines.some((machine) => machine.brandId === brandId) &&
+    !machineUnlocked(brandId, yard.hangarBuilt, yard.hangarLevel, missionBrandIds(yard))
+  ) {
     throw new Error("아직 해금되지 않은 장비입니다.");
   }
   if (await yardBusy(yard)) {
@@ -1274,7 +1318,11 @@ export async function buyGear(userId: string, gearId: string) {
 export async function equipGear(userId: string, brandId: string, gearId: string) {
   if (!isGearId(gearId)) throw new Error("장착할 수 없는 장비입니다.");
   const yard = await ensureYard(userId);
-  if (!machineUnlocked(brandId, yard.hangarBuilt, yard.hangarLevel, missionBrandIds(yard))) {
+  const ownedMachines = await loadMachines(yard.id);
+  if (
+    !ownedMachines.some((machine) => machine.brandId === brandId) &&
+    !machineUnlocked(brandId, yard.hangarBuilt, yard.hangarLevel, missionBrandIds(yard))
+  ) {
     throw new Error("아직 해금되지 않은 장비입니다.");
   }
   const machines = await ensureMachines(yard);
@@ -1319,6 +1367,7 @@ function buildMissionContext(
   machines: Machine[],
   gearItems: Array<{ equippedBrandId: string | null }>,
   bestByJob: Map<string, number>,
+  defenseWaves: number,
 ): MissionEvalContext {
   const partsByBrand: MissionEvalContext["partsByBrand"] = {};
   for (const machine of machines) {
@@ -1333,6 +1382,13 @@ function buildMissionContext(
   return {
     hangarBuilt: yard.hangarBuilt,
     hangarLevel: yard.hangarLevel,
+    officeLevel: yard.officeLevel,
+    warehouseBuilt: yard.warehouseBuilt,
+    warehouseLevel: yard.warehouseLevel,
+    workshopBuilt: yard.workshopBuilt,
+    workshopLevel: yard.workshopLevel,
+    outerOpen: yard.unlockedRegions.includes("outer"),
+    defenseWaves,
     ownedBrandIds: machines.map((machine) => machine.brandId),
     partsByBrand,
     equippedCountByBrand,
@@ -1347,17 +1403,22 @@ function buildMissionRows(
   machines: Machine[],
   gearItems: Array<{ equippedBrandId: string | null }>,
   bestByJob: Map<string, number>,
+  defenseWaves: number,
 ) {
   const completed = new Set(yard.completedMissions ?? []);
-  const ctx = buildMissionContext(yard, machines, gearItems, bestByJob);
+  const ctx = buildMissionContext(yard, machines, gearItems, bestByJob, defenseWaves);
   const active = nextMission([...completed]);
   return MISSIONS.map((mission) => {
     const done = completed.has(mission.id);
     const reqs = mission.requires.map((req) => ({
       label: requirementLabel(req),
       met: requirementMet(req, ctx),
+      jump: requirementJump(req),
     }));
     const ready = !done && reqs.every((req) => req.met);
+    const nextJump: MissionJump | null = ready
+      ? null
+      : (reqs.find((req) => !req.met)?.jump ?? null);
     const unlockBrand = mission.unlockBrand
       ? BRAND_LINEUP.find((brand) => brand.id === mission.unlockBrand) ?? null
       : null;
@@ -1370,6 +1431,7 @@ function buildMissionRows(
       active: active?.id === mission.id,
       locked: !done && active?.id !== mission.id,
       requirements: reqs,
+      nextJump,
       unlockBrand: unlockBrand
         ? {
             id: unlockBrand.id,
@@ -1419,7 +1481,12 @@ export async function claimMission(userId: string, missionId: string) {
   const gearItems = await loadGear(yard.id);
   const bests = await prisma.jobBest.findMany({ where: { yardId: yard.id } });
   const bestByJob = new Map(bests.map((row) => [row.jobId, row.bestMs]));
-  const ctx = buildMissionContext(yard, machines, gearItems, bestByJob);
+  const defenseRuns = await prisma.defenseRun.findMany({
+    where: { yardId: yard.id, finishedAt: { not: null } },
+    select: { wavesCleared: true },
+  });
+  const defenseWaves = defenseRuns.reduce((best, run) => Math.max(best, run.wavesCleared), 0);
+  const ctx = buildMissionContext(yard, machines, gearItems, bestByJob, defenseWaves);
   const unmet = active.requires.find((req) => !requirementMet(req, ctx));
   if (unmet) {
     throw new Error(`아직 조건이 부족합니다 · ${requirementLabel(unmet)}`);

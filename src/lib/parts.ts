@@ -52,8 +52,8 @@ export function machineUnlocked(
 ) {
   if (brandId === "yanmar") return true;
   if (missionBrandIds.includes(brandId)) return true;
-  const brand = BRAND_LINEUP.find((item) => item.id === brandId);
-  if (!brand) return false;
-  // 격납고 레벨로도 해제 가능(기존 진행 호환)
-  return hangarBuilt && hangarLevel >= brand.unlockHangar;
+  // 격납고 레벨만으로는 라인업이 한꺼번에 열리지 않게 한다. 기존 보유 장비는 호출 쪽에서 유지.
+  void hangarBuilt;
+  void hangarLevel;
+  return false;
 }

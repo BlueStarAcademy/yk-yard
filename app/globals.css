@@ -69,15 +69,122 @@ body {
 }
 
 .yk-collect {
-  display: block;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
   width: 100%;
-  min-height: 42px;
+  min-height: 46px;
+  overflow: hidden;
   border: 3px solid #1f2937;
-  border-radius: 16px;
+  border-radius: 14px;
   background: linear-gradient(#fde68a, #f59e0b);
   box-shadow: 0 4px 0 #1f2937;
+  padding: 6px 8px;
+  text-align: left;
   font-weight: 800;
+  font-size: 12px;
+  line-height: 1.15;
+}
+
+.yk-collect.is-high {
+  background: linear-gradient(#fdba74, #f97316);
+}
+
+.yk-collect.is-full {
+  background: linear-gradient(#fecaca, #ef4444);
+  color: #fff7ed;
+}
+
+.yk-collect-label {
+  position: relative;
+  z-index: 1;
+  font-size: 11px;
+}
+
+.yk-collect-value {
+  position: relative;
+  z-index: 1;
   font-size: 13px;
+  font-weight: 900;
+}
+
+.yk-collect-fill {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 5px;
+  background: rgba(31, 41, 55, 0.35);
+}
+
+.yk-collect.is-full .yk-collect-fill {
+  background: rgba(255, 247, 237, 0.55);
+}
+
+.yk-collect-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.yk-game-dock {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.yk-game-dock .yk-btn {
+  min-height: 48px;
+  padding: 4px 4px;
+  line-height: 1.15;
+}
+
+.yk-game-dock .yk-btn.is-on {
+  outline: 3px solid var(--yk-red, #dc1e37);
+}
+
+.yk-mission-strip {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  border: 3px solid #1f2937;
+  border-radius: 14px;
+  background: linear-gradient(#fff7ed, #ffedd5);
+  padding: 8px 10px;
+  text-align: left;
+  box-shadow: 0 3px 0 #1f2937;
+}
+
+.yk-mission-strip.is-ready {
+  background: linear-gradient(#fee2e2, #fecaca);
+  border-color: var(--yk-red, #dc1e37);
+}
+
+.yk-mission-strip-eyebrow {
+  font-size: 10px;
+  font-weight: 900;
+  color: var(--yk-red, #dc1e37);
+}
+
+.yk-mission-strip-title {
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+.yk-mission-strip-sub {
+  font-size: 11px;
+  font-weight: 700;
+  color: #334155;
+}
+
+.yk-jobs-panel {
+  max-height: min(48dvh, 420px);
 }
 
 .yk-home-link {
@@ -114,7 +221,7 @@ body {
 }
 
 .yk-mission-panel {
-  max-height: min(68dvh, 620px);
+  max-height: min(58dvh, 540px);
 }
 
 .yk-mission-card {

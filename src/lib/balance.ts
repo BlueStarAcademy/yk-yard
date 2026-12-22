@@ -75,28 +75,12 @@ export const JOBS = {
     hint: "표시된 자리에 철근을 올리고, 한 번 실으면 게이지가 처음부터 다시 흐릅니다",
     minClearMs: 4000,
   },
-  "outer-haul": {
-    id: "outer-haul",
-    name: "외곽 부지 혼합 운반",
-    region: "outer",
-    brandId: "johndeere",
-    rivalName: "외곽 최기사",
-    rivalMs: 56000,
-    targetLoads: 7,
-    action: "지금 운반",
-    rewards: cost(0.6, 0.45, 0.35),
-    materialLabel: "혼합 재료",
-    mode: "haul",
-    hint: "불빛에 맞는 재료를 싣고, 한 번 실으면 게이지가 처음부터 다시 흐릅니다",
-    minClearMs: 4500,
-  },
 } as const;
 
 export type JobId = keyof typeof JOBS;
 export type JobMode = (typeof JOBS)[JobId]["mode"];
 
 export const STACK_SLOTS = ["왼쪽", "가운데", "오른쪽"] as const;
-export const HAUL_ORDER = ["dirt", "gravel", "steel"] as const;
 
 export const JOB_IDS = Object.keys(JOBS) as JobId[];
 
@@ -174,6 +158,103 @@ export function upgradeDurationMs(buildingId: BuildingId, level: number) {
   return Math.round(base * level ** 1.2);
 }
 
+/** 건물 절대 상한. 사무소만 이 값까지, 나머지는 사무소 레벨로 한 번 더 막힘. */
+export const BUILDING_LEVEL_HARD_MAX = 10;
+
+/** 다른 건물이 최소 이 레벨이어야 업그레이드 가능 */
+export type BuildingLevelReq = {
+  buildingId: BuildingId;
+  minLevel: number;
+};
+
+export type BuildingLevelSnapshot = Record<BuildingId, { built: boolean; level: number }>;
+
+/**
+ * 사무소 레벨이 다른 건물의 최대 레벨.
+ * 사무소 자신은 HARD_MAX까지, 창고·정비·격납고는 사무소를 넘을 수 없음.
+ */
+export function buildingMaxLevel(buildingId: BuildingId, officeLevel: number) {
+  if (buildingId === "office") return BUILDING_LEVEL_HARD_MAX;
+  return Math.min(BUILDING_LEVEL_HARD_MAX, Math.max(1, officeLevel));
+}
+
+/**
+ * 현재 레벨에서 다음 레벨로 올릴 때 필요한 다른 건물 최소 레벨.
+ * 사무소 한도는 buildingMaxLevel로 따로 검사한다.
+ */
+export function upgradeLevelReqs(buildingId: BuildingId, level: number): BuildingLevelReq[] {
+  const next = level + 1;
+
+  if (buildingId === "office") {
+    // 사무소 2+: 창고가 한 발 뒤따라와야 보관 인프라가 받쳐 줌
+    if (next >= 2) return [{ buildingId: "warehouse", minLevel: next - 1 }];
+    return [];
+  }
+  if (buildingId === "warehouse") {
+    return [];
+  }
+  if (buildingId === "workshop") {
+    return [{ buildingId: "warehouse", minLevel: Math.max(1, next - 1) }];
+  }
+  // hangar
+  return [{ buildingId: "workshop", minLevel: Math.max(1, next - 1) }];
+}
+
+export function evaluateUpgradeReqs(
+  buildingId: BuildingId,
+  level: number,
+  snapshot: BuildingLevelSnapshot,
+) {
+  return upgradeLevelReqs(buildingId, level).map((req) => {
+    const other = snapshot[req.buildingId];
+    const current = other.built ? other.level : 0;
+    return {
+      buildingId: req.buildingId,
+      name: BUILDING_META[req.buildingId].name,
+      minLevel: req.minLevel,
+      current,
+      met: current >= req.minLevel,
+    };
+  });
+}
+
+export function upgradeReqsMet(
+  buildingId: BuildingId,
+  level: number,
+  snapshot: BuildingLevelSnapshot,
+) {
+  return evaluateUpgradeReqs(buildingId, level, snapshot).every((req) => req.met);
+}
+
+export function canUpgradeBuilding(
+  buildingId: BuildingId,
+  level: number,
+  snapshot: BuildingLevelSnapshot,
+) {
+  const officeLevel = snapshot.office.built ? snapshot.office.level : 0;
+  const maxLevel = buildingMaxLevel(buildingId, officeLevel);
+  if (level >= maxLevel) return false;
+  return upgradeReqsMet(buildingId, level, snapshot);
+}
+
+export function formatUnmetUpgradeReqs(
+  buildingId: BuildingId,
+  level: number,
+  snapshot: BuildingLevelSnapshot,
+) {
+  const officeLevel = snapshot.office.built ? snapshot.office.level : 0;
+  const maxLevel = buildingMaxLevel(buildingId, officeLevel);
+  if (level >= maxLevel) {
+    if (buildingId === "office") return `최대 레벨 Lv${maxLevel}`;
+    return `사무소 Lv${officeLevel} 한도 (최대 Lv${maxLevel})`;
+  }
+  const unmet = evaluateUpgradeReqs(buildingId, level, snapshot).filter((req) => !req.met);
+  if (!unmet.length) return null;
+  return unmet
+    .map((req) => `${req.name} Lv${req.minLevel} 필요 (현재 ${req.current || "미건설"})`)
+    .join(" · ");
+}
+
 export function excavatorUpgradeCost(level: number): Cost {
   const dirt = Math.round(16 * level ** 1.4);
   if (level <= 1) return cost(dirt);
@@ -233,9 +314,9 @@ export function regionPileCap(yard: YardPowerInput) {
 
 export function salvageReward(yard: YardPowerInput): Cost {
   return cost(
-    4 + yard.attachmentLevel,
-    2 + (yard.workshopBuilt ? yard.workshopLevel : 1),
-    2 + (yard.hangarBuilt ? yard.hangarLevel : 1),
+    6 + yard.attachmentLevel,
+    3 + (yard.workshopBuilt ? yard.workshopLevel : 1),
+    3 + (yard.hangarBuilt ? yard.hangarLevel : 1),
   );
 }
 

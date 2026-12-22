@@ -60,7 +60,7 @@ export const REGION_META: Record<
     center: [-14.4, 0.4],
     bounds: { minX: -20.6, maxX: -9.6, minZ: -8.4, maxZ: 8.4 },
     unlockCost: cost(12, 10, 8),
-    opens: ["외곽 전시 공간", "혼합 재료 정리", "혼합 운반 현장"],
+    opens: ["외곽 전시 공간", "혼합 재료 정리", "부품 회수"],
     foundation: null,
   },
 };

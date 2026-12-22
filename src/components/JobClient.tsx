@@ -4,13 +4,12 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import {
-  HAUL_ORDER,
   JOBS,
   STACK_SLOTS,
   excavatorScale,
   type JobId,
 } from "@/src/lib/balance";
-import { MATERIAL_META, type Cost, type MaterialId } from "@/src/lib/materials";
+import type { Cost } from "@/src/lib/materials";
 
 const JobCanvas = dynamic(
   () => import("@/src/game/jobs/JobCanvas").then((mod) => mod.JobCanvas),
@@ -40,7 +39,6 @@ const GROUND: Record<JobId, string> = {
   "load-dirt": "#c9843a",
   "crush-gravel": "#9CA3AF",
   "stack-steel": "#94A3B8",
-  "outer-haul": "#b08958",
 };
 
 function nowMs() {
@@ -67,7 +65,6 @@ export function JobClient({ jobId }: { jobId: JobId }) {
   const [gaugeReady, setGaugeReady] = useState(true);
   const [result, setResult] = useState<FinishResult | null>(null);
   const [startError, setStartError] = useState("");
-  const [haul, setHaul] = useState({ dirt: 0, gravel: 0, steel: 0 });
   const startedAt = useRef(0);
   const promptAt = useRef(0);
   const finishing = useRef(false);
@@ -80,10 +77,8 @@ export function JobClient({ jobId }: { jobId: JobId }) {
   const loadsRef = useRef(0);
   const perfectsRef = useRef(0);
   const goodsRef = useRef(0);
-  const haulRef = useRef(haul);
   const targetLoads = job.targetLoads;
   const slot = loads % STACK_SLOTS.length;
-  const haulNeed = HAUL_ORDER[loads % HAUL_ORDER.length];
 
   useEffect(() => {
     powerRef.current = power;
@@ -97,9 +92,6 @@ export function JobClient({ jobId }: { jobId: JobId }) {
   useEffect(() => {
     goodsRef.current = goods;
   }, [goods]);
-  useEffect(() => {
-    haulRef.current = haul;
-  }, [haul]);
 
   useEffect(() => {
     if (started.current) return;
@@ -239,18 +231,6 @@ export function JobClient({ jobId }: { jobId: JobId }) {
     restartGauge();
   }
 
-  function loadMaterial(material: MaterialId) {
-    if (!cycleReady.current) return;
-    if (material !== haulNeed) {
-      choose(false);
-      return;
-    }
-    const next = { ...haulRef.current, [material]: haulRef.current[material] + 1 };
-    haulRef.current = next;
-    setHaul(next);
-    choose(true);
-  }
-
   const goldLeft = 50 - power.perfectWindow * 50;
   const goldWidth = power.perfectWindow * 100;
   const goodLeft = 50 - power.goodWindow * 50;
@@ -271,7 +251,6 @@ export function JobClient({ jobId }: { jobId: JobId }) {
           flash={flash}
           pulse={marker}
           slot={slot}
-          haul={haul}
           ground={GROUND[jobId]}
         />
       </div>
@@ -289,7 +268,7 @@ export function JobClient({ jobId }: { jobId: JobId }) {
       {popup ? <div className={`yk-grade yk-grade-${popup.toLowerCase()}`}>{popup}</div> : null}
 
       <div className="absolute inset-x-0 bottom-0 p-3">
-        {job.mode === "timing" || job.mode === "stack" || job.mode === "haul" ? (
+        {job.mode === "timing" || job.mode === "stack" ? (
           <div className="yk-gauge mb-2" aria-hidden data-marker={marker.toFixed(3)}>
             <div className="yk-gauge-good" style={{ left: `${goodLeft}%`, width: `${goodWidth}%` }} />
             <div className="yk-gauge-gold" style={{ left: `${goldLeft}%`, width: `${goldWidth}%` }} />
@@ -333,31 +312,12 @@ export function JobClient({ jobId }: { jobId: JobId }) {
           </div>
         ) : null}
 
-        {job.mode === "haul" ? (
-          <div className="yk-choice-row">
-            {HAUL_ORDER.map((material) => (
-              <button
-                key={material}
-                type="button"
-                className={`yk-btn ${material === haulNeed ? "yk-btn-red" : ""}`}
-                onClick={() => loadMaterial(material)}
-              >
-                {MATERIAL_META[material].name}
-              </button>
-            ))}
-          </div>
-        ) : null}
-
         <p className="mt-2 text-center text-xs font-bold text-slate-800" data-gauge-ready={gaugeReady ? "1" : "0"}>
           {job.mode === "stack"
             ? gaugeReady
               ? `다음은 ${STACK_SLOTS[slot]} 자리`
               : "게이지가 처음부터 다시 흐릅니다"
-            : job.mode === "haul"
-              ? gaugeReady
-                ? `다음 짐 · ${MATERIAL_META[haulNeed].name}`
-                : "게이지가 처음부터 다시 흐릅니다"
-              : `이 현장에서는 ${job.materialLabel}${job.materialLabel === "골재" ? "를" : "을"} 모읍니다`}
+            : `이 현장에서는 ${job.materialLabel}${job.materialLabel === "골재" ? "를" : "을"} 모읍니다`}
         </p>
       </div>
 

@@ -75,28 +75,12 @@ export const JOBS = {
     hint: "표시된 자리에 철근을 올리고, 한 번 실으면 게이지가 처음부터 다시 흐릅니다",
     minClearMs: 4000,
   },
-  "outer-haul": {
-    id: "outer-haul",
-    name: "외곽 부지 혼합 운반",
-    region: "outer",
-    brandId: "johndeere",
-    rivalName: "외곽 최기사",
-    rivalMs: 56000,
-    targetLoads: 7,
-    action: "지금 운반",
-    rewards: cost(0.6, 0.45, 0.35),
-    materialLabel: "혼합 재료",
-    mode: "haul",
-    hint: "불빛에 맞는 재료를 싣고, 한 번 실으면 게이지가 처음부터 다시 흐릅니다",
-    minClearMs: 4500,
-  },
 } as const;
 
 export type JobId = keyof typeof JOBS;
 export type JobMode = (typeof JOBS)[JobId]["mode"];
 
 export const STACK_SLOTS = ["왼쪽", "가운데", "오른쪽"] as const;
-export const HAUL_ORDER = ["dirt", "gravel", "steel"] as const;
 
 export const JOB_IDS = Object.keys(JOBS) as JobId[];
 

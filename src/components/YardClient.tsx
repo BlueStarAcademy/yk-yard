@@ -484,7 +484,6 @@ export function YardClient({ nickname }: { nickname: string }) {
     if (jobId === "load-dirt") return "흙 싣기";
     if (jobId === "crush-gravel") return "골재 파쇄";
     if (jobId === "stack-steel") return "철근 적재";
-    if (jobId === "outer-haul") return "혼합 운반";
     return "현장 작업";
   }
 

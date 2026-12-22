@@ -121,54 +121,6 @@ function StackSite({ loads, slot }: { loads: number; slot: number }) {
   );
 }
 
-function HaulSite({
-  dirt,
-  gravel,
-  steel,
-  targetLoads,
-}: {
-  dirt: number;
-  gravel: number;
-  steel: number;
-  targetLoads: number;
-}) {
-  const fill = Math.min(1, (dirt + gravel + steel) / Math.max(1, targetLoads));
-  return (
-    <>
-      <group position={[-2.3, 0, -0.4]}>
-        <DirtPile fill={0.7} />
-      </group>
-      <group position={[0, 0, -1.5]}>
-        <DirtPile fill={0.65} color="#9CA3AF" shade="#6B7280" />
-      </group>
-      <group position={[2.3, 0, -0.3]}>
-        <SteelRack fill={0.8} />
-      </group>
-      <group position={[0.2, 0, 1.3]} rotation={[0, -0.4, 0]}>
-        <DumpTruck fill={fill} lights />
-      </group>
-      {dirt > 0 ? (
-        <mesh position={[0.15, 0.85, 1.15]} castShadow>
-          <boxGeometry args={[0.28, 0.16, 0.22]} />
-          <ToonMat color={PALETTE.dirtDark} />
-        </mesh>
-      ) : null}
-      {gravel > 0 ? (
-        <mesh position={[0.42, 0.85, 1.28]} castShadow>
-          <boxGeometry args={[0.28, 0.16, 0.22]} />
-          <ToonMat color="#9CA3AF" />
-        </mesh>
-      ) : null}
-      {steel > 0 ? (
-        <mesh position={[0.68, 0.85, 1.4]} castShadow>
-          <boxGeometry args={[0.28, 0.12, 0.22]} />
-          <ToonMat color={PALETTE.steel} metalness={0.4} />
-        </mesh>
-      ) : null}
-    </>
-  );
-}
-
 export function JobCanvas({
   mode,
   excavatorScale,
@@ -180,7 +132,6 @@ export function JobCanvas({
   flash,
   pulse = 0,
   slot = 0,
-  haul = { dirt: 0, gravel: 0, steel: 0 },
   ground,
 }: {
   mode: JobMode;
@@ -193,7 +144,6 @@ export function JobCanvas({
   flash: "perfect" | "good" | "miss" | null;
   pulse?: number;
   slot?: number;
-  haul?: { dirt: number; gravel: number; steel: number };
   ground: string;
 }) {
   return (
@@ -221,9 +171,6 @@ export function JobCanvas({
         <CrushSite loads={loads} targetLoads={targetLoads} working={working} pulse={pulse} />
       ) : null}
       {mode === "stack" ? <StackSite loads={loads} slot={slot} /> : null}
-      {mode === "haul" ? (
-        <HaulSite dirt={haul.dirt} gravel={haul.gravel} steel={haul.steel} targetLoads={targetLoads} />
-      ) : null}
       <Cone position={[3.4, 0, -1.2]} />
       <Barrier position={[-3.5, 0, 1.8]} rot={0.4} />
       <Tree position={[-4.6, 0, -3.2]} />

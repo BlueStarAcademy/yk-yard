@@ -147,8 +147,11 @@ export async function finishDefense(
       if (action.type === "merge" && slotOk(action.from) && slotOk(action.to)) {
         return [{ atMs, type: "merge", from: action.from, to: action.to }];
       }
-      if ((action.type === "replace" || action.type === "strengthen") && slotOk(action.slot)) {
-        return [{ atMs, type: action.type, slot: action.slot }];
+      if (action.type === "replace" && slotOk(action.slot)) {
+        return [{ atMs, type: "replace", slot: action.slot }];
+      }
+      if (action.type === "strengthen") {
+        return [{ atMs, type: "strengthen" }];
       }
       if (action.type === "callBoss") {
         return [{ atMs, type: "callBoss" }];

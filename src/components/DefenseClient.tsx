@@ -6,16 +6,17 @@ import {
   DEFENSE_SLOTS,
   DEFENSE_WAVES,
   LEVEL_NAMES,
-  MATCH_LEVEL_MAX,
   REPLACE_COST,
-  STRENGTHEN_COST,
+  STRENGTHEN_MAX,
   sellRefund,
+  strengthenCost,
   summonCost,
   WORK_META,
   applyDefenseAction,
   canMerge,
   createDefenseBattle,
   defenseRoadSegments,
+  fieldBuffMul,
   pointOnPath,
   stepDefense,
   type DefenseAction,
@@ -258,7 +259,7 @@ export function DefenseClient() {
     setHint(`${unit.brandKo} 판매 · +${refund}골드`);
   }
 
-  function diamondAction(type: "replace" | "strengthen") {
+  function replaceSelected() {
     const current = battleRef.current;
     if (!current || selectedSlot == null) {
       setHint("먼저 배치된 중장비를 고르세요");
@@ -269,22 +270,31 @@ export function DefenseClient() {
       setHint("배치된 중장비가 있는 칸을 고르세요");
       return;
     }
-    if (!commit({ atMs: current.timeMs, type, slot: selectedSlot })) {
-      setHint(
-        type === "replace"
-          ? `교체에 다이아 ${REPLACE_COST}개가 필요합니다`
-          : unit.level >= MATCH_LEVEL_MAX
-            ? "이미 최고 레벨입니다"
-            : `강화에 다이아 ${STRENGTHEN_COST}개가 필요합니다`,
-      );
+    if (!commit({ atMs: current.timeMs, type: "replace", slot: selectedSlot })) {
+      setHint(`교체에 다이아 ${REPLACE_COST}개가 필요합니다`);
       setBattle(snapshot(current));
       return;
     }
     const next = battleRef.current?.units.find((item) => item.slot === selectedSlot);
+    setHint(`${next?.brandKo ?? "장비"}(으)로 교체했습니다`);
+  }
+
+  function strengthenField() {
+    const current = battleRef.current;
+    if (!current) return;
+    const price = strengthenCost(current.buffLevel);
+    if (!commit({ atMs: current.timeMs, type: "strengthen" })) {
+      setHint(
+        current.buffLevel >= STRENGTHEN_MAX
+          ? "필드 강화가 최대입니다"
+          : `필드 강화에 다이아 ${price}개가 필요합니다`,
+      );
+      setBattle(snapshot(current));
+      return;
+    }
+    const next = battleRef.current?.buffLevel ?? current.buffLevel + 1;
     setHint(
-      type === "replace"
-        ? `${next?.brandKo ?? "장비"}(으)로 교체했습니다`
-        : `${next?.brandKo ?? "장비"} ${LEVEL_NAMES[next?.level ?? 1]}으로 강화했습니다`,
+      `필드 강화 Lv.${next} · 전 장비 공격·사거리·공속 상승 · 일거리 둔화`,
     );
   }
 
@@ -339,6 +349,12 @@ export function DefenseClient() {
             웨이브 {battle?.wave ?? 1}/{DEFENSE_WAVES}
             {battle?.waveThemeLabel ? ` · ${battle.waveThemeLabel}` : ""}
           </h1>
+          <p className="text-xs font-bold">
+            필드 강화 Lv.{battle?.buffLevel ?? 0}/{STRENGTHEN_MAX}
+            {battle && battle.buffLevel > 0
+              ? ` · 공격 ×${fieldBuffMul(battle.buffLevel).toFixed(2)}`
+              : ""}
+          </p>
           <p className="mt-0.5 min-h-4 text-xs font-black text-[var(--yk-blue)]">
             {battle?.wavePhase === "countdown"
               ? `다음 웨이브까지 ${Math.max(0, Math.ceil(((battle.waveStartsAt ?? 0) - (battle.timeMs ?? 0)) / 1000))}초 · 배치·합성 준비`
@@ -631,7 +647,7 @@ export function DefenseClient() {
                 type="button"
                 className="yk-btn text-xs"
                 disabled={!selectedUnit}
-                onClick={() => diamondAction("replace")}
+                onClick={replaceSelected}
               >
                 교체 · 다이아 {REPLACE_COST}
               </button>
@@ -670,10 +686,18 @@ export function DefenseClient() {
           <button
             type="button"
             className="yk-btn text-xs"
-            disabled={!selectedUnit || selectedUnit.level >= MATCH_LEVEL_MAX}
-            onClick={() => diamondAction("strengthen")}
+            disabled={
+              !battle ||
+              battle.buffLevel >= STRENGTHEN_MAX ||
+              battle.diamonds < strengthenCost(battle.buffLevel)
+            }
+            onClick={strengthenField}
           >
-            강화 · 다이아 {STRENGTHEN_COST}
+            필드 강화
+            <br />
+            {battle && battle.buffLevel >= STRENGTHEN_MAX
+              ? `Lv.${STRENGTHEN_MAX} 최대`
+              : `다이아 ${strengthenCost(battle?.buffLevel ?? 0)} · Lv.${(battle?.buffLevel ?? 0) + 1}`}
           </button>
           <button type="button" className="yk-btn yk-btn-red text-xs" onClick={callBoss}>
             보스 소환

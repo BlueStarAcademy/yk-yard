@@ -55,12 +55,12 @@ export const REGION_META: Record<
   },
   outer: {
     name: "외곽 부지",
-    unlockHint: "격납고와 사무소 3레벨이 되면 외곽을 열 수 있습니다.",
-    lockedHint: "격납고 건설과 사무소 3레벨이 필요합니다.",
+    unlockHint: "격납고와 사무소 5레벨이 되면 외곽을 열 수 있습니다.",
+    lockedHint: "격납고 건설과 사무소 5레벨이 필요합니다.",
     center: [-14.4, 0.4],
     bounds: { minX: -20.6, maxX: -9.6, minZ: -8.4, maxZ: 8.4 },
-    unlockCost: cost(12, 10, 8),
-    opens: ["외곽 전시 공간", "혼합 재료 정리", "부품 회수"],
+    unlockCost: cost(18, 14, 12),
+    opens: ["외곽 브랜드 전시", "부품 회수"],
     foundation: null,
   },
 };
@@ -110,7 +110,7 @@ export function eligibleRegions(yard: LayoutSnapshot): RegionId[] {
   const regions: RegionId[] = ["starter"];
   if (yard.officeBuilt && yard.officeLevel >= 2) regions.push("workshop");
   if (yard.workshopBuilt) regions.push("hangar");
-  if (yard.hangarBuilt && yard.officeLevel >= 3) regions.push("outer");
+  if (yard.hangarBuilt && yard.officeLevel >= 5) regions.push("outer");
   return regions;
 }
 

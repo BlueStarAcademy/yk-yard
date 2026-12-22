@@ -22,6 +22,15 @@ type Preview = {
   next: { ratePerMin: number; cap: number; perfectPct: number; look: number };
 };
 
+type MissionJump =
+  | { kind: "building"; buildingId: BuildingId }
+  | { kind: "machine"; brandId: string }
+  | { kind: "job"; jobId: JobId }
+  | { kind: "jobs" }
+  | { kind: "shop" }
+  | { kind: "salvage" }
+  | { kind: "defense" };
+
 type RegionRow = {
   id: RegionId;
   name: string;
@@ -200,7 +209,12 @@ type YardState = {
     ready: boolean;
     active: boolean;
     locked: boolean;
-    requirements: Array<{ label: string; met: boolean }>;
+    requirements: Array<{
+      label: string;
+      met: boolean;
+      jump: MissionJump;
+    }>;
+    nextJump: MissionJump | null;
     unlockBrand: { id: string; brandKo: string; brandEn: string; category: string } | null;
   }>;
   nextBuild: BuildingId | null;
@@ -487,6 +501,75 @@ export function YardClient({ nickname }: { nickname: string }) {
     return "현장 작업";
   }
 
+  function closeSheets() {
+    setMissionsOpen(false);
+    setJobsOpen(false);
+    setShopOpen(false);
+    setSelected(null);
+    setSelectedMachineId(null);
+  }
+
+  function goMissionJump(jump: MissionJump | null | undefined) {
+    if (!jump || !state) {
+      setMissionsOpen(true);
+      return;
+    }
+    closeSheets();
+    if (jump.kind === "building") {
+      const built =
+        jump.buildingId === "office"
+          ? state.yard.officeBuilt
+          : jump.buildingId === "hangar"
+            ? state.yard.hangarBuilt
+            : jump.buildingId === "warehouse"
+              ? state.yard.warehouseBuilt
+              : state.yard.workshopBuilt;
+      if (!built && state.nextBuild === jump.buildingId) {
+        setHighlightLot(jump.buildingId);
+      }
+      setSelected(jump.buildingId);
+      return;
+    }
+    if (jump.kind === "machine") {
+      if (jump.brandId === "yanmar") {
+        setSelected("excavator");
+        return;
+      }
+      const owned = state.machines.some((machine) => machine.brandId === jump.brandId);
+      if (!owned) {
+        showToast("아직 보유하지 않은 중장비입니다");
+        setMissionsOpen(true);
+        return;
+      }
+      setSelectedMachineId(jump.brandId);
+      return;
+    }
+    if (jump.kind === "job" || jump.kind === "jobs") {
+      setJobsOpen(true);
+      return;
+    }
+    if (jump.kind === "shop") {
+      setShopOpen(true);
+      return;
+    }
+    if (jump.kind === "salvage") {
+      if (!state.salvage.open) {
+        showToast("외곽 부지를 먼저 여세요");
+        if (state.unlockableRegion === "outer") setSheetOpen(true);
+        return;
+      }
+      void collect("salvage");
+      return;
+    }
+    if (jump.kind === "defense") {
+      if (state.energy.tickets <= 0) {
+        showToast("출동 티켓이 부족합니다");
+        return;
+      }
+      window.location.href = "/defense";
+    }
+  }
+
   function pileTone(amount: number, cap: number) {
     const ratio = amount / Math.max(1, cap);
     if (ratio >= 1) return " is-full";
@@ -722,11 +805,7 @@ export function YardClient({ nickname }: { nickname: string }) {
                   void claimMission(activeMission.id);
                   return;
                 }
-                setShopOpen(false);
-                setJobsOpen(false);
-                setSelected(null);
-                setSelectedMachineId(null);
-                setMissionsOpen(true);
+                goMissionJump(activeMission.nextJump);
               }}
             >
               <span className="yk-mission-strip-eyebrow">
@@ -739,7 +818,7 @@ export function YardClient({ nickname }: { nickname: string }) {
                     ? `${activeMission.unlockBrand.brandKo} 해제 · 탭해서 수령`
                     : "탭해서 수령"
                   : activeMissionGap
-                    ? `다음 · ${activeMissionGap}`
+                    ? `다음 · ${activeMissionGap} · 탭해서 이동`
                     : activeMission.summary}
               </span>
             </button>
@@ -984,15 +1063,25 @@ export function YardClient({ nickname }: { nickname: string }) {
                         보상 · {mission.unlockBrand.brandKo} {mission.unlockBrand.category}
                       </p>
                     ) : (
-                      <p className="mt-1 text-[11px] font-bold text-[var(--yk-blue)]">보상 · 라인업 완성</p>
+                      <p className="mt-1 text-[11px] font-bold text-[var(--yk-blue)]">
+                        보상 · {mission.id === "kleemann-finish" ? "라인업 완성" : "기지 숙련"}
+                      </p>
                     )}
                     <ul className="mt-1 grid gap-0.5">
                       {mission.requirements.map((req) => (
-                        <li
-                          key={req.label}
-                          className={`text-[11px] font-bold${req.met ? " text-emerald-700" : " text-slate-600"}`}
-                        >
-                          {req.met ? "✓" : "○"} {req.label}
+                        <li key={req.label}>
+                          <button
+                            type="button"
+                            className={`text-left text-[11px] font-bold${
+                              req.met ? " text-emerald-700" : " text-slate-600"
+                            }`}
+                            onClick={() => {
+                              if (!req.met) goMissionJump(req.jump);
+                            }}
+                          >
+                            {req.met ? "✓" : "○"} {req.label}
+                            {!req.met ? " · 바로가기" : ""}
+                          </button>
                         </li>
                       ))}
                     </ul>
@@ -1002,8 +1091,21 @@ export function YardClient({ nickname }: { nickname: string }) {
                       disabled={!mission.ready}
                       onClick={() => void claimMission(mission.id)}
                     >
-                      {mission.ready ? "미션 완료 · 중장비 해제" : "조건 진행 중"}
+                      {mission.ready
+                        ? mission.unlockBrand
+                          ? "미션 완료 · 중장비 해제"
+                          : "미션 완료"
+                        : "조건 진행 중"}
                     </button>
+                    {!mission.ready ? (
+                      <button
+                        type="button"
+                        className="yk-btn mt-1 w-full text-sm"
+                        onClick={() => goMissionJump(mission.nextJump)}
+                      >
+                        다음 조건으로 이동
+                      </button>
+                    ) : null}
                   </div>
                 ))}
             </div>
@@ -1285,7 +1387,7 @@ export function YardClient({ nickname }: { nickname: string }) {
               disabled={state.energy.stamina < state.energy.collectCost || salvageWait > 0}
               onClick={() => void collect("salvage")}
             >
-              <span className="yk-collect-label">외곽 정리</span>
+              <span className="yk-collect-label">부품 회수</span>
               <span className="yk-collect-value">
                 {salvageWait > 0 ? `${salvageWait}초` : "준비됨"}
               </span>

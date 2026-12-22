@@ -314,9 +314,9 @@ export function regionPileCap(yard: YardPowerInput) {
 
 export function salvageReward(yard: YardPowerInput): Cost {
   return cost(
-    4 + yard.attachmentLevel,
-    2 + (yard.workshopBuilt ? yard.workshopLevel : 1),
-    2 + (yard.hangarBuilt ? yard.hangarLevel : 1),
+    6 + yard.attachmentLevel,
+    3 + (yard.workshopBuilt ? yard.workshopLevel : 1),
+    3 + (yard.hangarBuilt ? yard.hangarLevel : 1),
   );
 }
 

@@ -20,6 +20,7 @@ import {
   type DefenseLoadout,
 } from "./defense";
 import { machineUnlocked, type PartLevels } from "./parts";
+import { brandsUnlockedByMissions } from "./missions";
 import { ensureYard, getYardState } from "./yard-service";
 import { cost, formatCost } from "./materials";
 import { warehouseCap } from "./balance";
@@ -67,13 +68,16 @@ export async function startDefense(userId: string) {
   }
 
   const machines = await prisma.machine.findMany({ where: { yardId: yard.id } });
+  const missionIds = brandsUnlockedByMissions(yard.completedMissions ?? []);
   const loadout: DefenseLoadout = {
     officeHp: officeMaxHp(yard.officeLevel),
     startGold: START_GOLD,
     startDiamonds: START_DIAMONDS,
     seed: Math.floor(Math.random() * 1_000_000_000) + 1,
     machines: machines
-      .filter((machine) => machineUnlocked(machine.brandId, yard.hangarBuilt, yard.hangarLevel))
+      .filter((machine) =>
+        machineUnlocked(machine.brandId, yard.hangarBuilt, yard.hangarLevel, missionIds),
+      )
       .map((machine) =>
         buildDefenseMachine(machine.brandId, {
           engine: machine.engine,

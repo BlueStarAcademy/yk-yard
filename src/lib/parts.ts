@@ -48,9 +48,12 @@ export function machineUnlocked(
   brandId: string,
   hangarBuilt: boolean,
   hangarLevel: number,
+  missionBrandIds: readonly string[] = [],
 ) {
   if (brandId === "yanmar") return true;
+  if (missionBrandIds.includes(brandId)) return true;
   const brand = BRAND_LINEUP.find((item) => item.id === brandId);
   if (!brand) return false;
+  // 격납고 레벨로도 해제 가능(기존 진행 호환)
   return hangarBuilt && hangarLevel >= brand.unlockHangar;
 }

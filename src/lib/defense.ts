@@ -23,12 +23,34 @@ export const SUMMON_COSTS: Record<string, number> = {
 export function summonCost(brandId: string) {
   return SUMMON_COSTS[brandId] ?? SUMMON_COST;
 }
+
+export function sellRefund(brandId: string, level: number) {
+  const base = summonCost(brandId);
+  return Math.max(1, Math.floor(base * 0.45 * Math.max(1, level)));
+}
+
 export const REPLACE_COST = 2;
 export const STRENGTHEN_COST = 3;
 export const MATCH_LEVEL_MAX = 5;
 export const SLOT_COUNT = 20;
 export const BOSS_WAVES = [20, 40, 60, 80] as const;
 export const BOSS_CALL_COOLDOWN_MS = 180000;
+export const WAVE_COUNTDOWN_MS = 10000;
+export const WAVE_ANNOUNCE_MS = 2800;
+
+export const WAVE_THEME_IDS = [
+  "dirt",
+  "rock",
+  "steel",
+  "pave",
+  "rubble",
+  "swarm",
+  "dual",
+  "rush",
+  "mixed",
+  "boss",
+] as const;
+export type WaveThemeId = (typeof WAVE_THEME_IDS)[number];
 
 export const WORK_KINDS = ["dirt", "rock", "steel", "pave", "rubble"] as const;
 export type WorkKind = (typeof WORK_KINDS)[number];
@@ -140,6 +162,7 @@ export type DefenseAction =
   | { atMs: number; type: "summon"; brandId: string; slot: number }
   | { atMs: number; type: "merge"; from: number; to: number }
   | { atMs: number; type: "move"; from: number; to: number }
+  | { atMs: number; type: "sell"; slot: number }
   | { atMs: number; type: "replace"; slot: number }
   | { atMs: number; type: "strengthen"; slot: number }
   | { atMs: number; type: "callBoss" };
@@ -200,6 +223,11 @@ export type DefenseBattle = {
   diamonds: number;
   wave: number;
   wavesCleared: number;
+  wavePhase: "countdown" | "active";
+  waveStartsAt: number;
+  waveAnnounceUntil: number;
+  waveTheme: WaveThemeId;
+  waveThemeLabel: string;
   queue: Array<{ kind: WorkKind; boss: boolean; name: string }>;
   nextCallAt: number;
   calledCount: number;
@@ -292,27 +320,90 @@ function materialName(kind: WorkKind) {
   return WORK_META[kind].name;
 }
 
+export function waveThemeOf(wave: number): WaveThemeId {
+  if (isBossWave(wave)) return "boss";
+  const cycle: WaveThemeId[] = [
+    "dirt",
+    "rock",
+    "steel",
+    "pave",
+    "rubble",
+    "swarm",
+    "dual",
+    "rush",
+    "mixed",
+    "dirt",
+  ];
+  return cycle[(Math.max(1, wave) - 1) % cycle.length];
+}
+
+export function waveThemeLabel(wave: number): string {
+  const theme = waveThemeOf(wave);
+  switch (theme) {
+    case "dirt":
+      return "흙더미 웨이브";
+    case "rock":
+      return "석재 웨이브";
+    case "steel":
+      return "철재 웨이브";
+    case "pave":
+      return "포장 웨이브";
+    case "rubble":
+      return "잔해 웨이브";
+    case "swarm":
+      return "잔해 대량 쇄도";
+    case "dual":
+      return "이중 재료 웨이브";
+    case "rush":
+      return "고속 쇄도";
+    case "mixed":
+      return "혼합 일거리";
+    case "boss":
+      return WAVE_BOSSES[wave] ? `보스만 · ${WAVE_BOSSES[wave]}` : "보스만 웨이브";
+    default:
+      return "일거리 웨이브";
+  }
+}
+
+function entry(kind: WorkKind, boss = false, name?: string) {
+  return { kind, boss, name: name ?? materialName(kind) };
+}
+
 function waveQueue(wave: number) {
-  if (isBossWave(wave)) {
+  const theme = waveThemeOf(wave);
+  const baseCount = 5 + Math.floor((wave - 1) / 10);
+
+  if (theme === "boss") {
     const kind = KIND_CYCLE[(wave / 20 - 1) % KIND_CYCLE.length];
     return [
-      ...Array.from({ length: 5 }, () => ({ kind, boss: false, name: materialName(kind) })),
-      { kind, boss: true, name: WAVE_BOSSES[wave] ?? "현장 보스" },
-      ...Array.from({ length: 4 }, () => {
-        const nextKind = KIND_CYCLE[wave % KIND_CYCLE.length];
-        return { kind: nextKind, boss: false, name: materialName(nextKind) };
-      }),
+      entry(kind, true, WAVE_BOSSES[wave] ?? "현장 보스"),
+      entry(kind, true, `${materialName(kind)} 돌관반장`),
     ];
   }
-  const count = 5 + Math.floor((wave - 1) / 10);
-  return Array.from({ length: count }, (_, index) => {
-    const kind = KIND_CYCLE[(wave + index) % KIND_CYCLE.length];
-    return {
-      kind,
-      boss: false,
-      name: materialName(kind),
-    };
-  });
+
+  if (theme === "dirt" || theme === "rock" || theme === "steel" || theme === "pave" || theme === "rubble") {
+    return Array.from({ length: baseCount }, () => entry(theme));
+  }
+
+  if (theme === "swarm") {
+    return Array.from({ length: baseCount + 6 }, () => entry("rubble"));
+  }
+
+  if (theme === "dual") {
+    const a = KIND_CYCLE[wave % KIND_CYCLE.length];
+    const b = KIND_CYCLE[(wave + 2) % KIND_CYCLE.length];
+    return Array.from({ length: baseCount + 2 }, (_, index) => entry(index % 2 === 0 ? a : b));
+  }
+
+  if (theme === "rush") {
+    return Array.from({ length: baseCount + 4 }, (_, index) =>
+      entry(KIND_CYCLE[(wave + index) % KIND_CYCLE.length]),
+    );
+  }
+
+  return Array.from({ length: baseCount }, (_, index) =>
+    entry(KIND_CYCLE[(wave + index) % KIND_CYCLE.length]),
+  );
 }
 
 export function nextCallBossName(calledCount: number) {
@@ -346,11 +437,16 @@ export function createDefenseBattle(loadout: DefenseLoadout): DefenseBattle {
     diamonds: loadout.startDiamonds ?? START_DIAMONDS,
     wave: 1,
     wavesCleared: 0,
-    queue: waveQueue(1),
+    wavePhase: "countdown",
+    waveStartsAt: WAVE_COUNTDOWN_MS,
+    waveAnnounceUntil: 0,
+    waveTheme: waveThemeOf(1),
+    waveThemeLabel: waveThemeLabel(1),
+    queue: [],
     nextCallAt: 0,
     calledCount: 0,
     callName: nextCallBossName(0),
-    nextSpawnAt: 900,
+    nextSpawnAt: WAVE_COUNTDOWN_MS,
     works: [],
     catalog: loadout.machines,
     units: [],
@@ -459,6 +555,13 @@ export function applyDefenseAction(battle: DefenseBattle, action: DefenseAction)
     });
     return true;
   }
+  if (action.type === "sell") {
+    const unit = unitAt(battle, action.slot);
+    if (!unit) return false;
+    battle.gold += sellRefund(unit.brandId, unit.level);
+    battle.units = battle.units.filter((item) => item.id !== unit.id);
+    return true;
+  }
   if (action.type === "replace") {
     const unit = unitAt(battle, action.slot);
     if (!unit || battle.diamonds < REPLACE_COST) return false;
@@ -501,10 +604,31 @@ export function stepDefense(battle: DefenseBattle, dtMs: number) {
   const step = Math.max(0, Math.min(100, dtMs));
   battle.timeMs += step;
 
-  if (battle.queue.length > 0 && battle.timeMs >= battle.nextSpawnAt) {
-    const entry = battle.queue.shift();
-    if (entry) spawnWork(battle, entry);
-    battle.nextSpawnAt = battle.timeMs + (isBossWave(battle.wave) ? 620 : 480);
+  if (battle.wavePhase === "countdown" && battle.timeMs >= battle.waveStartsAt) {
+    battle.wavePhase = "active";
+    battle.queue = waveQueue(battle.wave);
+    battle.nextSpawnAt = battle.timeMs;
+    battle.waveAnnounceUntil = battle.timeMs + WAVE_ANNOUNCE_MS;
+    battle.waveTheme = waveThemeOf(battle.wave);
+    battle.waveThemeLabel = waveThemeLabel(battle.wave);
+  }
+
+  if (
+    battle.wavePhase === "active" &&
+    battle.queue.length > 0 &&
+    battle.timeMs >= battle.nextSpawnAt
+  ) {
+    const next = battle.queue.shift();
+    if (next) spawnWork(battle, next);
+    const gap =
+      battle.waveTheme === "rush"
+        ? 320
+        : battle.waveTheme === "swarm"
+          ? 360
+          : isBossWave(battle.wave)
+            ? 900
+            : 480;
+    battle.nextSpawnAt = battle.timeMs + gap;
   }
 
   for (const work of battle.works) {
@@ -549,7 +673,11 @@ export function stepDefense(battle: DefenseBattle, dtMs: number) {
     return battle;
   }
 
-  if (battle.queue.length === 0 && battle.works.every((work) => work.called)) {
+  if (
+    battle.wavePhase === "active" &&
+    battle.queue.length === 0 &&
+    battle.works.every((work) => work.called)
+  ) {
     if (battle.wave >= DEFENSE_WAVES) {
       if (battle.works.length > 0) {
         if (battle.timeMs >= DEFENSE_MAX_MS) {
@@ -569,8 +697,13 @@ export function stepDefense(battle: DefenseBattle, dtMs: number) {
     battle.gold += 8 + Math.floor(battle.wave / 4);
     if (battle.wave % 10 === 0) battle.diamonds += 1;
     battle.wave += 1;
-    battle.queue = waveQueue(battle.wave);
-    battle.nextSpawnAt = battle.timeMs + 700;
+    battle.wavePhase = "countdown";
+    battle.waveStartsAt = battle.timeMs + WAVE_COUNTDOWN_MS;
+    battle.waveAnnounceUntil = 0;
+    battle.waveTheme = waveThemeOf(battle.wave);
+    battle.waveThemeLabel = waveThemeLabel(battle.wave);
+    battle.queue = [];
+    battle.nextSpawnAt = battle.waveStartsAt;
   }
 
   if (battle.timeMs >= DEFENSE_MAX_MS) {

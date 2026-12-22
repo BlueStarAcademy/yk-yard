@@ -51,14 +51,35 @@ export function DefenseClient() {
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
   const [selectedBrandId, setSelectedBrandId] = useState<string | null>(null);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
+  const [dragMoved, setDragMoved] = useState(false);
+  const [dragPoint, setDragPoint] = useState<{ x: number; y: number } | null>(null);
   const [hint, setHint] = useState("슬롯을 눌러 소환·판매·교체하세요");
   const battleRef = useRef<DefenseBattle | null>(null);
+  const fieldRef = useRef<HTMLDivElement | null>(null);
   const actions = useRef<DefenseAction[]>([]);
   const sessionId = useRef<string | null>(null);
   const finishing = useRef(false);
   const started = useRef(false);
   const skipClick = useRef(false);
   const dragFromRef = useRef<number | null>(null);
+  const dragOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const dragMovedRef = useRef(false);
+
+  function clearDrag() {
+    dragFromRef.current = null;
+    dragOriginRef.current = null;
+    dragMovedRef.current = false;
+    setDragFrom(null);
+    setDragMoved(false);
+    setDragPoint(null);
+  }
+
+  function pointInField(clientX: number, clientY: number) {
+    const field = fieldRef.current;
+    if (!field) return null;
+    const rect = field.getBoundingClientRect();
+    return { x: clientX - rect.left, y: clientY - rect.top };
+  }
 
   useEffect(() => {
     if (started.current) return;
@@ -306,6 +327,8 @@ export function DefenseClient() {
   const bubbleLeft = selectedSlotPos
     ? Math.max(16, Math.min(84, selectedSlotPos.x))
     : 50;
+  const dragUnit =
+    dragFrom != null ? (battle?.units.find((unit) => unit.slot === dragFrom) ?? null) : null;
 
   return (
     <main className="yk-defense-screen">
@@ -341,7 +364,7 @@ export function DefenseClient() {
         </div>
       </div>
 
-      <div className="yk-defense-field">
+      <div className="yk-defense-field" ref={fieldRef}>
         {battle?.wavePhase === "countdown" && !result ? (
           <div className="yk-wave-banner is-countdown" aria-live="polite">
             <p className="yk-wave-banner-eyebrow">준비</p>
@@ -411,39 +434,69 @@ export function DefenseClient() {
         {!result
           ? DEFENSE_SLOTS.map((slot) => {
               const occupant = battle?.units.find((unit) => unit.slot === slot.id);
+              const mergeHint =
+                dragFrom != null && dragUnit && dragMoved && slot.id !== dragFrom
+                  ? occupant
+                    ? canMerge(dragUnit, occupant)
+                      ? " is-merge-ok"
+                      : " is-merge-no"
+                    : " is-merge-no"
+                  : "";
+              const draggingHere = dragFrom === slot.id && dragMoved;
               return (
                 <button
                   key={slot.id}
                   type="button"
                   className={`yk-defense-slot${occupant ? " is-filled" : ""}${
-                    selectedSlot === slot.id || dragFrom === slot.id ? " is-selected" : ""
-                  }`}
+                    selectedSlot === slot.id && !dragMoved ? " is-selected" : ""
+                  }${draggingHere ? " is-dragging" : ""}${mergeHint}`}
                   data-slot={slot.id}
                   style={{ left: `${slot.x}%`, top: `${slot.y}%` }}
                   onPointerDown={(event) => {
                     if (!occupant) return;
+                    event.preventDefault();
                     event.currentTarget.setPointerCapture(event.pointerId);
                     dragFromRef.current = slot.id;
+                    dragOriginRef.current = { x: event.clientX, y: event.clientY };
+                    dragMovedRef.current = false;
                     setDragFrom(slot.id);
+                    setDragMoved(false);
+                    setDragPoint(pointInField(event.clientX, event.clientY));
+                    closeSlotMenu();
+                  }}
+                  onPointerMove={(event) => {
+                    if (dragFromRef.current == null) return;
+                    const origin = dragOriginRef.current;
+                    const point = pointInField(event.clientX, event.clientY);
+                    if (point) setDragPoint(point);
+                    if (
+                      origin &&
+                      !dragMovedRef.current &&
+                      Math.hypot(event.clientX - origin.x, event.clientY - origin.y) >= 8
+                    ) {
+                      dragMovedRef.current = true;
+                      setDragMoved(true);
+                      setHint("같은 장비·같은 레벨끼리 합치면 강화됩니다");
+                    }
                   }}
                   onPointerCancel={() => {
-                    dragFromRef.current = null;
-                    setDragFrom(null);
+                    clearDrag();
                   }}
                   onPointerUp={(event) => {
                     skipClick.current = true;
                     const from = dragFromRef.current;
+                    const moved = dragMovedRef.current;
                     const hit = document.elementFromPoint(event.clientX, event.clientY);
                     const target = hit instanceof Element ? hit.closest("[data-slot]") : null;
                     const to = target ? Number(target.getAttribute("data-slot")) : slot.id;
-                    dragFromRef.current = null;
-                    setDragFrom(null);
-                    if (from != null && Number.isInteger(to) && from !== to) {
-                      closeSlotMenu();
+                    clearDrag();
+                    if (moved && from != null && Number.isInteger(to) && from !== to) {
                       tryDrop(from, to);
                       return;
                     }
-                    tapSlot(slot.id);
+                    if (!moved && from != null) {
+                      tapSlot(from);
+                    }
                   }}
                   onClick={() => {
                     if (skipClick.current) {
@@ -453,12 +506,14 @@ export function DefenseClient() {
                     tapSlot(slot.id);
                   }}
                 >
-                  {occupant ? (
+                  {occupant && !draggingHere ? (
                     <>
                       {occupant.brandKo}
                       <br />
                       {LEVEL_NAMES[occupant.level]}
                     </>
+                  ) : occupant && draggingHere ? (
+                    ""
                   ) : (
                     slot.id + 1
                   )}
@@ -466,6 +521,18 @@ export function DefenseClient() {
               );
             })
           : null}
+
+        {dragUnit && dragMoved && dragPoint ? (
+          <div
+            className="yk-defense-drag-ghost"
+            style={{ left: dragPoint.x, top: dragPoint.y }}
+            aria-hidden="true"
+          >
+            {dragUnit.brandKo}
+            <br />
+            {LEVEL_NAMES[dragUnit.level]}
+          </div>
+        ) : null}
 
         {selectedSlotPos && !result ? (
           <div

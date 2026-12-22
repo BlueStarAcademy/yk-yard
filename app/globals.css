@@ -782,6 +782,7 @@ body {
   padding: 3px;
   z-index: 4;
   touch-action: none;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease;
 }
 
 .yk-defense-slot.is-filled {
@@ -791,6 +792,49 @@ body {
 
 .yk-defense-slot.is-selected {
   outline: 3px solid var(--yk-red, #dc1e37);
+}
+
+.yk-defense-slot.is-dragging {
+  opacity: 0.35;
+  border-style: dashed;
+  transform: scale(0.96);
+}
+
+.yk-defense-slot.is-merge-ok {
+  border-color: #16a34a;
+  border-style: solid;
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.45);
+  background: #dcfce7;
+  z-index: 5;
+}
+
+.yk-defense-slot.is-merge-no {
+  border-color: #dc2626;
+  border-style: solid;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.35);
+  background: #fee2e2;
+  z-index: 5;
+}
+
+.yk-defense-drag-ghost {
+  position: absolute;
+  z-index: 30;
+  width: 64px;
+  height: 58px;
+  margin-left: -32px;
+  margin-top: -29px;
+  border: 3px solid #1f2937;
+  border-radius: 14px;
+  background: #fff7ed;
+  box-shadow: 0 10px 0 rgba(31, 41, 55, 0.22);
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1.15;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  pointer-events: none;
+  transform: rotate(-4deg) scale(1.06);
 }
 
 .yk-flash {

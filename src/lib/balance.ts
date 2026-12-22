@@ -174,6 +174,9 @@ export function upgradeDurationMs(buildingId: BuildingId, level: number) {
   return Math.round(base * level ** 1.2);
 }
 
+/** 건물 절대 상한. 사무소만 이 값까지, 나머지는 사무소 레벨로 한 번 더 막힘. */
+export const BUILDING_LEVEL_HARD_MAX = 10;
+
 /** 다른 건물이 최소 이 레벨이어야 업그레이드 가능 */
 export type BuildingLevelReq = {
   buildingId: BuildingId;
@@ -183,8 +186,17 @@ export type BuildingLevelReq = {
 export type BuildingLevelSnapshot = Record<BuildingId, { built: boolean; level: number }>;
 
 /**
+ * 사무소 레벨이 다른 건물의 최대 레벨.
+ * 사무소 자신은 HARD_MAX까지, 창고·정비·격납고는 사무소를 넘을 수 없음.
+ */
+export function buildingMaxLevel(buildingId: BuildingId, officeLevel: number) {
+  if (buildingId === "office") return BUILDING_LEVEL_HARD_MAX;
+  return Math.min(BUILDING_LEVEL_HARD_MAX, Math.max(1, officeLevel));
+}
+
+/**
  * 현재 레벨에서 다음 레벨로 올릴 때 필요한 다른 건물 최소 레벨.
- * 사무소가 기지 급수를 이끌고, 창고·정비·격납고가 뒤를 따라오는 구조.
+ * 사무소 한도는 buildingMaxLevel로 따로 검사한다.
  */
 export function upgradeLevelReqs(buildingId: BuildingId, level: number): BuildingLevelReq[] {
   const next = level + 1;
@@ -195,20 +207,13 @@ export function upgradeLevelReqs(buildingId: BuildingId, level: number): Buildin
     return [];
   }
   if (buildingId === "warehouse") {
-    // 창고는 사무소가 같거나 한 단계 앞서야 함
-    return [{ buildingId: "office", minLevel: next }];
+    return [];
   }
   if (buildingId === "workshop") {
-    return [
-      { buildingId: "office", minLevel: next },
-      { buildingId: "warehouse", minLevel: Math.max(1, next - 1) },
-    ];
+    return [{ buildingId: "warehouse", minLevel: Math.max(1, next - 1) }];
   }
   // hangar
-  return [
-    { buildingId: "office", minLevel: next },
-    { buildingId: "workshop", minLevel: Math.max(1, next - 1) },
-  ];
+  return [{ buildingId: "workshop", minLevel: Math.max(1, next - 1) }];
 }
 
 export function evaluateUpgradeReqs(
@@ -237,11 +242,28 @@ export function upgradeReqsMet(
   return evaluateUpgradeReqs(buildingId, level, snapshot).every((req) => req.met);
 }
 
+export function canUpgradeBuilding(
+  buildingId: BuildingId,
+  level: number,
+  snapshot: BuildingLevelSnapshot,
+) {
+  const officeLevel = snapshot.office.built ? snapshot.office.level : 0;
+  const maxLevel = buildingMaxLevel(buildingId, officeLevel);
+  if (level >= maxLevel) return false;
+  return upgradeReqsMet(buildingId, level, snapshot);
+}
+
 export function formatUnmetUpgradeReqs(
   buildingId: BuildingId,
   level: number,
   snapshot: BuildingLevelSnapshot,
 ) {
+  const officeLevel = snapshot.office.built ? snapshot.office.level : 0;
+  const maxLevel = buildingMaxLevel(buildingId, officeLevel);
+  if (level >= maxLevel) {
+    if (buildingId === "office") return `최대 레벨 Lv${maxLevel}`;
+    return `사무소 Lv${officeLevel} 한도 (최대 Lv${maxLevel})`;
+  }
   const unmet = evaluateUpgradeReqs(buildingId, level, snapshot).filter((req) => !req.met);
   if (!unmet.length) return null;
   return unmet

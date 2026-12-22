@@ -31,6 +31,8 @@ import {
   type YardPowerInput,
   buildCost,
   buildDurationMs,
+  buildingMaxLevel,
+  canUpgradeBuilding,
   collectorCap,
   evaluateUpgradeReqs,
   excavatorUpgradeCost,
@@ -691,18 +693,24 @@ export async function getYardState(userId: string) {
       const constructing = Boolean(yard[upgradeField[id]]) && !built;
       const need = gatedCost(built ? upgradeCost(id, level) : buildCost(id), yard);
       const levels = buildingLevelSnapshot(yard);
-      const reqs = built ? evaluateUpgradeReqs(id, level, levels) : [];
-      const reqsMet = built ? upgradeReqsMet(id, level, levels) : true;
+      const officeLevel = levels.office.built ? levels.office.level : 0;
+      const maxLevel = buildingMaxLevel(id, officeLevel);
+      const atMax = built && level >= maxLevel;
+      const reqs = built && !atMax ? evaluateUpgradeReqs(id, level, levels) : [];
+      const reqsMet = built ? (!atMax && upgradeReqsMet(id, level, levels)) : true;
       return {
         id,
         built,
         constructing,
         level: built ? level : 0,
+        maxLevel,
+        atMax,
         cost: need,
         costLabel: formatCost(need),
         affordable: canAfford(stock, need),
         reqs,
         reqsMet,
+        canUpgrade: built ? canUpgradeBuilding(id, level, levels) : false,
         durationMs: built ? upgradeDurationMs(id, level) : buildDurationMs(id),
         upgradingUntil: yard[upgradeField[id]]?.toISOString() ?? null,
         preview: built ? upgradePreview(powerIn, id) : null,
@@ -880,7 +888,7 @@ export async function startUpgrade(userId: string, buildingId: BuildingId) {
   const level = yard[levelField[buildingId]];
   const unmet = formatUnmetUpgradeReqs(buildingId, level, buildingLevelSnapshot(yard));
   if (unmet) {
-    throw new Error(`연계 조건 미충족 · ${unmet}`);
+    throw new Error(unmet);
   }
   const need = gatedCost(upgradeCost(buildingId, level), yard);
   assertAfford(yard, need);

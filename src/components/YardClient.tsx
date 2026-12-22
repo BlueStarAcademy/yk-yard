@@ -93,6 +93,8 @@ type YardState = {
     built: boolean;
     constructing: boolean;
     level: number;
+    maxLevel: number;
+    atMax: boolean;
     cost: Cost;
     costLabel: string;
     affordable: boolean;
@@ -104,6 +106,7 @@ type YardState = {
       met: boolean;
     }>;
     reqsMet: boolean;
+    canUpgrade: boolean;
     durationMs: number;
     upgradingUntil: string | null;
     preview: Preview | null;
@@ -842,8 +845,15 @@ export function YardClient({ nickname }: { nickname: string }) {
               </button>
             </div>
             <p className="mt-2 text-sm font-bold">
-              {selectedBuilding.built ? `레벨 ${selectedBuilding.level}` : "빈 기초"}
+              {selectedBuilding.built
+                ? `레벨 ${selectedBuilding.level} / 최대 ${selectedBuilding.maxLevel}`
+                : "빈 기초"}
             </p>
+            {selectedBuilding.built && selectedBuilding.id !== "office" ? (
+              <p className="text-xs font-bold text-slate-600">
+                최대 레벨은 사무소 Lv과 같습니다. 사무소를 올리면 한도가 풀립니다.
+              </p>
+            ) : null}
             {preview ? <Compare preview={preview} /> : null}
             {selectedBuilding.built && selectedBuilding.reqs.length > 0 ? (
               <ul className="mt-2 grid gap-1 text-xs">
@@ -870,14 +880,22 @@ export function YardClient({ nickname }: { nickname: string }) {
               <button
                 className="yk-btn mt-2 w-full"
                 type="button"
-                disabled={!selectedBuilding.affordable || !selectedBuilding.reqsMet}
+                disabled={
+                  selectedBuilding.atMax ||
+                  !selectedBuilding.reqsMet ||
+                  !selectedBuilding.affordable
+                }
                 onClick={() => void upgrade()}
               >
-                {!selectedBuilding.reqsMet
-                  ? "연계 조건 미충족"
-                  : !selectedBuilding.affordable
-                    ? `재료 부족 · ${selectedBuilding.costLabel}`
-                    : `업그레이드 · ${selectedBuilding.costLabel}`}
+                {selectedBuilding.atMax
+                  ? selectedBuilding.id === "office"
+                    ? `최대 레벨 Lv${selectedBuilding.maxLevel}`
+                    : `사무소 한도 · 최대 Lv${selectedBuilding.maxLevel}`
+                  : !selectedBuilding.reqsMet
+                    ? "연계 조건 미충족"
+                    : !selectedBuilding.affordable
+                      ? `재료 부족 · ${selectedBuilding.costLabel}`
+                      : `업그레이드 · ${selectedBuilding.costLabel}`}
               </button>
             ) : (
               <button className="yk-btn yk-btn-red mt-2 w-full" type="button" onClick={() => void build()}>

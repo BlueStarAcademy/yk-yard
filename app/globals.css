@@ -495,6 +495,91 @@ body {
   background: #d7c4a3;
 }
 
+.yk-defense-buff-panel {
+  border: 2px solid #1f2937;
+  border-radius: 14px;
+  background: #fff7ed;
+  padding: 8px;
+  max-height: 210px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.yk-defense-buff-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.yk-defense-buff-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.yk-defense-buff-close {
+  border: 2px solid #1f2937;
+  border-radius: 8px;
+  background: #fff;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.yk-defense-buff-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  overflow-y: auto;
+}
+
+.yk-defense-buff-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+  border: 2px solid #1f2937;
+  border-radius: 12px;
+  background: #fff8ee;
+  padding: 7px 8px;
+  line-height: 1.2;
+}
+
+.yk-defense-buff-item.is-disabled {
+  opacity: 0.55;
+}
+
+.yk-defense-buff-name {
+  display: flex;
+  width: 100%;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.yk-defense-buff-lv {
+  font-size: 10px;
+  font-weight: 800;
+  color: #475569;
+}
+
+.yk-defense-buff-summary {
+  font-size: 10px;
+  font-weight: 700;
+  color: #334155;
+}
+
+.yk-defense-buff-meta {
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--yk-red, #dc1e37);
+}
+
 .yk-defense-bubble {
   position: absolute;
   z-index: 22;

@@ -30,8 +30,120 @@ export function sellRefund(brandId: string, level: number) {
 }
 
 export const REPLACE_COST = 2;
-export const STRENGTHEN_COST = 3;
+export const STRENGTHEN_COST = 2;
+export const STRENGTHEN_MAX = 5;
 export const MATCH_LEVEL_MAX = 5;
+
+/** 타워디펜스 전역 버프. 다이아로 단계 구매. */
+export const FIELD_BUFFS = [
+  {
+    id: "payroll",
+    name: "정산특근",
+    summary: "일거리 처치·스킬 골드 획득량 증가",
+    effect: "골드 +20%/Lv",
+    baseCost: 2,
+  },
+  {
+    id: "satisfaction",
+    name: "준공만족",
+    summary: "보스·호출 보스에게 가하는 피해 증가",
+    effect: "보스 피해 +25%/Lv",
+    baseCost: 3,
+  },
+  {
+    id: "rushjob",
+    name: "돌관공사",
+    summary: "전 중장비 일처리(공격) 속도 증가",
+    effect: "공속 +1단계/Lv",
+    baseCost: 2,
+  },
+  {
+    id: "efficiency",
+    name: "현장능률",
+    summary: "소환된 모든 중장비 일능률(공격력) 증가",
+    effect: "공격력 +18%/Lv",
+    baseCost: 3,
+  },
+  {
+    id: "radius",
+    name: "작업반경",
+    summary: "전 중장비 작업 사거리 확대",
+    effect: "사거리 +0.7/Lv",
+    baseCost: 2,
+  },
+  {
+    id: "traffic",
+    name: "교통통제",
+    summary: "들어오는 일거리 이동 속도 둔화",
+    effect: "일거리 둔화 +4%/Lv",
+    baseCost: 2,
+  },
+] as const;
+
+export type FieldBuffId = (typeof FIELD_BUFFS)[number]["id"];
+
+export type FieldBuffLevels = Record<FieldBuffId, number>;
+
+export function emptyFieldBuffs(): FieldBuffLevels {
+  return {
+    payroll: 0,
+    satisfaction: 0,
+    rushjob: 0,
+    efficiency: 0,
+    radius: 0,
+    traffic: 0,
+  };
+}
+
+export function isFieldBuffId(value: string): value is FieldBuffId {
+  return FIELD_BUFFS.some((buff) => buff.id === value);
+}
+
+export function fieldBuffOf(id: FieldBuffId) {
+  return FIELD_BUFFS.find((buff) => buff.id === id) ?? FIELD_BUFFS[0];
+}
+
+/** 버프별 다이아 비용 (현재 단계 기준 다음 구매가). */
+export function strengthenCost(buffId: FieldBuffId, level: number) {
+  const buff = fieldBuffOf(buffId);
+  return buff.baseCost + Math.max(0, level);
+}
+
+export function buffLevel(battle: { buffs: FieldBuffLevels }, id: FieldBuffId) {
+  return Math.max(0, battle.buffs[id] ?? 0);
+}
+
+export function fieldGoldMul(battle: { buffs: FieldBuffLevels }) {
+  return 1 + buffLevel(battle, "payroll") * 0.2;
+}
+
+export function fieldBossMul(battle: { buffs: FieldBuffLevels }) {
+  return 1 + buffLevel(battle, "satisfaction") * 0.25;
+}
+
+export function fieldPowerMul(battle: { buffs: FieldBuffLevels }) {
+  return 1 + buffLevel(battle, "efficiency") * 0.18;
+}
+
+export function fieldBuffReach(battle: { buffs: FieldBuffLevels }) {
+  return buffLevel(battle, "radius") * 0.7;
+}
+
+export function fieldBuffIntervalCut(battle: { buffs: FieldBuffLevels }) {
+  return buffLevel(battle, "rushjob") * 32;
+}
+
+export function fieldBuffSlow(battle: { buffs: FieldBuffLevels }) {
+  return Math.max(0, Math.min(0.28, buffLevel(battle, "traffic") * 0.04));
+}
+
+export function activeFieldBuffSummary(buffs: FieldBuffLevels) {
+  return FIELD_BUFFS.filter((buff) => (buffs[buff.id] ?? 0) > 0).map((buff) => ({
+    id: buff.id,
+    name: buff.name,
+    level: buffs[buff.id] ?? 0,
+  }));
+}
 export const SLOT_COUNT = 20;
 export const BOSS_WAVES = [20, 40, 60, 80] as const;
 export const BOSS_CALL_COOLDOWN_MS = 180000;
@@ -164,7 +276,7 @@ export type DefenseAction =
   | { atMs: number; type: "move"; from: number; to: number }
   | { atMs: number; type: "sell"; slot: number }
   | { atMs: number; type: "replace"; slot: number }
-  | { atMs: number; type: "strengthen"; slot: number }
+  | { atMs: number; type: "strengthen"; buffId: FieldBuffId }
   | { atMs: number; type: "callBoss" };
 
 export type DefenseMachine = {
@@ -221,6 +333,8 @@ export type DefenseBattle = {
   officeMax: number;
   gold: number;
   diamonds: number;
+  /** 이름 있는 전역 버프 단계. 소환 장비·골드·보스 피해·일거리에 적용. */
+  buffs: FieldBuffLevels;
   wave: number;
   wavesCleared: number;
   wavePhase: "countdown" | "active";
@@ -435,6 +549,7 @@ export function createDefenseBattle(loadout: DefenseLoadout): DefenseBattle {
     officeMax: loadout.officeHp,
     gold: loadout.startGold ?? START_GOLD,
     diamonds: loadout.startDiamonds ?? START_DIAMONDS,
+    buffs: emptyFieldBuffs(),
     wave: 1,
     wavesCleared: 0,
     wavePhase: "countdown",
@@ -487,7 +602,8 @@ function slotCovers(battle: DefenseBattle, unit: DefenseUnit, work: WorkItem) {
   const spec = catalogOf(battle, unit.brandId);
   if (!slot || !spec) return false;
   const point = pointOnPath(work.progress);
-  return Math.hypot(point.x - slot.x, point.y - slot.y) <= spec.reach + (unit.level - 1) * 0.8;
+  const reach = spec.reach + (unit.level - 1) * 0.8 + fieldBuffReach(battle);
+  return Math.hypot(point.x - slot.x, point.y - slot.y) <= reach;
 }
 
 function chooseWork(battle: DefenseBattle, unit: DefenseUnit) {
@@ -503,7 +619,12 @@ function chooseWork(battle: DefenseBattle, unit: DefenseUnit) {
 
 function grantClear(battle: DefenseBattle, work: WorkItem) {
   battle.cleared += 1;
-  battle.gold += work.called ? 36 + battle.calledCount * 8 : work.boss ? 28 + battle.wave : 3 + Math.floor(battle.wave / 12);
+  const base = work.called
+    ? 36 + battle.calledCount * 8
+    : work.boss
+      ? 28 + battle.wave
+      : 3 + Math.floor(battle.wave / 12);
+  battle.gold += Math.max(1, Math.round(base * fieldGoldMul(battle)));
   if (work.boss) battle.diamonds += 2;
 }
 
@@ -587,11 +708,16 @@ export function applyDefenseAction(battle: DefenseBattle, action: DefenseAction)
     });
     return true;
   }
-  const unit = unitAt(battle, action.slot);
-  if (!unit || unit.level >= MATCH_LEVEL_MAX || battle.diamonds < STRENGTHEN_COST) return false;
-  battle.diamonds -= STRENGTHEN_COST;
-  unit.level += 1;
-  return true;
+  if (action.type === "strengthen") {
+    if (!isFieldBuffId(action.buffId)) return false;
+    const level = buffLevel(battle, action.buffId);
+    const price = strengthenCost(action.buffId, level);
+    if (level >= STRENGTHEN_MAX || battle.diamonds < price) return false;
+    battle.diamonds -= price;
+    battle.buffs[action.buffId] = level + 1;
+    return true;
+  }
+  return false;
 }
 
 function applyHit(battle: DefenseBattle, unit: DefenseUnit, target: WorkItem, amount: number) {
@@ -634,7 +760,8 @@ export function stepDefense(battle: DefenseBattle, dtMs: number) {
   for (const work of battle.works) {
     if (work.hp <= 0) continue;
     const slowed = battle.timeMs < work.slowUntil ? 0.55 : 1;
-    work.progress += (work.speed * slowed * step) / 1000;
+    const fieldSlow = 1 - fieldBuffSlow(battle);
+    work.progress += (work.speed * slowed * fieldSlow * step) / 1000;
     if (work.progress >= 100) {
       work.hp = 0;
       battle.officeHp = Math.max(0, battle.officeHp - work.hit);
@@ -645,16 +772,22 @@ export function stepDefense(battle: DefenseBattle, dtMs: number) {
     if (battle.timeMs < unit.nextWorkAt) continue;
     const spec = catalogOf(battle, unit.brandId);
     const target = chooseWork(battle, unit);
-    unit.nextWorkAt = battle.timeMs + Math.max(280, spec.intervalMs - (unit.level - 1) * 35);
+    unit.nextWorkAt =
+      battle.timeMs +
+      Math.max(240, spec.intervalMs - (unit.level - 1) * 35 - fieldBuffIntervalCut(battle));
     if (!target) continue;
     unit.hits += 1;
     const levelMul = 1 + (unit.level - 1) * 0.45;
-    let amount = spec.power * levelMul * affinityOf(unit.brandId, target.kind);
+    let amount =
+      spec.power * levelMul * fieldPowerMul(battle) * affinityOf(unit.brandId, target.kind);
+    if (target.boss) amount *= fieldBossMul(battle);
     const skill = skillOf(unit.brandId);
     const skillReady = unit.hits % 4 === 0;
     if (skillReady && skill.kind === "bonus") amount *= 1.35 + spec.skillPower * 0.15 * unit.level;
     if (skillReady && skill.kind === "slow") target.slowUntil = battle.timeMs + 900 + unit.level * 120;
-    if (skillReady && skill.kind === "gold") battle.gold += 2 + unit.level;
+    if (skillReady && skill.kind === "gold") {
+      battle.gold += Math.max(1, Math.round((2 + unit.level) * fieldGoldMul(battle)));
+    }
     applyHit(battle, unit, target, amount);
     if (skillReady && skill.kind === "splash") {
       const splash = amount * (0.35 + spec.skillPower * 0.08);

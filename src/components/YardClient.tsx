@@ -305,6 +305,8 @@ type YardState = {
     target: number;
     ready: boolean;
     rewardLabel: string;
+    gold: number;
+    boxes: number;
   }>;
   nextBuild: BuildingId | null;
   unlockableRegion: RegionId | null;

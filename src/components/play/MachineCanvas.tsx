@@ -57,14 +57,14 @@ export function MachineCanvas({
   return (
     <>
       <MachineStageHost />
-      <View
-        className={`yk-play-machine yk-machine-canvas${driving ? " is-driving" : ""}`}
-        style={{ width: size, height: size }}
-        role="img"
-        aria-label={label ?? brandId}
-      >
-        <ShotRig brandId={brandId} driving={driving} />
-      </View>
+      <div role="img" aria-label={label ?? brandId}>
+        <View
+          className={`yk-play-machine yk-machine-canvas${driving ? " is-driving" : ""}`}
+          style={{ width: size, height: size }}
+        >
+          <ShotRig brandId={brandId} driving={driving} />
+        </View>
+      </div>
     </>
   );
 }

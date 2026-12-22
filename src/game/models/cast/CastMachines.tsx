@@ -95,13 +95,12 @@ function Yanmar({ pose = "idle", animate = false, driving = false }: MachineProp
 function JohnDeere({ pose = "idle", animate = false, driving = false }: MachineProps) {
   const { root } = useMotion(animate, driving);
   const blink = pose === "blink";
-  const spin = pose === "work" || driving ? 0.6 : 0;
   return (
     <group ref={root}>
-      <Tire position={[-0.38, 0.34, 0.4]} radius={0.34} width={0.2} rim="#f5c518" spin={spin} />
-      <Tire position={[-0.38, 0.34, -0.4]} radius={0.34} width={0.2} rim="#f5c518" spin={spin} />
-      <Tire position={[0.48, 0.22, 0.34]} radius={0.22} width={0.14} rim="#f5c518" spin={spin} />
-      <Tire position={[0.48, 0.22, -0.34]} radius={0.22} width={0.14} rim="#f5c518" spin={spin} />
+      <Tire position={[-0.38, 0.34, 0.4]} radius={0.34} width={0.2} rim="#f5c518" />
+      <Tire position={[-0.38, 0.34, -0.4]} radius={0.34} width={0.2} rim="#f5c518" />
+      <Tire position={[0.48, 0.22, 0.34]} radius={0.22} width={0.14} rim="#f5c518" />
+      <Tire position={[0.48, 0.22, -0.34]} radius={0.22} width={0.14} rim="#f5c518" />
       <SoftBody args={[1.18, 0.28, 0.62]} color="#2f9e44" position={[0.04, 0.52, 0]} />
       <SoftBody args={[0.7, 0.28, 0.5]} color="#248a38" position={[0.28, 0.72, 0]} />
       <mesh position={[0.62, 0.62, 0]} castShadow>
@@ -132,17 +131,16 @@ function Manitou({ pose = "idle", animate = false, driving = false }: MachinePro
   const boom = useRef<Group>(null);
   const blink = pose === "blink";
   const work = pose === "work";
-  const spin = driving || work ? 0.5 : 0;
   useFrame(({ clock }) => {
     if (!animate || !boom.current) return;
     boom.current.rotation.z = -0.42 + Math.sin(clock.getElapsedTime() * 1.5) * 0.12;
   });
   return (
     <group ref={root}>
-      <Tire position={[-0.38, 0.22, 0.36]} radius={0.22} width={0.16} spin={spin} />
-      <Tire position={[-0.38, 0.22, -0.36]} radius={0.22} width={0.16} spin={spin} />
-      <Tire position={[0.4, 0.22, 0.36]} radius={0.22} width={0.16} spin={spin} />
-      <Tire position={[0.4, 0.22, -0.36]} radius={0.22} width={0.16} spin={spin} />
+      <Tire position={[-0.38, 0.22, 0.36]} radius={0.22} width={0.16} />
+      <Tire position={[-0.38, 0.22, -0.36]} radius={0.22} width={0.16} />
+      <Tire position={[0.4, 0.22, 0.36]} radius={0.22} width={0.16} />
+      <Tire position={[0.4, 0.22, -0.36]} radius={0.22} width={0.16} />
       <SoftBody args={[1.12, 0.3, 0.66]} color="#e10600" position={[0, 0.48, 0]} />
       <SoftBody args={[0.42, 0.22, 0.58]} color="#b91c1c" position={[-0.38, 0.68, 0]} />
       <group position={[-0.08, 0.86, 0]}>
@@ -263,17 +261,16 @@ function Gehl({ pose = "idle", animate = false, driving = false }: MachineProps)
   const arms = useRef<Group>(null);
   const blink = pose === "blink";
   const work = pose === "work";
-  const spin = driving || work ? 0.7 : 0;
   useFrame(({ clock }) => {
     if (!animate || !arms.current) return;
     arms.current.rotation.z = Math.sin(clock.getElapsedTime() * 2) * 0.12;
   });
   return (
     <group ref={root}>
-      <Tire position={[-0.28, 0.2, 0.34]} radius={0.2} width={0.14} spin={spin} />
-      <Tire position={[-0.28, 0.2, -0.34]} radius={0.2} width={0.14} spin={spin} />
-      <Tire position={[0.28, 0.2, 0.34]} radius={0.2} width={0.14} spin={spin} />
-      <Tire position={[0.28, 0.2, -0.34]} radius={0.2} width={0.14} spin={spin} />
+      <Tire position={[-0.28, 0.2, 0.34]} radius={0.2} width={0.14} />
+      <Tire position={[-0.28, 0.2, -0.34]} radius={0.2} width={0.14} />
+      <Tire position={[0.28, 0.2, 0.34]} radius={0.2} width={0.14} />
+      <Tire position={[0.28, 0.2, -0.34]} radius={0.2} width={0.14} />
       <SoftBody args={[0.86, 0.34, 0.64]} color="#f5c518" position={[0, 0.5, 0]} />
       <group position={[-0.08, 0.86, 0]}>
         <GlassCab width={0.5} height={0.44} depth={0.5} blink={blink} roof="#1f2937" />

@@ -8,9 +8,10 @@ Node.js 22.12 이상이 필요합니다. Railway 빌드는 Node 22를 사용합�
 
 ```bash
 npm install
-npx prisma db push
 npm run dev
 ```
+
+`npm run dev`와 배포 시작 명령이 `prisma db push`로 DB 스키마를 맞춥니다.
 
 브라우저에서 http://localhost:3001 로 접속합니다.
 

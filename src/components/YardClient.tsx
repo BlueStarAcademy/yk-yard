@@ -720,7 +720,11 @@ export function YardClient({ nickname }: { nickname: string }) {
   }
 
   if (!state) {
-    return <main className="yk-shell grid min-h-dvh place-items-center font-black">기지 준비 중...</main>;
+    return (
+      <main className="yk-shell grid min-h-dvh place-items-center px-4 text-center font-black">
+        {error || "기지 준비 중..."}
+      </main>
+    );
   }
 
   const nextMeta = state.nextBuild ? BUILDING_META[state.nextBuild] : null;

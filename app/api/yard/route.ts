@@ -10,7 +10,7 @@ export async function GET() {
   try {
     return NextResponse.json(await getYardState(session.user.id));
   } catch (error) {
-    const message = error instanceof Error ? error.message : "기지 상태를 불러오지 못했습니다.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("[yard]", error);
+    return NextResponse.json({ error: "기지 상태를 불러오지 못했습니다." }, { status: 500 });
   }
 }

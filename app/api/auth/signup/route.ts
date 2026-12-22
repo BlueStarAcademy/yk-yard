@@ -26,6 +26,7 @@ export async function POST(request: Request) {
     );
   }
 
+  let createdUserId: string | undefined;
   try {
     const exists = await prisma.user.findUnique({ where: { loginId } });
     if (exists) {
@@ -39,10 +40,16 @@ export async function POST(request: Request) {
         passwordHash: await bcrypt.hash(password, 10),
       },
     });
+    createdUserId = user.id;
     await ensureYard(user.id);
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error("[signup]", err);
+    if (createdUserId) {
+      await prisma.user.delete({ where: { id: createdUserId } }).catch((deleteErr) => {
+        console.error("[signup] rollback", deleteErr);
+      });
+    }
     return NextResponse.json(
       { error: "기지 생성에 실패했습니다. 잠시 후 다시 시도해 주세요." },
       { status: 500 },

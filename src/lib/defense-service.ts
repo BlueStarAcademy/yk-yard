@@ -14,6 +14,7 @@ import {
   START_GOLD,
   buildDefenseMachine,
   defenseReward,
+  isFieldBuffId,
   officeMaxHp,
   simulateDefense,
   type DefenseAction,
@@ -150,8 +151,8 @@ export async function finishDefense(
       if (action.type === "replace" && slotOk(action.slot)) {
         return [{ atMs, type: "replace", slot: action.slot }];
       }
-      if (action.type === "strengthen") {
-        return [{ atMs, type: "strengthen" }];
+      if (action.type === "strengthen" && typeof action.buffId === "string" && isFieldBuffId(action.buffId)) {
+        return [{ atMs, type: "strengthen", buffId: action.buffId }];
       }
       if (action.type === "callBoss") {
         return [{ atMs, type: "callBoss" }];

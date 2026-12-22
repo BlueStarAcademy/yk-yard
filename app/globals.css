@@ -113,8 +113,37 @@ body {
   max-height: min(62dvh, 560px);
 }
 
+.yk-mission-panel {
+  max-height: min(68dvh, 620px);
+}
+
+.yk-mission-card {
+  border: 2px solid #1f2937;
+  border-radius: 14px;
+  padding: 10px;
+  background: rgba(255, 251, 235, 0.95);
+}
+
+.yk-mission-card.is-active {
+  border-color: var(--yk-red);
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.15);
+}
+
+.yk-mission-card.is-done {
+  opacity: 0.72;
+}
+
+.yk-mission-card.is-locked {
+  opacity: 0.55;
+}
+
 .yk-machine-panel {
-  max-height: min(46dvh, 420px);
+  max-height: min(52dvh, 480px);
+}
+
+.yk-tower-modal {
+  max-height: min(55dvh, 420px);
+  overflow-y: auto;
 }
 
 .yk-gear-grid {
@@ -146,6 +175,11 @@ body {
   display: block;
   font-size: 11px;
   font-weight: 800;
+}
+
+.yk-gear-slot.is-on {
+  border-color: #f59e0b;
+  box-shadow: inset 0 0 0 2px rgba(245, 158, 11, 0.45);
 }
 
 .yk-shop-card p {

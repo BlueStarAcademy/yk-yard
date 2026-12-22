@@ -173,6 +173,25 @@ type YardState = {
     perfectWindow: number;
   }>;
   unlockedBrands: Array<{ id: string; brandKo: string; brandEn: string; category: string; blurb: string }>;
+  fleet: Array<{
+    id: string;
+    brandKo: string;
+    brandEn: string;
+    category: string;
+    blurb: string;
+    owned: boolean;
+  }>;
+  missions: Array<{
+    id: string;
+    title: string;
+    summary: string;
+    completed: boolean;
+    ready: boolean;
+    active: boolean;
+    locked: boolean;
+    requirements: Array<{ label: string; met: boolean }>;
+    unlockBrand: { id: string; brandKo: string; brandEn: string; category: string } | null;
+  }>;
   nextBuild: BuildingId | null;
   unlockableRegion: RegionId | null;
   camera: {
@@ -225,6 +244,8 @@ export function YardClient({ nickname }: { nickname: string }) {
   const [celebrate, setCelebrate] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [shopOpen, setShopOpen] = useState(false);
+  const [missionsOpen, setMissionsOpen] = useState(false);
+  const [selectedMachineId, setSelectedMachineId] = useState<string | null>(null);
   const [unlocking, setUnlocking] = useState(false);
   const [cameraCue, setCameraCue] = useState<CameraCue | null>(null);
   const [revealRegion, setRevealRegion] = useState<string | null>(null);
@@ -417,6 +438,16 @@ export function YardClient({ nickname }: { nickname: string }) {
     return state.regions.find((r) => r.id === state.unlockableRegion) ?? null;
   }, [state]);
 
+  const selectedMachine = useMemo(() => {
+    if (!state || !selectedMachineId) return null;
+    return state.machines.find((machine) => machine.brandId === selectedMachineId) ?? null;
+  }, [selectedMachineId, state]);
+
+  const activeMission = useMemo(() => {
+    if (!state?.missions?.length) return null;
+    return state.missions.find((mission) => mission.active) ?? null;
+  }, [state]);
+
   async function post(url: string, body?: unknown) {
     setError("");
     const res = await fetch(url, {
@@ -466,6 +497,7 @@ export function YardClient({ nickname }: { nickname: string }) {
     if (!equipped && !spare) {
       showToast("상점에서 먼저 구매하세요");
       setShopOpen(true);
+      setMissionsOpen(false);
       return;
     }
     const data = await post("/api/yard/gear", {
@@ -474,6 +506,22 @@ export function YardClient({ nickname }: { nickname: string }) {
       action: equipped ? "unequip" : "equip",
     });
     if (data) applyState(data as YardState);
+  }
+
+  async function claimMission(missionId: string) {
+    const data = await post("/api/missions/claim", { missionId });
+    if (!data) return;
+    applyState(data as YardState);
+    const mission = (data as YardState).missions?.find((item) => item.id === missionId);
+    const unlock = mission?.unlockBrand;
+    setCelebrate(true);
+    window.setTimeout(() => setCelebrate(false), 900);
+    showToast(
+      unlock
+        ? `미션 완료 · ${unlock.brandKo} ${unlock.category} 해제!`
+        : "미션 완료 · YK건기 라인업을 완성했습니다",
+    );
+    if (unlock) setSelectedMachineId(unlock.id);
   }
 
   async function collect(kind: CollectKind) {
@@ -775,6 +823,163 @@ export function YardClient({ nickname }: { nickname: string }) {
           </div>
         ) : null}
 
+        {missionsOpen ? (
+          <div className="yk-panel yk-mission-panel mb-2 overflow-y-auto px-3 py-3">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="text-lg font-black">기지 미션</h2>
+                <p className="text-xs text-slate-700">미션을 깨면 다음 중장비가 해제됩니다</p>
+              </div>
+              <button className="text-sm font-black" type="button" onClick={() => setMissionsOpen(false)}>
+                닫기
+              </button>
+            </div>
+            <div className="mt-2 grid gap-2">
+              {(state.missions ?? []).map((mission) => (
+                <div
+                  key={mission.id}
+                  className={`yk-mission-card${mission.active ? " is-active" : ""}${
+                    mission.completed ? " is-done" : ""
+                  }${mission.locked ? " is-locked" : ""}`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-black">{mission.title}</p>
+                      <p className="text-[11px] text-slate-700">{mission.summary}</p>
+                    </div>
+                    <span className="text-[10px] font-black text-slate-600">
+                      {mission.completed ? "완료" : mission.ready ? "수령" : mission.locked ? "잠김" : "진행"}
+                    </span>
+                  </div>
+                  {mission.unlockBrand ? (
+                    <p className="mt-1 text-[11px] font-bold text-[var(--yk-blue)]">
+                      보상 · {mission.unlockBrand.brandKo} {mission.unlockBrand.category}
+                    </p>
+                  ) : (
+                    <p className="mt-1 text-[11px] font-bold text-[var(--yk-blue)]">보상 · 라인업 완성</p>
+                  )}
+                  <ul className="mt-1 grid gap-0.5">
+                    {mission.requirements.map((req) => (
+                      <li
+                        key={req.label}
+                        className={`text-[11px] font-bold${req.met ? " text-emerald-700" : " text-slate-600"}`}
+                      >
+                        {req.met ? "✓" : "○"} {req.label}
+                      </li>
+                    ))}
+                  </ul>
+                  {mission.active ? (
+                    <button
+                      type="button"
+                      className="yk-btn yk-btn-red mt-2 w-full text-sm"
+                      disabled={!mission.ready}
+                      onClick={() => void claimMission(mission.id)}
+                    >
+                      {mission.ready ? "미션 완료 · 중장비 해제" : "조건 진행 중"}
+                    </button>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+            <div className="mt-3 border-t-2 border-slate-800 pt-2">
+              <p className="text-xs font-black">보유 중장비</p>
+              <div className="mt-1 grid grid-cols-2 gap-1">
+                {(state.fleet ?? state.unlockedBrands).map((brand) => (
+                  <button
+                    key={brand.id}
+                    type="button"
+                    className="yk-btn text-[11px]"
+                    disabled={"owned" in brand ? !brand.owned : false}
+                    onClick={() => {
+                      setMissionsOpen(false);
+                      setShopOpen(false);
+                      setSelected(null);
+                      setSelectedMachineId(brand.id);
+                    }}
+                  >
+                    {brand.brandKo}
+                    <br />
+                    {brand.category}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {error ? <p className="mt-1 text-sm font-bold text-red-700">{error}</p> : null}
+          </div>
+        ) : null}
+
+        {selectedMachine ? (
+          <div className="yk-panel yk-machine-panel mb-2 overflow-y-auto px-4 py-3">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="text-lg font-black">
+                  {selectedMachine.brandKo} {selectedMachine.category}
+                </h2>
+                <p className="text-xs text-slate-700">
+                  {selectedMachine.brandEn} · {selectedMachine.blurb}
+                </p>
+              </div>
+              <button
+                className="text-sm font-black"
+                type="button"
+                onClick={() => setSelectedMachineId(null)}
+              >
+                닫기
+              </button>
+            </div>
+            <p className="mt-2 text-xs font-black">장비 장착</p>
+            <div className="yk-gear-grid mt-1">
+              {selectedMachine.slots.map((slot) => (
+                <button
+                  key={slot.gearId}
+                  type="button"
+                  className={`yk-gear-slot${slot.equippedId ? " is-on" : ""}`}
+                  onClick={() =>
+                    void toggleGear(
+                      selectedMachine.brandId,
+                      slot.gearId,
+                      Boolean(slot.equippedId),
+                      Boolean(slot.spareId),
+                    )
+                  }
+                >
+                  <Image src={slot.image} alt={slot.name} width={96} height={64} />
+                  <span>{slot.equippedId ? `${slot.name} 장착` : slot.name}</span>
+                </button>
+              ))}
+            </div>
+            <p className="mt-2 text-xs font-black">부품 업그레이드</p>
+            <div className="mt-1 grid gap-2">
+              {selectedMachine.parts.map((part) => (
+                <button
+                  key={part.id}
+                  className="yk-btn w-full text-sm"
+                  type="button"
+                  disabled={part.max || Boolean(part.upgradingUntil)}
+                  onClick={() => void upgradePart(selectedMachine.brandId, part.id)}
+                >
+                  {part.upgradingUntil
+                    ? `${PART_LABEL[part.id]} 강화 중 · ${Math.max(0, Math.ceil((Date.parse(part.upgradingUntil) - now) / 1000))}초`
+                    : part.max
+                      ? `${PART_LABEL[part.id]} 최대`
+                      : `${PART_LABEL[part.id]} Lv${part.level} · ${part.costLabel}`}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              className="yk-btn mt-2 w-full text-sm"
+              onClick={() => {
+                setSelectedMachineId(null);
+                setShopOpen(true);
+              }}
+            >
+              장비 상점 열기
+            </button>
+            {error ? <p className="mt-1 text-sm font-bold text-red-700">{error}</p> : null}
+          </div>
+        ) : null}
+
         {shopOpen ? (
           <div className="yk-panel yk-shop-panel mb-2 overflow-y-auto px-3 py-3">
             <div className="flex items-start justify-between gap-2">
@@ -812,9 +1017,24 @@ export function YardClient({ nickname }: { nickname: string }) {
         <div className="yk-game-actions">
           <button
             type="button"
-            className="yk-btn col-span-2"
+            className="yk-btn"
             onClick={() => {
               setSelected(null);
+              setSelectedMachineId(null);
+              setShopOpen(false);
+              setMissionsOpen((open) => !open);
+            }}
+          >
+            미션
+            {activeMission?.ready ? " · 수령" : ""}
+          </button>
+          <button
+            type="button"
+            className="yk-btn"
+            onClick={() => {
+              setSelected(null);
+              setSelectedMachineId(null);
+              setMissionsOpen(false);
               setShopOpen((open) => !open);
             }}
           >

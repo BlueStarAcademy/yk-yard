@@ -51,6 +51,7 @@ export function DefenseClient() {
   const [error, setError] = useState("");
   const [shopSlot, setShopSlot] = useState<number | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
+  const [infoSlot, setInfoSlot] = useState<number | null>(null);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
   const [hint, setHint] = useState("빈 칸을 누른 뒤 보유 중장비를 구매해 배치하세요");
   const battleRef = useRef<DefenseBattle | null>(null);
@@ -173,9 +174,11 @@ export function DefenseClient() {
     if (occupant) {
       setShopSlot(null);
       setSelectedSlot(slot);
-      setHint(`${occupant.brandKo} ${LEVEL_NAMES[occupant.level]} · ${occupant.skill} · 같은 장비끼리 끌어 합성하거나 다이아로 교체·강화`);
+      setInfoSlot(slot);
+      setHint(`${occupant.brandKo} ${LEVEL_NAMES[occupant.level]} · ${occupant.skill}`);
       return;
     }
+    setInfoSlot(null);
     setSelectedSlot(slot);
     setShopSlot(slot);
     setHint(`${slot + 1}번 칸 · 보유 중장비를 골라 골드로 구매하세요`);
@@ -241,6 +244,10 @@ export function DefenseClient() {
 
   const roadSegments = defenseRoadSegments();
   const selectedUnit = battle?.units.find((unit) => unit.slot === selectedSlot);
+  const infoUnit = battle?.units.find((unit) => unit.slot === infoSlot);
+  const infoCatalog = infoUnit
+    ? battle?.catalog.find((item) => item.brandId === infoUnit.brandId)
+    : null;
 
   return (
     <main className="relative mx-auto h-dvh w-full max-w-md overflow-hidden bg-[#d7c4a3]">
@@ -426,6 +433,80 @@ export function DefenseClient() {
         </div>
         <p className="mt-1 pl-12 pr-1 text-center text-[11px] font-bold leading-tight text-slate-800">{hint}</p>
       </div>
+
+      {infoUnit && !result ? (
+        <div className="absolute inset-0 z-20 grid place-items-end bg-black/35 p-3 pb-28">
+          <div className="yk-panel yk-tower-modal w-full px-4 py-4">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="text-[10px] font-black text-[var(--yk-red)]">배치 중장비</p>
+                <h2 className="text-xl font-black">
+                  {infoUnit.brandKo} · {LEVEL_NAMES[infoUnit.level]}
+                </h2>
+                <p className="text-xs text-slate-700">
+                  {infoUnit.brandId.toUpperCase()} · {infoCatalog?.category ?? "장비"}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="text-sm font-black"
+                onClick={() => setInfoSlot(null)}
+              >
+                닫기
+              </button>
+            </div>
+            <div className="mt-2 grid grid-cols-2 gap-2 text-xs font-bold">
+              <p>공격력 {Math.round((infoCatalog?.power ?? 0) + (infoUnit.level - 1) * 2)}</p>
+              <p>사거리 {((infoCatalog?.reach ?? 0) + (infoUnit.level - 1) * 0.8).toFixed(1)}</p>
+              <p>
+                공격 주기{" "}
+                {(
+                  Math.max(280, (infoCatalog?.intervalMs ?? 900) - (infoUnit.level - 1) * 35) / 1000
+                ).toFixed(2)}
+                초
+              </p>
+              <p>칸 {infoUnit.slot + 1}번</p>
+            </div>
+            <p className="mt-2 text-sm font-bold">특수능력 · {infoUnit.skill}</p>
+            <p className="text-xs text-slate-700">
+              {infoCatalog?.strongAt ? `${infoCatalog.strongAt}에 강함` : "전 구간 균형형"}
+              {" · "}스킬 위력 {(infoCatalog?.skillPower ?? 1).toFixed(2)}
+            </p>
+            <div className="mt-2 grid grid-cols-2 gap-1 text-[11px] font-bold text-slate-700">
+              <span>엔진 {infoCatalog?.parts.engine ?? 1}</span>
+              <span>유압 {infoCatalog?.parts.hydraulics ?? 1}</span>
+              <span>작업장치 {infoCatalog?.parts.attachment ?? 1}</span>
+              <span>주행부 {infoCatalog?.parts.drive ?? 1}</span>
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                className="yk-btn text-xs"
+                onClick={() => {
+                  diamondAction("replace");
+                  setInfoSlot(selectedSlot);
+                }}
+              >
+                교체 · 다이아 {REPLACE_COST}
+              </button>
+              <button
+                type="button"
+                className="yk-btn text-xs"
+                disabled={infoUnit.level >= MATCH_LEVEL_MAX}
+                onClick={() => {
+                  diamondAction("strengthen");
+                  setInfoSlot(selectedSlot);
+                }}
+              >
+                강화 · 다이아 {STRENGTHEN_COST}
+              </button>
+            </div>
+            <p className="mt-2 text-[11px] font-bold text-slate-600">
+              같은 레벨·같은 장비를 끌어다 놓으면 합성됩니다
+            </p>
+          </div>
+        </div>
+      ) : null}
 
       {error ? (
         <div className="absolute inset-0 z-30 grid place-items-center bg-black/45 p-4">

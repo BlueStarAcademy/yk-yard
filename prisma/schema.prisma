@@ -43,6 +43,7 @@ model Yard {
   layoutMigrated     Boolean    @default(false)
   resourcesMigrated  Boolean    @default(false)
   partsMigrated      Boolean    @default(false)
+  completedMissions  String[]   @default([])
   stamina            Int        @default(24)
   staminaAt          DateTime   @default(now())
   tickets            Int        @default(5)

@@ -96,6 +96,14 @@ type YardState = {
     cost: Cost;
     costLabel: string;
     affordable: boolean;
+    reqs: Array<{
+      buildingId: BuildingId;
+      name: string;
+      minLevel: number;
+      current: number;
+      met: boolean;
+    }>;
+    reqsMet: boolean;
     durationMs: number;
     upgradingUntil: string | null;
     preview: Preview | null;
@@ -837,14 +845,39 @@ export function YardClient({ nickname }: { nickname: string }) {
               {selectedBuilding.built ? `레벨 ${selectedBuilding.level}` : "빈 기초"}
             </p>
             {preview ? <Compare preview={preview} /> : null}
+            {selectedBuilding.built && selectedBuilding.reqs.length > 0 ? (
+              <ul className="mt-2 grid gap-1 text-xs">
+                <li className="font-black text-slate-800">연계 조건</li>
+                {selectedBuilding.reqs.map((req) => (
+                  <li
+                    key={req.buildingId}
+                    className={req.met ? "font-bold text-emerald-800" : "font-bold text-amber-800"}
+                  >
+                    {req.met ? "충족" : "필요"} · {req.name} Lv{req.minLevel}
+                    <span className="ml-1 font-semibold text-slate-600">
+                      (현재 {req.current > 0 ? `Lv${req.current}` : "미건설"})
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             {selectedBuilding.upgradingUntil ? (
               <p className="text-sm">
                 {selectedBuilding.constructing ? "건설 중" : "업그레이드 중"} ·{" "}
                 {Math.max(0, Math.ceil((Date.parse(selectedBuilding.upgradingUntil) - now) / 1000))}초
               </p>
             ) : selectedBuilding.built ? (
-              <button className="yk-btn mt-2 w-full" type="button" onClick={() => void upgrade()}>
-                업그레이드 · {selectedBuilding.costLabel}
+              <button
+                className="yk-btn mt-2 w-full"
+                type="button"
+                disabled={!selectedBuilding.affordable || !selectedBuilding.reqsMet}
+                onClick={() => void upgrade()}
+              >
+                {!selectedBuilding.reqsMet
+                  ? "연계 조건 미충족"
+                  : !selectedBuilding.affordable
+                    ? `재료 부족 · ${selectedBuilding.costLabel}`
+                    : `업그레이드 · ${selectedBuilding.costLabel}`}
               </button>
             ) : (
               <button className="yk-btn yk-btn-red mt-2 w-full" type="button" onClick={() => void build()}>

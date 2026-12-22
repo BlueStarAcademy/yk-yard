@@ -174,6 +174,81 @@ export function upgradeDurationMs(buildingId: BuildingId, level: number) {
   return Math.round(base * level ** 1.2);
 }
 
+/** 다른 건물이 최소 이 레벨이어야 업그레이드 가능 */
+export type BuildingLevelReq = {
+  buildingId: BuildingId;
+  minLevel: number;
+};
+
+export type BuildingLevelSnapshot = Record<BuildingId, { built: boolean; level: number }>;
+
+/**
+ * 현재 레벨에서 다음 레벨로 올릴 때 필요한 다른 건물 최소 레벨.
+ * 사무소가 기지 급수를 이끌고, 창고·정비·격납고가 뒤를 따라오는 구조.
+ */
+export function upgradeLevelReqs(buildingId: BuildingId, level: number): BuildingLevelReq[] {
+  const next = level + 1;
+
+  if (buildingId === "office") {
+    // 사무소 2+: 창고가 한 발 뒤따라와야 보관 인프라가 받쳐 줌
+    if (next >= 2) return [{ buildingId: "warehouse", minLevel: next - 1 }];
+    return [];
+  }
+  if (buildingId === "warehouse") {
+    // 창고는 사무소가 같거나 한 단계 앞서야 함
+    return [{ buildingId: "office", minLevel: next }];
+  }
+  if (buildingId === "workshop") {
+    return [
+      { buildingId: "office", minLevel: next },
+      { buildingId: "warehouse", minLevel: Math.max(1, next - 1) },
+    ];
+  }
+  // hangar
+  return [
+    { buildingId: "office", minLevel: next },
+    { buildingId: "workshop", minLevel: Math.max(1, next - 1) },
+  ];
+}
+
+export function evaluateUpgradeReqs(
+  buildingId: BuildingId,
+  level: number,
+  snapshot: BuildingLevelSnapshot,
+) {
+  return upgradeLevelReqs(buildingId, level).map((req) => {
+    const other = snapshot[req.buildingId];
+    const current = other.built ? other.level : 0;
+    return {
+      buildingId: req.buildingId,
+      name: BUILDING_META[req.buildingId].name,
+      minLevel: req.minLevel,
+      current,
+      met: current >= req.minLevel,
+    };
+  });
+}
+
+export function upgradeReqsMet(
+  buildingId: BuildingId,
+  level: number,
+  snapshot: BuildingLevelSnapshot,
+) {
+  return evaluateUpgradeReqs(buildingId, level, snapshot).every((req) => req.met);
+}
+
+export function formatUnmetUpgradeReqs(
+  buildingId: BuildingId,
+  level: number,
+  snapshot: BuildingLevelSnapshot,
+) {
+  const unmet = evaluateUpgradeReqs(buildingId, level, snapshot).filter((req) => !req.met);
+  if (!unmet.length) return null;
+  return unmet
+    .map((req) => `${req.name} Lv${req.minLevel} 필요 (현재 ${req.current || "미건설"})`)
+    .join(" · ");
+}
+
 export function excavatorUpgradeCost(level: number): Cost {
   const dirt = Math.round(16 * level ** 1.4);
   if (level <= 1) return cost(dirt);

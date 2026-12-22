@@ -32,8 +32,10 @@ import {
   buildCost,
   buildDurationMs,
   collectorCap,
+  evaluateUpgradeReqs,
   excavatorUpgradeCost,
   excavatorUpgradeDurationMs,
+  formatUnmetUpgradeReqs,
   gravelRatePerSec,
   idleRatePerSec,
   isJobId,
@@ -47,7 +49,9 @@ import {
   upgradeCost,
   upgradeDurationMs,
   upgradePreview,
+  upgradeReqsMet,
   warehouseCap,
+  type BuildingLevelSnapshot,
 } from "./balance";
 import { BRAND_LINEUP } from "./company";
 import {
@@ -203,6 +207,15 @@ async function yardBusy(yard: Yard) {
   if (busy(yard)) return true;
   const machines = await loadMachines(yard.id);
   return machines.some((machine) => machine.upgradeAt);
+}
+
+function buildingLevelSnapshot(yard: Yard): BuildingLevelSnapshot {
+  return {
+    office: { built: yard.officeBuilt, level: yard.officeLevel },
+    hangar: { built: yard.hangarBuilt, level: yard.hangarLevel },
+    workshop: { built: yard.workshopBuilt, level: yard.workshopLevel },
+    warehouse: { built: yard.warehouseBuilt, level: yard.warehouseLevel },
+  };
 }
 
 function assertAfford(yard: Yard, need: Cost) {
@@ -677,6 +690,9 @@ export async function getYardState(userId: string) {
       const level = yard[levelField[id]];
       const constructing = Boolean(yard[upgradeField[id]]) && !built;
       const need = gatedCost(built ? upgradeCost(id, level) : buildCost(id), yard);
+      const levels = buildingLevelSnapshot(yard);
+      const reqs = built ? evaluateUpgradeReqs(id, level, levels) : [];
+      const reqsMet = built ? upgradeReqsMet(id, level, levels) : true;
       return {
         id,
         built,
@@ -685,6 +701,8 @@ export async function getYardState(userId: string) {
         cost: need,
         costLabel: formatCost(need),
         affordable: canAfford(stock, need),
+        reqs,
+        reqsMet,
         durationMs: built ? upgradeDurationMs(id, level) : buildDurationMs(id),
         upgradingUntil: yard[upgradeField[id]]?.toISOString() ?? null,
         preview: built ? upgradePreview(powerIn, id) : null,
@@ -860,6 +878,10 @@ export async function startUpgrade(userId: string, buildingId: BuildingId) {
     throw new Error("다른 건설이 끝난 뒤 시작할 수 있습니다.");
   }
   const level = yard[levelField[buildingId]];
+  const unmet = formatUnmetUpgradeReqs(buildingId, level, buildingLevelSnapshot(yard));
+  if (unmet) {
+    throw new Error(`연계 조건 미충족 · ${unmet}`);
+  }
   const need = gatedCost(upgradeCost(buildingId, level), yard);
   assertAfford(yard, need);
   const ends = new Date(Date.now() + upgradeDurationMs(buildingId, level));

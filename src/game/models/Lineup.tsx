@@ -1,7 +1,7 @@
 "use client";
 
-import { Html } from "@react-three/drei";
 import { PALETTE } from "../look/palette";
+import { CanvasHtml } from "../yard/CanvasHtml";
 import { ChunkyTracks, ChunkyWheel, CuteCab, FaceFront, SoftBox } from "./CuteBits";
 import { Excavator } from "./Excavator";
 import { ToonMat } from "./ToonMat";
@@ -136,9 +136,9 @@ export function BrandMachine({
         </>
       ) : null}
       {labeled ? (
-        <Html position={[0, 1.5, 0]} center sprite zIndexRange={[4, 1]}>
+        <CanvasHtml position={[0, 1.5, 0]} center pointerEvents="none">
           <div className="yk-lineup-tag">{look.label}</div>
-        </Html>
+        </CanvasHtml>
       ) : null}
     </group>
   );

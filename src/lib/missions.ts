@@ -101,7 +101,7 @@ export const MISSIONS: MissionDef[] = [
   {
     id: "wirtgen-job",
     title: "골재·철근 현장",
-    summary: "정비동 3레벨과 골재 파쇄·철근 적재를 완료하세요.",
+    summary: "정비동 3레벨과 밭길 달리기·출동 퍼즐을 완료하세요.",
     unlockBrand: "voegle",
     requires: [
       { type: "brandOwned", brandId: "wirtgen" },
@@ -327,14 +327,14 @@ export function requirementLabel(req: MissionRequirement): string {
       return `장비 ${req.count}종 수집`;
     case "jobCleared":
       return req.jobId === "crush-gravel"
-        ? "골재 파쇄 완료"
+        ? "밭길만 달리자 완료"
         : req.jobId === "load-dirt"
-          ? "흙 싣기 완료"
+          ? "신의 한 삽 완료"
           : req.jobId === "stack-steel"
-            ? "철근 적재 완료"
+            ? "출동 좀 합시다 완료"
             : "현장 완료";
     case "allJobsCleared":
-      return "흙·골재·철근 현장 모두 완료";
+      return "미니게임 현장 모두 완료";
     case "outerOpen":
       return "외곽 부지 개방";
     case "defenseWaves":

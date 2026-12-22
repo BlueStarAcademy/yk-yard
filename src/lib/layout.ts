@@ -40,7 +40,7 @@ export const REGION_META: Record<
     center: [0.2, 13.4],
     bounds: { minX: -9.2, maxX: 9.2, minZ: 8.4, maxZ: 19.2 },
     unlockCost: cost(15),
-    opens: ["YK 정비동 기초", "골재 더미", "골재 파쇄 현장"],
+    opens: ["YK 정비동 기초", "골재 더미", "밭길만 달리자"],
     foundation: "workshop",
   },
   hangar: {
@@ -50,7 +50,7 @@ export const REGION_META: Record<
     center: [14.2, 0.6],
     bounds: { minX: 9.6, maxX: 20.4, minZ: -8.2, maxZ: 8.6 },
     unlockCost: cost(14, 8),
-    opens: ["브랜드 격납고 기초", "철근 야적", "철근 적재 현장"],
+    opens: ["브랜드 격납고 기초", "철근 야적", "출동 좀 합시다"],
     foundation: "hangar",
   },
   outer: {
@@ -199,14 +199,21 @@ export function worldBounds() {
   return unlockedBounds(REGION_IDS);
 }
 
+/** 2D 기지 맵 줌. 작을수록 더 멀리 보인다. */
+export const YARD_ZOOM = {
+  min: 0.58,
+  max: 1.72,
+  default: 0.9,
+} as const;
+
 export function cameraLimits(regions: readonly string[]) {
   const b = unlockedBounds(regions);
   const span = Math.max(b.maxX - b.minX, b.maxZ - b.minZ);
   const peek = worldBounds();
   return {
     minDistance: 9.5,
-    maxDistance: Math.min(96, 44 + span * 1.45),
-    defaultDistance: Math.min(68, 38 + span * 1.02),
+    maxDistance: Math.min(156, 86 + span * 2.05),
+    defaultDistance: Math.min(98, 56 + span * 1.35),
     pan: {
       minX: peek.minX - 1.4,
       maxX: peek.maxX + 1.4,

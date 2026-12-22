@@ -1,0 +1,146 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { RUNNER_LIMIT_MS, buildRunnerCourse, type RunnerItem } from "@/src/game/play/runner";
+import { FARM_LAYOUT, PLAN_ART, PLAN_FARM, boxStyle } from "@/src/game/play/plan";
+import { PlanPause, PlanSprite, PlanStage } from "./PlanChrome";
+import { usePlayClock } from "./usePlayClock";
+
+const HAY_ART = [PLAN_ART.farmHay, PLAN_ART.farmHayB, PLAN_ART.farmHayC];
+
+function itemSrc(item: RunnerItem) {
+  if (item.kind === "rock") return PLAN_ART.farmRock;
+  if (item.kind === "gate") return PLAN_ART.farmGate;
+  return HAY_ART[item.id % HAY_ART.length];
+}
+
+function laneX(lane: number, depth: number) {
+  const near = [31, 50, 69];
+  const far = [43, 50, 57];
+  return far[lane] + (near[lane] - far[lane]) * (1 - depth);
+}
+
+export function RunnerGame({
+  onDone,
+}: {
+  onDone: (result: { loads: number; score: number; clearedMs: number; label: string }) => void;
+}) {
+  const course = useRef<RunnerItem[]>(buildRunnerCourse());
+  const [paused, setPaused] = useState(false);
+  const { elapsed, elapsedRef } = usePlayClock(paused);
+  const [lane, setLane] = useState<0 | 1 | 2>(1);
+  const [hay, setHay] = useState(0);
+  const [hits, setHits] = useState(0);
+  const [seen, setSeen] = useState<number[]>([]);
+  const laneRef = useRef<0 | 1 | 2>(1);
+  const hayRef = useRef(0);
+  const hitsRef = useRef(0);
+  const judged = useRef(new Set<number>());
+  const startX = useRef<number | null>(null);
+  const done = useRef(false);
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
+
+  function finish() {
+    if (done.current) return;
+    done.current = true;
+    onDone({
+      loads: hayRef.current,
+      score: hayRef.current,
+      clearedMs: elapsedRef.current,
+      label: `건초 ${hayRef.current}개`,
+    });
+  }
+
+  useEffect(() => {
+    if (paused || done.current) return;
+    const now = elapsed;
+    for (const item of course.current) {
+      if (judged.current.has(item.id) || now < item.atMs) continue;
+      judged.current.add(item.id);
+      setSeen((current) => [...current, item.id]);
+      if (item.lane !== laneRef.current) continue;
+      if (item.kind === "hay") {
+        hayRef.current += 1;
+        setHay(hayRef.current);
+      } else {
+        hitsRef.current += 1;
+        hayRef.current = Math.max(0, hayRef.current - 5);
+        setHits(hitsRef.current);
+        setHay(hayRef.current);
+      }
+    }
+    if (now >= RUNNER_LIMIT_MS) finish();
+  }, [elapsed, paused]);
+
+  function shift(dir: -1 | 1) {
+    if (pausedRef.current) return;
+    const next = Math.max(0, Math.min(2, laneRef.current + dir)) as 0 | 1 | 2;
+    laneRef.current = next;
+    setLane(next);
+  }
+
+  const visible = course.current.filter((item) => item.atMs > elapsed - 200 && item.atMs < elapsed + 2200);
+  const restHay = elapsed < 700;
+  const rigLeft = 18 + (lane - 1) * 17;
+
+  return (
+    <PlanStage
+      bg={PLAN_ART.farmPlay}
+      className="yk-plan-farm"
+      onPointerDown={(event) => {
+        startX.current = event.clientX;
+      }}
+      onPointerUp={(event) => {
+        if (startX.current == null) return;
+        const dx = event.clientX - startX.current;
+        startX.current = null;
+        if (Math.abs(dx) < 24) return;
+        shift(dx > 0 ? 1 : -1);
+      }}
+    >
+      <span className="yk-plan-cover is-farm-time">{Math.ceil(Math.max(0, RUNNER_LIMIT_MS - elapsed) / 1000)}초</span>
+      <span className="yk-plan-cover is-farm-hay">건초 {hay}개</span>
+      {restHay ? (
+        <>
+          <PlanSprite src={PLAN_ART.farmHay} style={boxStyle(FARM_LAYOUT.hay, PLAN_FARM)} />
+          <PlanSprite src={PLAN_ART.farmHayB} style={boxStyle(FARM_LAYOUT.hayB, PLAN_FARM)} />
+          <PlanSprite src={PLAN_ART.farmHayC} style={boxStyle(FARM_LAYOUT.hayC, PLAN_FARM)} />
+          <PlanSprite src={PLAN_ART.farmRock} style={boxStyle(FARM_LAYOUT.rock, PLAN_FARM)} />
+          <PlanSprite src={PLAN_ART.farmGate} style={boxStyle(FARM_LAYOUT.gate, PLAN_FARM)} />
+        </>
+      ) : null}
+      {visible.map((item) => {
+        const depth = Math.max(0, Math.min(1, (item.atMs - elapsed) / 2200));
+        const width = item.kind === "gate" ? 18 - depth * 10 : item.kind === "rock" ? 8 - depth * 4 : 16 - depth * 9;
+        const height = item.kind === "gate" ? 12 - depth * 6 : item.kind === "rock" ? 5 - depth * 2.4 : 10 - depth * 5.5;
+        return (
+          <img
+            key={item.id}
+            className={`yk-plan-sprite yk-farm-piece is-${item.kind}${seen.includes(item.id) ? " is-hit" : ""}`}
+            src={itemSrc(item)}
+            alt=""
+            draggable={false}
+            style={{
+              left: `${laneX(item.lane, depth)}%`,
+              top: `${22 + (1 - depth) * 52}%`,
+              width: `${width}%`,
+              height: `${height}%`,
+              zIndex: Math.round(8 + (1 - depth) * 10),
+            }}
+          />
+        );
+      })}
+      <PlanSprite
+        src={PLAN_ART.farmRig}
+        className="yk-farm-rig"
+        style={{
+          ...boxStyle(FARM_LAYOUT.rig, PLAN_FARM),
+          left: `${rigLeft}%`,
+        }}
+      />
+      <span className="yk-sr-only">충돌 {hits}</span>
+      <PlanPause paused={paused} onToggle={() => setPaused((value) => !value)} />
+    </PlanStage>
+  );
+}

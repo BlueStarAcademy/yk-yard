@@ -13,11 +13,12 @@ import type { CameraCue } from "@/src/game/yard/YardCamera";
 import type { SelectTarget } from "@/src/game/yard/YardCanvas";
 import Image from "next/image";
 import { BrandLogo } from "./BrandLogo";
+import { ProfileAvatar } from "./ProfileAvatar";
 import { RankingBoard } from "./RankingBoard";
-import { ResourceBar } from "./ResourceBar";
+import { CostIcons, GameIcon, IconCount } from "./GameIcon";
 
-const YardCanvas = dynamic(
-  () => import("@/src/game/yard/YardCanvas").then((mod) => mod.YardCanvas),
+const YardStage2D = dynamic(
+  () => import("@/src/game/yard/YardStage2D").then((mod) => mod.YardStage2D),
   { ssr: false },
 );
 
@@ -350,7 +351,13 @@ function liveCount(bank: number, lastAt: string, rate: number, cap: number, paus
   return Math.min(cap, bank + Math.max(0, extra));
 }
 
-export function YardClient({ nickname }: { nickname: string }) {
+export function YardClient({
+  nickname,
+  profileImage,
+}: {
+  nickname: string;
+  profileImage?: string | null;
+}) {
   const router = useRouter();
   const [state, setState] = useState<YardState | null>(null);
   const [selected, setSelected] = useState<SelectTarget | null>(null);
@@ -367,6 +374,7 @@ export function YardClient({ nickname }: { nickname: string }) {
   const [missionsOpen, setMissionsOpen] = useState(false);
   const [jobsOpen, setJobsOpen] = useState(false);
   const [rankingOpen, setRankingOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [missionHistoryOpen, setMissionHistoryOpen] = useState(false);
   const [selectedMachineId, setSelectedMachineId] = useState<string | null>(null);
   const [unlocking, setUnlocking] = useState(false);
@@ -578,6 +586,15 @@ export function YardClient({ nickname }: { nickname: string }) {
     }
   }, []);
 
+  useEffect(() => {
+    if (!menuOpen) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setMenuOpen(false);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menuOpen]);
+
   function finishGuide() {
     try {
       window.localStorage.setItem(GUIDE_KEY, "done");
@@ -694,6 +711,7 @@ export function YardClient({ nickname }: { nickname: string }) {
     setShopOpen(false);
     setMarketOpen(false);
     setRankingOpen(false);
+    setMenuOpen(false);
     setSelected(null);
     setSelectedMachineId(null);
   }
@@ -981,9 +999,9 @@ export function YardClient({ nickname }: { nickname: string }) {
   );
 
   return (
-    <main className="relative mx-auto h-dvh w-full max-w-md overflow-hidden bg-[#8ed0f0]">
+    <main className="relative mx-auto h-dvh w-full max-w-md overflow-hidden bg-[#4ebaf5]">
       <div className="absolute inset-0">
-        <YardCanvas
+        <YardStage2D
           yard={state.yard}
           idleFill={liveDirt / Math.max(1, state.idle.pileCap)}
           truckFill={liveTruck / Math.max(1, state.truck.pileCap)}
@@ -1029,6 +1047,7 @@ export function YardClient({ nickname }: { nickname: string }) {
               missionsOpen ||
               jobsOpen ||
               rankingOpen ||
+              menuOpen ||
               sheetOpen ||
               guideStep != null,
           )}
@@ -1036,111 +1055,194 @@ export function YardClient({ nickname }: { nickname: string }) {
         />
       </div>
 
-      <div className="yk-top-hud pointer-events-none absolute inset-x-0 top-0 p-3">
-        <div className="yk-hud pointer-events-auto px-3 py-2">
-          <div className="flex items-center justify-between gap-2">
-            <BrandLogo className="h-7 w-auto" />
-            <a
-              href={COMPANY.homepage}
-              target="_blank"
-              rel="noreferrer"
-              className="yk-home-link"
-            >
-              YK건기 홈페이지
-            </a>
+      <div className="yk-top-hud pointer-events-none absolute inset-x-0 top-0">
+        <header className="yk-play-header pointer-events-auto">
+          <div className="yk-play-profile">
+            <ProfileAvatar nickname={nickname} image={profileImage} />
+            <div className="yk-play-identity">
+              <strong>{nickname}</strong>
+              <span>소장</span>
+            </div>
           </div>
-          <div className="mt-1 flex items-end justify-between gap-2 text-xs font-black">
-            <div className="flex items-center gap-2">
-              <span>{nickname} 소장</span>
-              <button type="button" className="yk-rank-link" onClick={openRanking}>
-                랭킹
-              </button>
+          <button
+            type="button"
+            className={`yk-play-menu-btn${menuOpen ? " is-open" : ""}`}
+            aria-label={menuOpen ? "메뉴 닫기" : "메뉴"}
+            aria-expanded={menuOpen}
+            aria-controls="yk-play-menu"
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            <span />
+            <span />
+            <span />
+          </button>
+        </header>
+
+        {menuOpen ? (
+          <>
+            <button
+              type="button"
+              className="yk-play-menu-scrim pointer-events-auto"
+              aria-label="메뉴 닫기"
+              onClick={() => setMenuOpen(false)}
+            />
+            <nav id="yk-play-menu" className="yk-play-menu pointer-events-auto" aria-label="기지 메뉴">
+              <div className="yk-play-menu-brand">
+                <BrandLogo variant="white" className="h-6 w-auto" />
+              </div>
               <button
                 type="button"
-                className="yk-rank-link"
+                onClick={() => {
+                  setMenuOpen(false);
+                  openRanking();
+                }}
+              >
+                방어 랭킹
+              </button>
+              <a href={COMPANY.homepage} target="_blank" rel="noreferrer">
+                YK건기 홈페이지
+              </a>
+              <p className="yk-play-menu-note">
+                <GameIcon id="diamond" size={14} /> 다이아는 방어 보상 · 상자 · 즉시 완료
+              </p>
+              <button
+                type="button"
+                className="is-logout"
                 onClick={() => void signOut({ callbackUrl: "/login" })}
               >
                 로그아웃
               </button>
-            </div>
-            <div className="text-right text-[10px] text-slate-600">
-              흙 생산 {state.idle.ratePerMin}/분 {state.idle.paused ? "· 창고 가득" : ""}
-            </div>
-          </div>
-          <div className="yk-energy mt-1">
-            <span>
-              행동력 {state.energy.stamina}/{state.energy.staminaMax}
-              {state.energy.stamina < state.energy.staminaMax
-                ? ` · ${waitLabel(state.energy.staminaNextMs)}`
-                : ""}
+            </nav>
+          </>
+        ) : null}
+
+        <div className="yk-resource-hud pointer-events-auto" aria-label="보유 자원">
+          <div className="yk-res-group is-materials" aria-label="재료">
+            <span className="yk-res-slot">
+              <IconCount
+                id="dirt"
+                value={state.yard.dirt}
+                cap={state.yard.cap}
+                size={16}
+                label={`흙 ${state.yard.dirt}/${state.yard.cap}`}
+              />
             </span>
-            <span>
-              출동 티켓 {state.energy.tickets}/{state.energy.ticketMax}
-              {state.energy.tickets < state.energy.ticketMax
-                ? ` · ${waitLabel(state.energy.ticketNextMs)}`
-                : ""}
+            <span className="yk-res-slot">
+              <IconCount
+                id="gravel"
+                value={state.yard.gravel}
+                cap={state.yard.cap}
+                size={16}
+                label={`골재 ${state.yard.gravel}/${state.yard.cap}`}
+              />
+            </span>
+            <span className="yk-res-slot">
+              <IconCount
+                id="steel"
+                value={state.yard.steel}
+                cap={state.yard.cap}
+                size={16}
+                label={`철근 ${state.yard.steel}/${state.yard.cap}`}
+              />
             </span>
           </div>
-          <div className="mt-1">
-            <ResourceBar
-              dirt={state.yard.dirt}
-              gravel={state.yard.gravel}
-              steel={state.yard.steel}
-              cap={state.yard.cap}
-              gold={state.yard.gold ?? 0}
-              diamonds={state.yard.diamonds ?? 0}
-            />
-            <p className="mt-1 text-[10px] font-bold text-slate-600">
-              다이아 · 방어 보상 · 상자와 즉시 완료 · 미접속해도 유지
-            </p>
+          <div className="yk-res-group is-vitals" aria-label="행동력과 티켓">
+            <span className="yk-res-slot">
+              <IconCount
+                id="stamina"
+                value={state.energy.stamina}
+                cap={state.energy.staminaMax}
+                size={16}
+                label={`행동력 ${state.energy.stamina}/${state.energy.staminaMax}`}
+              />
+              <small>
+                {state.energy.stamina < state.energy.staminaMax
+                  ? waitLabel(state.energy.staminaNextMs)
+                  : "가득"}
+              </small>
+            </span>
+            <span className="yk-res-slot">
+              <IconCount
+                id="ticket"
+                value={state.energy.tickets}
+                cap={state.energy.ticketMax}
+                size={16}
+                label={`출동 티켓 ${state.energy.tickets}/${state.energy.ticketMax}`}
+              />
+              <small>
+                {state.energy.tickets < state.energy.ticketMax
+                  ? waitLabel(state.energy.ticketNextMs)
+                  : "가득"}
+              </small>
+            </span>
           </div>
-          {activeMission ? (
-            <button
-              type="button"
-              className={`yk-mission-strip mt-2${activeMission.ready ? " is-ready" : ""}`}
-              onClick={() => {
-                if (activeMission.ready) {
-                  void claimMission(activeMission.id);
-                  return;
-                }
-                goMissionJump(activeMission.nextJump);
-              }}
-            >
-              <span className="yk-mission-strip-eyebrow">
-                {activeMission.ready ? "미션 수령 가능" : "진행 중 미션"}
-              </span>
-              <span className="yk-mission-strip-title">{activeMission.title}</span>
-              <span className="yk-mission-strip-sub">
-                {activeMission.ready
-                  ? activeMission.unlockBrand
-                    ? `${activeMission.unlockBrand.brandKo} 해제 · 탭해서 수령`
-                    : "탭해서 수령"
-                  : activeMissionGap
-                    ? `다음 · ${activeMissionGap} · 탭해서 이동`
-                    : activeMission.summary}
-              </span>
-            </button>
-          ) : readyRepeat ? (
-            <button
-              type="button"
-              className={`yk-mission-strip mt-2${readyRepeat.ready ? " is-ready" : ""}`}
-              onClick={() => {
-                if (readyRepeat.ready) {
-                  void claimRepeat(readyRepeat.id);
-                  return;
-                }
-                setMissionsOpen(true);
-              }}
-            >
-              <span className="yk-mission-strip-eyebrow">
-                {readyRepeat.ready ? "반복 목표 수령 가능" : "반복 목표"}
-              </span>
-              <span className="yk-mission-strip-title">{readyRepeat.title}</span>
-              <span className="yk-mission-strip-sub">
-                {readyRepeat.current}/{readyRepeat.target} · {readyRepeat.rewardLabel} · 날짜와 상관없이 기다립니다
-              </span>
-            </button>
-          ) : null}
+          <div className="yk-res-group is-currency" aria-label="재화">
+            <span className="yk-res-slot is-gold">
+              <IconCount id="gold" value={state.yard.gold ?? 0} size={16} label={`골드 ${state.yard.gold ?? 0}`} />
+              <small>골드</small>
+            </span>
+            <span className="yk-res-slot is-diamond">
+              <IconCount
+                id="diamond"
+                value={state.yard.diamonds ?? 0}
+                size={16}
+                label={`다이아 ${state.yard.diamonds ?? 0}`}
+              />
+              <small>다이아</small>
+            </span>
+          </div>
+        </div>
+
+        <div className="yk-play-below">
+          <div className="yk-play-mission-slot pointer-events-auto">
+            {activeMission ? (
+              <button
+                type="button"
+                className={`yk-mission-strip${activeMission.ready ? " is-ready" : ""}`}
+                onClick={() => {
+                  if (activeMission.ready) {
+                    void claimMission(activeMission.id);
+                    return;
+                  }
+                  goMissionJump(activeMission.nextJump);
+                }}
+              >
+                <span className="yk-mission-strip-eyebrow">
+                  {activeMission.ready ? "미션 수령 가능" : "진행 중 미션"}
+                </span>
+                <span className="yk-mission-strip-title">{activeMission.title}</span>
+                <span className="yk-mission-strip-sub">
+                  {activeMission.ready
+                    ? activeMission.unlockBrand
+                      ? `${activeMission.unlockBrand.brandKo} 해제 · 탭해서 수령`
+                      : "탭해서 수령"
+                    : activeMissionGap
+                      ? `다음 · ${activeMissionGap} · 탭해서 이동`
+                      : activeMission.summary}
+                </span>
+              </button>
+            ) : readyRepeat ? (
+              <button
+                type="button"
+                className={`yk-mission-strip${readyRepeat.ready ? " is-ready" : ""}`}
+                onClick={() => {
+                  if (readyRepeat.ready) {
+                    void claimRepeat(readyRepeat.id);
+                    return;
+                  }
+                  setMissionsOpen(true);
+                }}
+              >
+                <span className="yk-mission-strip-eyebrow">
+                  {readyRepeat.ready ? "반복 목표 수령 가능" : "반복 목표"}
+                </span>
+                <span className="yk-mission-strip-title">{readyRepeat.title}</span>
+                <span className="yk-mission-strip-sub">
+                  {readyRepeat.current}/{readyRepeat.target} · {readyRepeat.rewardLabel} · 날짜와 상관없이 기다립니다
+                </span>
+              </button>
+            ) : null}
+          </div>
         </div>
       </div>
 
@@ -1215,7 +1317,11 @@ export function YardClient({ nickname }: { nickname: string }) {
                     ? `${PART_LABEL[part.id]} 강화 중 · ${Math.max(0, Math.ceil((Date.parse(part.upgradingUntil) - now) / 1000))}초`
                     : part.max
                       ? `${PART_LABEL[part.id]} 최대`
-                      : `${PART_LABEL[part.id]} Lv${part.level} · ${part.costLabel}`}
+                      : (
+                        <>
+                          {PART_LABEL[part.id]} Lv{part.level} · <CostIcons cost={part.cost} />
+                        </>
+                      )}
                 </button>
               ))}
             </div>
@@ -1273,9 +1379,15 @@ export function YardClient({ nickname }: { nickname: string }) {
                   disabled={!selectedBuilding.canRush}
                   onClick={() => void rushBuild()}
                 >
-                  {selectedBuilding.canRush
-                    ? `다이아로 즉시 완료 · ${selectedBuilding.rushDiamonds}`
-                    : `즉시 완료 · 다이아 ${selectedBuilding.rushDiamonds} 필요`}
+                  {selectedBuilding.canRush ? (
+                    <>
+                      즉시 완료 <GameIcon id="diamond" size={16} /> {selectedBuilding.rushDiamonds}
+                    </>
+                  ) : (
+                    <>
+                      즉시 완료 <GameIcon id="diamond" size={16} /> {selectedBuilding.rushDiamonds} 필요
+                    </>
+                  )}
                 </button>
                 <p className="mt-1 text-[11px] font-bold text-slate-600">
                   기다리면 무료로 끝납니다. 다이아는 방어에서 얻고, 쓰지 않아도 줄지 않습니다.
@@ -1305,8 +1417,16 @@ export function YardClient({ nickname }: { nickname: string }) {
                     : !selectedBuilding.reqsMet
                       ? "연계 조건 미충족"
                       : !selectedBuilding.affordable
-                        ? `재료 부족 · ${selectedBuilding.costLabel}`
-                        : `업그레이드 · ${selectedBuilding.costLabel} · ${waitLabel(selectedBuilding.durationMs)}`}
+                        ? (
+                          <>
+                            재료 부족 · <CostIcons cost={selectedBuilding.cost} />
+                          </>
+                        )
+                        : (
+                          <>
+                            업그레이드 · <CostIcons cost={selectedBuilding.cost} /> · {waitLabel(selectedBuilding.durationMs)}
+                          </>
+                        )}
                 </button>
               </>
             ) : (
@@ -1315,7 +1435,7 @@ export function YardClient({ nickname }: { nickname: string }) {
                   건설 {waitLabel(selectedBuilding.durationMs)} · 기다리면 무료입니다.
                 </p>
                 <button className="yk-btn yk-btn-red mt-2 w-full" type="button" onClick={() => void build()}>
-                  이 땅에 건설 · {selectedBuilding.costLabel} · {waitLabel(selectedBuilding.durationMs)}
+                  건설 · <CostIcons cost={selectedBuilding.cost} /> · {waitLabel(selectedBuilding.durationMs)}
                 </button>
               </>
             )}
@@ -1443,7 +1563,8 @@ export function YardClient({ nickname }: { nickname: string }) {
                   <div key={goal.id} className={`yk-mission-card${goal.ready ? " is-active" : ""}`}>
                     <p className="text-sm font-black">{goal.title}</p>
                     <p className="text-[11px] text-slate-700">
-                      {goal.current}/{goal.target} · {goal.rewardLabel}
+                      {goal.current}/{goal.target} · <GameIcon id="gold" size={14} /> {goal.gold}
+                      {goal.boxes ? ` · 상자 ${goal.boxes}` : ""}
                     </p>
                     <button
                       type="button"
@@ -1526,7 +1647,7 @@ export function YardClient({ nickname }: { nickname: string }) {
               <div>
                 <h2 className="text-lg font-black">현장 작업</h2>
                 <p className="text-xs text-slate-700">
-                  행동력 {state.energy.jobCost} · 계약에 맞는 브랜드로 출동합니다. 없으면 YK건기 렌탈을 명시합니다.
+                  <IconCount id="stamina" value={state.energy.jobCost} size={16} label={`행동력 ${state.energy.jobCost}`} /> · 계약 브랜드로 출동
                 </p>
               </div>
               <button className="text-sm font-black" type="button" onClick={() => setJobsOpen(false)}>
@@ -1596,7 +1717,11 @@ export function YardClient({ nickname }: { nickname: string }) {
                     ? `${PART_LABEL[part.id]} 강화 중 · ${Math.max(0, Math.ceil((Date.parse(part.upgradingUntil) - now) / 1000))}초`
                     : part.max
                       ? `${PART_LABEL[part.id]} 최대`
-                      : `${PART_LABEL[part.id]} Lv${part.level} · ${part.costLabel}`}
+                      : (
+                        <>
+                          {PART_LABEL[part.id]} Lv{part.level} · <CostIcons cost={part.cost} />
+                        </>
+                      )}
                 </button>
               ))}
             </div>
@@ -1711,7 +1836,11 @@ export function YardClient({ nickname }: { nickname: string }) {
                             ? "장비상자를 열어 수집"
                             : selected.maxed
                               ? "최대 레벨"
-                              : `강화 · 중복 ${selected.needCopies} · 골드 ${selected.needGold}`}
+                              : (
+                                <>
+                                  강화 · 중복 {selected.needCopies} · <GameIcon id="gold" size={14} /> {selected.needGold}
+                                </>
+                              )}
                         </button>
                       </div>
                     </div>
@@ -1760,7 +1889,7 @@ export function YardClient({ nickname }: { nickname: string }) {
                               disabled={!box.canBuyDirt}
                               onClick={() => void buyGearBox(box.boxId, "dirt")}
                             >
-                              재료로 사기 · {box.dirtCostLabel}
+                              사기 <CostIcons cost={box.dirtCost} />
                             </button>
                           ) : null}
                           <button
@@ -1769,7 +1898,7 @@ export function YardClient({ nickname }: { nickname: string }) {
                             disabled={!box.canBuyGold}
                             onClick={() => void buyGearBox(box.boxId, "gold")}
                           >
-                            골드로 사기 · 골드 {box.goldCost}
+                              사기 <GameIcon id="gold" size={16} /> {box.goldCost}
                           </button>
                           <button
                             type="button"
@@ -1777,7 +1906,7 @@ export function YardClient({ nickname }: { nickname: string }) {
                             disabled={!box.canBuyDiamond}
                             onClick={() => void buyGearBox(box.boxId, "diamond")}
                           >
-                            다이아로 사기 · 다이아 {box.diamondCost}
+                            사기 <GameIcon id="diamond" size={16} /> {box.diamondCost}
                           </button>
                           <button
                             type="button"
@@ -1816,7 +1945,7 @@ export function YardClient({ nickname }: { nickname: string }) {
               {(state.market ?? []).map((item) => (
                 <div key={item.material} className="yk-market-card">
                   <p className="text-xs font-black">
-                    {item.name} · 보유 {item.held}
+                    <IconCount id={item.material} value={item.held} label={`${item.name} 보유 ${item.held}`} />
                   </p>
                   {item.open ? (
                     <div className="mt-1 grid grid-cols-2 gap-1">
@@ -1828,7 +1957,7 @@ export function YardClient({ nickname }: { nickname: string }) {
                           void tradeMarket("sell", item.material, item.name, item.amount, item.sellGold)
                         }
                       >
-                        {item.amount}개 판매 · 골드 {item.sellGold}
+                        판매 {item.amount} · <GameIcon id="gold" size={14} /> {item.sellGold}
                       </button>
                       <button
                         type="button"
@@ -1838,7 +1967,7 @@ export function YardClient({ nickname }: { nickname: string }) {
                           void tradeMarket("buy", item.material, item.name, item.amount, item.buyGold)
                         }
                       >
-                        {item.amount}개 구매 · 골드 {item.buyGold}
+                        구매 {item.amount} · <GameIcon id="gold" size={14} /> {item.buyGold}
                       </button>
                     </div>
                   ) : (
@@ -1862,6 +1991,7 @@ export function YardClient({ nickname }: { nickname: string }) {
               setMarketOpen(false);
               setJobsOpen(false);
               setRankingOpen(false);
+              setMenuOpen(false);
               setMissionsOpen((open) => !open);
             }}
           >
@@ -1878,6 +2008,7 @@ export function YardClient({ nickname }: { nickname: string }) {
               setMarketOpen(false);
               setJobsOpen(false);
               setRankingOpen(false);
+              setMenuOpen(false);
               setShopOpen((open) => !open);
             }}
           >
@@ -1893,6 +2024,7 @@ export function YardClient({ nickname }: { nickname: string }) {
               setShopOpen(false);
               setJobsOpen(false);
               setRankingOpen(false);
+              setMenuOpen(false);
               setMarketOpen((open) => !open);
             }}
           >
@@ -1908,6 +2040,7 @@ export function YardClient({ nickname }: { nickname: string }) {
               setShopOpen(false);
               setMarketOpen(false);
               setRankingOpen(false);
+              setMenuOpen(false);
               setJobsOpen((open) => !open);
             }}
           >
@@ -1921,7 +2054,7 @@ export function YardClient({ nickname }: { nickname: string }) {
             >
               방어
               <br />
-              티켓 {state.energy.tickets}
+              <IconCount id="ticket" value={state.energy.tickets} size={16} label={`티켓 ${state.energy.tickets}`} />
             </Link>
           ) : (
             <button type="button" className="yk-btn text-xs" disabled>
@@ -1938,6 +2071,7 @@ export function YardClient({ nickname }: { nickname: string }) {
                 setRankingOpen(false);
                 return;
               }
+              setMenuOpen(false);
               openRanking();
             }}
           >
@@ -1997,7 +2131,7 @@ export function YardClient({ nickname }: { nickname: string }) {
               ))}
             </ul>
             <p className="mt-3 text-xs text-slate-600">
-              상태 {statusLabel(unlockTarget.status)} · 부지 정리 {unlockTarget.costLabel}
+              상태 {statusLabel(unlockTarget.status)} · 부지 정리 <CostIcons cost={unlockTarget.cost} />
               {!canAfford(stock, unlockTarget.cost) ? " · 재료 부족" : ""}
             </p>
             {error ? <p className="mt-1 text-sm font-bold text-red-700">{error}</p> : null}
@@ -2007,7 +2141,13 @@ export function YardClient({ nickname }: { nickname: string }) {
               disabled={unlocking || !canAfford(stock, unlockTarget.cost)}
               onClick={() => void confirmUnlock()}
             >
-              {unlocking ? "개방 중..." : `새 구역 개방 · ${unlockTarget.costLabel}`}
+              {unlocking ? (
+                "개방 중..."
+              ) : (
+                <>
+                  새 구역 개방 · <CostIcons cost={unlockTarget.cost} />
+                </>
+              )}
             </button>
             <button
               type="button"

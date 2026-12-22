@@ -1,0 +1,160 @@
+{
+  "scoop": {
+    "width": 543,
+    "height": 966,
+    "sprites": [
+      {
+        "file": "scoop-excavator.png",
+        "x": 9,
+        "y": 338,
+        "w": 278,
+        "h": 208,
+        "opaque": 26392
+      },
+      {
+        "file": "scoop-truck.png",
+        "x": 342,
+        "y": 426,
+        "w": 194,
+        "h": 118,
+        "opaque": 15187
+      }
+    ]
+  },
+  "puzzle": {
+    "width": 544,
+    "height": 966,
+    "grid": {
+      "xs": [
+        34,
+        142,
+        244,
+        348,
+        446
+      ],
+      "ys": [
+        294,
+        398,
+        513,
+        609,
+        719
+      ],
+      "left": 0.0625,
+      "top": 0.30434782608695654,
+      "width": 0.7573529411764706,
+      "height": 0.43995859213250516
+    },
+    "sprites": [
+      {
+        "file": "puzzle-excavator.png",
+        "x": 28,
+        "y": 286,
+        "w": 224,
+        "h": 116,
+        "opaque": 11255
+      },
+      {
+        "file": "puzzle-van.png",
+        "x": 29,
+        "y": 388,
+        "w": 225,
+        "h": 131,
+        "opaque": 15144
+      },
+      {
+        "file": "puzzle-tractor.png",
+        "x": 240,
+        "y": 392,
+        "w": 112,
+        "h": 221,
+        "opaque": 15219
+      },
+      {
+        "file": "puzzle-roller.png",
+        "x": 28,
+        "y": 601,
+        "w": 220,
+        "h": 126,
+        "opaque": 9500
+      },
+      {
+        "file": "puzzle-hand.png",
+        "x": 286,
+        "y": 505,
+        "w": 80,
+        "h": 110,
+        "opaque": 1376
+      },
+      {
+        "file": "puzzle-arrow.png",
+        "x": 255,
+        "y": 527,
+        "w": 65,
+        "h": 100,
+        "opaque": 848
+      }
+    ]
+  },
+  "farm": {
+    "width": 544,
+    "height": 966,
+    "sprites": [
+      {
+        "file": "farm-rig.png",
+        "x": 169,
+        "y": 391,
+        "w": 204,
+        "h": 370,
+        "opaque": 57899
+      },
+      {
+        "file": "farm-hay.png",
+        "x": 206,
+        "y": 318,
+        "w": 132,
+        "h": 69,
+        "opaque": 8121
+      },
+      {
+        "file": "farm-hay-b.png",
+        "x": 195,
+        "y": 241,
+        "w": 99,
+        "h": 88,
+        "opaque": 6585
+      },
+      {
+        "file": "farm-hay-c.png",
+        "x": 326,
+        "y": 241,
+        "w": 99,
+        "h": 88,
+        "opaque": 8091
+      },
+      {
+        "file": "farm-hay-d.png",
+        "x": 315,
+        "y": 186,
+        "w": 72,
+        "h": 46,
+        "opaque": 1574
+      },
+      {
+        "file": "farm-rock.png",
+        "x": 257,
+        "y": 183,
+        "w": 36,
+        "h": 23,
+        "opaque": 385
+      },
+      {
+        "file": "farm-gate.png",
+        "x": 63,
+        "y": 234,
+        "w": 141,
+        "h": 103,
+        "opaque": 7471
+      }
+    ]
+  }
+}

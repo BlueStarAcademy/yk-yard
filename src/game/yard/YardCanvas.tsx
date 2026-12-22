@@ -2,7 +2,8 @@
 
 import { useMemo, useRef, type MutableRefObject, type PointerEvent } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { ContactShadows, Html } from "@react-three/drei";
+import { ContactShadows } from "@react-three/drei";
+import { CanvasHtml, CanvasOverlay } from "./CanvasHtml";
 import type { Group } from "three";
 import { BUILDING_META, excavatorScale, type BuildingId } from "@/src/lib/balance";
 import type { CollectKind } from "@/src/lib/materials";
@@ -20,8 +21,8 @@ import {
   TRUCK_PAD,
   type RegionId,
 } from "@/src/lib/layout";
-import { Excavator } from "../models/Excavator";
-import { BrandMachine } from "../models/Lineup";
+import { CastMachine } from "@/src/game/models/cast/CastMachines";
+import { GlbBuildingGate } from "@/src/game/models/glb/GlbMachine";
 import {
   HangarBuilding,
   OfficeBuilding,
@@ -105,14 +106,7 @@ function HarvestBadge({
   }
 
   return (
-    <Html
-      position={[offsetX, height, offsetZ]}
-      center
-      sprite
-      zIndexRange={[6, 1]}
-      pointerEvents="none"
-      style={{ pointerEvents: "none" }}
-    >
+    <CanvasHtml position={[offsetX, height, offsetZ]} center pointerEvents="none">
       <div className="yk-harvest-anchor">
         {shown > 0 ? (
           <button
@@ -122,13 +116,29 @@ function HarvestBadge({
             onPointerDown={(event) => event.stopPropagation()}
             onClick={(event) => collect(event)}
           >
-            <img className="yk-harvest-icon" src="/images/harvest.svg" alt="" width={22} height={22} />
+            <img
+              className="yk-harvest-icon"
+              src={
+                kind === "gravel"
+                  ? "/images/icons/gravel.svg"
+                  : kind === "steel"
+                    ? "/images/icons/steel.svg"
+                    : kind === "truck"
+                      ? "/images/icons/truck.svg"
+                      : kind === "salvage"
+                        ? "/images/icons/part.svg"
+                        : "/images/icons/dirt.svg"
+              }
+              alt=""
+              width={22}
+              height={22}
+            />
             <span className="yk-harvest-num">{shown}</span>
             <span className="yk-harvest-cap">/{Math.max(1, cap)}</span>
           </button>
         ) : null}
       </div>
-    </Html>
+    </CanvasHtml>
   );
 }
 
@@ -153,12 +163,7 @@ function UpgradeMark({
   const lot = LOTS[buildingId];
   const mark = UPGRADE_MARK[buildingId];
   return (
-    <Html
-      position={[lot.x + mark.x, mark.y, lot.z + mark.z]}
-      center
-      sprite
-      zIndexRange={[6, 1]}
-    >
+    <CanvasHtml position={[lot.x + mark.x, mark.y, lot.z + mark.z]} center>
       {visible ? (
         <button
           type="button"
@@ -177,7 +182,7 @@ function UpgradeMark({
           </span>
         </button>
       ) : null}
-    </Html>
+    </CanvasHtml>
   );
 }
 
@@ -258,7 +263,16 @@ function MovingExcavator({
         onSelect("excavator");
       }}
     >
-      <Excavator scale={scale} level={level} working={working} moving />
+      <mesh position={[0, 0.55, 0]}>
+        <boxGeometry args={[1.5, 1.1, 1.4]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
+      <group scale={0.86 * scale} position={[0, 0.02, 0]}>
+        <CastMachine brandId="yanmar" animate driving={working || true} />
+      </group>
+      <CanvasHtml position={[0, 1.35, 0]} center pointerEvents="none">
+        <span className="yk-cast-label">{`얀마 Lv${level}`}</span>
+      </CanvasHtml>
     </group>
   );
 }
@@ -308,10 +322,30 @@ function LotBuilding({
         <EmptyLot highlight={nextBuild === id || highlightLot === id} />
       ) : null}
       {constructing || upgrading ? <Scaffolding /> : null}
-      {built && id === "office" ? <OfficeBuilding level={level} /> : null}
-      {built && id === "hangar" ? <HangarBuilding level={level} /> : null}
-      {built && id === "workshop" ? <WorkshopBuilding level={level} /> : null}
-      {built && id === "warehouse" ? <WarehouseBuilding level={level} /> : null}
+      {built ? (
+        <>
+          <mesh position={[0, 0.7, 0]}>
+            <boxGeometry args={[2.2, 1.4, 2]} />
+            <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+          </mesh>
+          <group scale={0.92 + Math.min(level, 6) * 0.012}>
+            <GlbBuildingGate
+              kind={id}
+              fallback={
+                id === "office" ? (
+                  <OfficeBuilding level={level} />
+                ) : id === "hangar" ? (
+                  <HangarBuilding level={level} />
+                ) : id === "workshop" ? (
+                  <WorkshopBuilding level={level} />
+                ) : (
+                  <WarehouseBuilding level={level} />
+                )
+              }
+            />
+          </group>
+        </>
+      ) : null}
     </group>
   );
 }
@@ -368,16 +402,13 @@ export function YardCanvas({
   const scale = excavatorScale(yard.hangarLevel, yard.excavatorLevel, hangarOk);
 
   return (
-    <Canvas
-      shadows
-      camera={{ position: [30, 35, 30], fov: 34, near: 0.1, far: 260 }}
-      style={{ width: "100%", height: "100%", touchAction: "none" }}
-    >
+    <CanvasOverlay>
+      <Canvas
+        shadows
+        camera={{ position: [30, 35, 30], fov: 34, near: 0.1, far: 400 }}
+        style={{ width: "100%", height: "100%", touchAction: "none" }}
+      >
       <Lights />
-      {/* drei Html can drop the first overlay in this canvas, so keep a hidden anchor first. */}
-      <Html position={[0, -40, 0]} zIndexRange={[1, 0]}>
-        <span />
-      </Html>
       <YardWorld
         officeLevel={yard.officeLevel}
         unlockedRegions={yard.unlockedRegions}
@@ -448,8 +479,8 @@ export function YardCanvas({
           onSelect("truck");
         }}
       >
-        <group rotation={[0, -0.5, 0]}>
-          <DumpTruck fill={truckFill} lights={yard.officeLevel >= 2} />
+        <group rotation={[0, -0.42, 0]} scale={1.08}>
+          <DumpTruck fill={truckFill} lights />
         </group>
         {!worldUiHidden && harvest && onHarvest ? (
           <HarvestBadge
@@ -474,7 +505,7 @@ export function YardCanvas({
             onSelect("gravel");
           }}
         >
-          <DirtPile fill={gravelFill} color="#C4B5A0" shade="#8A8478" />
+          <DirtPile fill={gravelFill} color="#c4b5a0" shade="#8a8175" />
           {!worldUiHidden && harvest && onHarvest ? (
             <HarvestBadge
               amount={harvest.gravel.amount}
@@ -511,6 +542,32 @@ export function YardCanvas({
           ) : null}
         </group>
       ) : null}
+      {!yard.unlockedRegions.includes("hangar")
+        ? ownedBrandIds
+            .filter((brandId) => brandId !== "yanmar")
+            .map((brandId, index) => {
+              const slot = { x: -1.6 + index * 1.7, z: 4.4 };
+              return (
+                <group
+                  key={`starter-${brandId}`}
+                  position={[slot.x, 0, slot.z]}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    if (draggedRef.current) return;
+                    onSelect(`brand:${brandId}`);
+                  }}
+                >
+                  <mesh position={[0, 0.5, 0]}>
+                    <boxGeometry args={[1.4, 1, 1.3]} />
+                    <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+                  </mesh>
+                  <group scale={0.62} position={[0, 0.02, 0]}>
+                    <CastMachine brandId={brandId} animate driving />
+                  </group>
+                </group>
+              );
+            })
+        : null}
       {yard.unlockedRegions.includes("hangar")
         ? ownedBrandIds
             .filter((brandId) => brandId !== "yanmar")
@@ -527,15 +584,21 @@ export function YardCanvas({
                     onSelect(`brand:${brandId}`);
                   }}
                 >
-                  <BrandMachine brandId={brandId} />
+                  <mesh position={[0, 0.5, 0]}>
+                    <boxGeometry args={[1.4, 1, 1.3]} />
+                    <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+                  </mesh>
+                  <group scale={0.64} position={[0, 0.02, 0]}>
+                    <CastMachine brandId={brandId} animate driving />
+                  </group>
                 </group>
               );
             })
         : null}
       {yard.unlockedRegions.includes("outer") ? (
         <>
-          <group position={[OUTER_DISPLAY.x, 0, OUTER_DISPLAY.z]}>
-            <HangarBuilding level={Math.max(2, yard.hangarLevel)} />
+          <group position={[OUTER_DISPLAY.x, 0, OUTER_DISPLAY.z]} scale={0.88}>
+            <GlbBuildingGate kind="hangar" fallback={<HangarBuilding level={1} />} />
           </group>
           {ownedBrandIds.map((brandId, index) => {
             const slot = OUTER_LINEUP_SLOTS[index];
@@ -550,7 +613,13 @@ export function YardCanvas({
                   onSelect(`brand:${brandId}`);
                 }}
               >
-                <BrandMachine brandId={brandId} />
+                <mesh position={[0, 0.5, 0]}>
+                  <boxGeometry args={[1.4, 1, 1.3]} />
+                  <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+                </mesh>
+                <group scale={0.64} position={[0, 0.02, 0]}>
+                  <CastMachine brandId={brandId} animate driving />
+                </group>
               </group>
             );
           })}
@@ -580,6 +649,7 @@ export function YardCanvas({
       <ContactShadows opacity={0.38} scale={48} blur={2.4} far={10} />
       <YardCamera limits={cameraLimits} cue={cameraCue} draggedRef={draggedRef} />
     </Canvas>
+    </CanvasOverlay>
   );
 }
 

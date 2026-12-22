@@ -5,6 +5,7 @@ import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { BrandLogo } from "./BrandLogo";
 import { COMPANY } from "@/src/lib/company";
+import { BrandCast } from "@/src/components/cast/BrandCast";
 
 export function LoginForm() {
   const router = useRouter();
@@ -67,7 +68,12 @@ export function LoginForm() {
   }
 
   return (
-    <main className="yk-shell mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center gap-4 px-4">
+    <main className="yk-keyart mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center gap-4 px-4">
+      <div className="yk-login-cast">
+        <BrandCast brandId="yanmar" size={86} driving />
+        <BrandCast brandId="hamm" size={80} delay={0.2} />
+        <BrandCast brandId="johndeere" size={84} driving delay={0.35} />
+      </div>
       <div className="yk-panel px-5 py-6">
         <BrandLogo className="h-9 w-auto" />
         <h1 className="mt-3 text-2xl font-black">YK BASE 입장</h1>

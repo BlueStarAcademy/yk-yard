@@ -4,8 +4,8 @@ import { PALETTE } from "../look/palette";
 
 export function ToonMat({
   color,
-  roughness = 0.38,
-  metalness = 0.1,
+  roughness = 0.3,
+  metalness = 0.16,
 }: {
   color: string;
   roughness?: number;

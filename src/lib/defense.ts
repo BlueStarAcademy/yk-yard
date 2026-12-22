@@ -232,7 +232,7 @@ export function activeFieldBuffSummary(buffs: FieldBuffLevels) {
     level: buffs[buff.id] ?? 0,
   }));
 }
-export const SLOT_COUNT = 20;
+export const SLOT_COUNT = 12;
 export const BOSS_WAVES = [20, 40, 60, 80] as const;
 export const BOSS_CALL_COOLDOWN_MS = 180000;
 export const WAVE_COUNTDOWN_MS = 10000;
@@ -270,45 +270,35 @@ export function defenseGradeClass(level: number) {
   return `is-grade-${safe}`;
 }
 
-/** 기본 방어 맵: 직교 ㄹ자형. 일거리는 이 중심선을 따라 이동한다. */
+/** 짧은 직교 S자. 일거리는 이 중심선을 따라 이동한다. */
 export const DEFENSE_PATH = [
-  { x: 12, y: 8 },
-  { x: 88, y: 8 },
-  { x: 88, y: 28 },
-  { x: 12, y: 28 },
-  { x: 12, y: 48 },
-  { x: 88, y: 48 },
-  { x: 88, y: 68 },
-  { x: 12, y: 68 },
-  { x: 12, y: 88 },
-  { x: 50, y: 88 },
-  { x: 50, y: 96 },
+  { x: 14, y: 16 },
+  { x: 86, y: 16 },
+  { x: 86, y: 38 },
+  { x: 14, y: 38 },
+  { x: 14, y: 60 },
+  { x: 86, y: 60 },
+  { x: 86, y: 76 },
+  { x: 50, y: 76 },
+  { x: 50, y: 84 },
 ] as const;
 
 /** 길 반폭(맵 좌표 %). 일거리 차선도 이 안쪽에 둔다. */
-export const DEFENSE_ROAD_HALF = 4.2;
+export const DEFENSE_ROAD_HALF = 3.8;
 
 export const DEFENSE_SLOTS = [
-  { id: 0, x: 28, y: 16 },
-  { id: 1, x: 46, y: 16 },
-  { id: 2, x: 64, y: 16 },
-  { id: 3, x: 78, y: 18 },
-  { id: 4, x: 78, y: 38 },
-  { id: 5, x: 60, y: 38 },
-  { id: 6, x: 42, y: 38 },
-  { id: 7, x: 24, y: 38 },
-  { id: 8, x: 22, y: 58 },
-  { id: 9, x: 40, y: 58 },
-  { id: 10, x: 58, y: 58 },
-  { id: 11, x: 76, y: 58 },
-  { id: 12, x: 78, y: 78 },
-  { id: 13, x: 60, y: 78 },
-  { id: 14, x: 36, y: 78 },
-  { id: 15, x: 22, y: 78 },
-  { id: 16, x: 24, y: 94 },
-  { id: 17, x: 38, y: 94 },
-  { id: 18, x: 62, y: 94 },
-  { id: 19, x: 76, y: 94 },
+  { id: 0, x: 28, y: 27 },
+  { id: 1, x: 44, y: 27 },
+  { id: 2, x: 60, y: 27 },
+  { id: 3, x: 74, y: 27 },
+  { id: 4, x: 26, y: 49 },
+  { id: 5, x: 42, y: 49 },
+  { id: 6, x: 58, y: 49 },
+  { id: 7, x: 74, y: 49 },
+  { id: 8, x: 24, y: 70 },
+  { id: 9, x: 40, y: 70 },
+  { id: 10, x: 60, y: 70 },
+  { id: 11, x: 74, y: 70 },
 ] as const;
 
 export const WAVE_BOSSES: Record<number, string> = {
@@ -741,6 +731,7 @@ export function applyDefenseAction(battle: DefenseBattle, action: DefenseAction)
     if (!battle.catalog.some((item) => item.brandId === action.brandId)) return false;
     if (!DEFENSE_SLOTS.some((slot) => slot.id === action.slot)) return false;
     if (unitAt(battle, action.slot)) return false;
+    if (battle.units.length >= SLOT_COUNT) return false;
     const spec = catalogOf(battle, action.brandId);
     const price = spec.cost ?? summonCost(spec.brandId);
     if (battle.gold < price) return false;

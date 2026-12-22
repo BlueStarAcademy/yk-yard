@@ -4,7 +4,9 @@ import { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import type { Group } from "three";
 import { PALETTE } from "../look/palette";
-import { ChunkyWheel, FaceFront, FrameWindow, SoftBox } from "./CuteBits";
+import { Gloss, Lamp as CastLamp, Rubber, Steel } from "./cast/CastMaterials";
+import { Tire } from "./cast/CastParts";
+import { SoftBox } from "./CuteBits";
 import { ToonMat } from "./ToonMat";
 
 const SKIP = () => null;
@@ -35,16 +37,16 @@ export function Cone({ position }: { position: [number, number, number] }) {
   return (
     <group position={position}>
       <mesh position={[0, 0.18, 0]} castShadow raycast={SKIP}>
-        <coneGeometry args={[0.13, 0.34, 12]} />
-        <ToonMat color="#F97316" />
+        <coneGeometry args={[0.13, 0.34, 16]} />
+        <Gloss color="#f97316" />
       </mesh>
       <mesh position={[0, 0.16, 0]} raycast={SKIP}>
-        <cylinderGeometry args={[0.1, 0.11, 0.05, 12]} />
-        <ToonMat color="#F8FAFC" />
+        <cylinderGeometry args={[0.1, 0.11, 0.05, 16]} />
+        <Gloss color="#f8fafc" />
       </mesh>
       <mesh position={[0, 0.03, 0]} raycast={SKIP}>
-        <cylinderGeometry args={[0.13, 0.14, 0.05, 12]} />
-        <ToonMat color="#1F2937" />
+        <cylinderGeometry args={[0.13, 0.14, 0.05, 16]} />
+        <Rubber color="#1f2937" />
       </mesh>
     </group>
   );
@@ -53,12 +55,18 @@ export function Cone({ position }: { position: [number, number, number] }) {
 export function Barrier({ position, rot = 0 }: { position: [number, number, number]; rot?: number }) {
   return (
     <group position={position} rotation={[0, rot, 0]}>
-      <SoftBox args={[1.12, 0.14, 0.1]} radius={0.04} color={PALETTE.safety} position={[0, 0.3, 0]} raycastSkip />
-      <SoftBox args={[1.12, 0.12, 0.1]} radius={0.04} color="#111827" position={[0, 0.48, 0]} raycastSkip />
+      <mesh position={[0, 0.3, 0]} raycast={SKIP}>
+        <boxGeometry args={[1.12, 0.14, 0.1]} />
+        <Gloss color="#f5c518" />
+      </mesh>
+      <mesh position={[0, 0.48, 0]} raycast={SKIP}>
+        <boxGeometry args={[1.12, 0.12, 0.1]} />
+        <Rubber color="#111827" />
+      </mesh>
       {[-0.42, 0.42].map((x) => (
         <mesh key={x} position={[x, 0.26, 0]} raycast={SKIP}>
-          <cylinderGeometry args={[0.045, 0.05, 0.52, 10]} />
-          <ToonMat color="#F8FAFC" />
+          <cylinderGeometry args={[0.045, 0.05, 0.52, 12]} />
+          <Steel color="#d1d5db" />
         </mesh>
       ))}
     </group>
@@ -69,16 +77,16 @@ export function Lamp({ position, on = true }: { position: [number, number, numbe
   return (
     <group position={position}>
       <mesh position={[0, 0.08, 0]} raycast={SKIP}>
-        <cylinderGeometry args={[0.12, 0.14, 0.12, 12]} />
-        <ToonMat color="#334155" />
+        <cylinderGeometry args={[0.12, 0.14, 0.12, 14]} />
+        <Steel color="#334155" />
       </mesh>
       <mesh position={[0, 0.72, 0]} castShadow raycast={SKIP}>
-        <cylinderGeometry args={[0.05, 0.07, 1.36, 10]} />
-        <ToonMat color="#334155" />
+        <cylinderGeometry args={[0.045, 0.06, 1.36, 12]} />
+        <Steel color="#334155" />
       </mesh>
       <mesh position={[0.16, 1.36, 0]} raycast={SKIP}>
         <boxGeometry args={[0.26, 0.08, 0.14]} />
-        <ToonMat color="#1F2937" />
+        <Steel color="#1f2937" />
       </mesh>
       <mesh position={[0.26, 1.3, 0]} raycast={SKIP}>
         <boxGeometry args={[0.12, 0.08, 0.12]} />
@@ -127,15 +135,15 @@ export function Cloud({
   return (
     <group position={position} scale={scale}>
       <mesh>
-        <boxGeometry args={[1.8, 0.38, 0.7]} />
+        <sphereGeometry args={[0.72, 12, 12]} />
         <meshStandardMaterial color="#FFFFFF" roughness={0.9} />
       </mesh>
-      <mesh position={[-0.55, 0.16, 0.04]}>
-        <boxGeometry args={[0.7, 0.32, 0.55]} />
+      <mesh position={[-0.55, 0.12, 0.04]}>
+        <sphereGeometry args={[0.48, 10, 10]} />
         <meshStandardMaterial color="#F8FBFF" roughness={0.9} />
       </mesh>
-      <mesh position={[0.48, 0.14, -0.02]}>
-        <boxGeometry args={[0.78, 0.3, 0.52]} />
+      <mesh position={[0.48, 0.1, -0.02]}>
+        <sphereGeometry args={[0.5, 10, 10]} />
         <meshStandardMaterial color="#FFFFFF" roughness={0.9} />
       </mesh>
     </group>
@@ -244,12 +252,18 @@ export function Scaffolding() {
         [0.85, 0.7],
       ].map(([x, z]) => (
         <mesh key={`${x}-${z}`} position={[x, 0.85, z]} castShadow>
-          <cylinderGeometry args={[0.05, 0.055, 1.7, 10]} />
-          <ToonMat color={PALETTE.safety} />
+          <cylinderGeometry args={[0.045, 0.05, 1.7, 12]} />
+          <Steel color="#d97706" />
         </mesh>
       ))}
-      <SoftBox args={[1.82, 0.1, 1.52]} radius={0.04} color="#FFF7ED" position={[0, 1.64, 0]} />
-      <SoftBox args={[1.72, 0.1, 0.1]} radius={0.04} color={PALETTE.ykBlue} position={[0, 0.92, 0.72]} />
+      <mesh position={[0, 1.64, 0]}>
+        <boxGeometry args={[1.82, 0.08, 1.52]} />
+        <Steel color="#d6d3d1" />
+      </mesh>
+      <mesh position={[0, 0.92, 0.72]}>
+        <boxGeometry args={[1.72, 0.08, 0.08]} />
+        <Gloss color="#1d4ed8" />
+      </mesh>
     </group>
   );
 }
@@ -270,13 +284,13 @@ export function EmptyLot({
   });
   return (
     <group>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]} receiveShadow>
-        <circleGeometry args={[1.35, 20]} />
-        <ToonMat color={PALETTE.dirt} />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.025, 0]} receiveShadow>
+        <planeGeometry args={[2.5, 2.15]} />
+        <meshStandardMaterial color="#9a8b74" roughness={0.86} />
       </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.045, 0]}>
-        <ringGeometry args={[1.05, 1.22, 20]} />
-        <ToonMat color={highlight ? PALETTE.safety : PALETTE.dirtDark} />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, 0]}>
+        <ringGeometry args={[1.02, 1.2, 24]} />
+        <meshStandardMaterial color={highlight ? PALETTE.safety : "#6b6256"} roughness={0.7} metalness={0.12} />
       </mesh>
       <group ref={ring}>
         {[
@@ -286,8 +300,8 @@ export function EmptyLot({
           [1.15, 0.95],
         ].map(([x, z]) => (
           <mesh key={`${x}-${z}`} position={[x, 0.28, z]} castShadow>
-            <cylinderGeometry args={[0.055, 0.06, 0.5, 10]} />
-            <ToonMat color={PALETTE.wood} />
+            <boxGeometry args={[0.1, 0.5, 0.1]} />
+            <Steel color="#4b5563" />
           </mesh>
         ))}
         {[
@@ -298,11 +312,11 @@ export function EmptyLot({
         ].map(([x, y, z, len, rot]) => (
           <mesh
             key={`${x}-${z}`}
-            position={[x, y, z]}
+            position={[x as number, y as number, z as number]}
             rotation={rot ? [Math.PI / 2, 0, 0] : [0, 0, Math.PI / 2]}
           >
-            <cylinderGeometry args={[0.03, 0.03, len, 8]} />
-            <ToonMat color={labelColor} />
+            <cylinderGeometry args={[0.028, 0.028, len as number, 10]} />
+            <Gloss color={labelColor} />
           </mesh>
         ))}
       </group>
@@ -323,18 +337,22 @@ export function DirtPile({
   const r = 0.46 + Math.min(1, fill) * 0.5;
   return (
     <group>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]} receiveShadow>
+        <circleGeometry args={[r * 1.18, 20]} />
+        <meshStandardMaterial color={shade} roughness={0.96} />
+      </mesh>
       <mesh position={[0, h * 0.22, 0]} castShadow>
-        <cylinderGeometry args={[r * 0.92, r, h * 0.38, 10]} />
-        <ToonMat color={color} />
+        <cylinderGeometry args={[r * 0.92, r, h * 0.38, 16]} />
+        <meshStandardMaterial color={color} roughness={0.9} />
       </mesh>
       <mesh position={[0, h * 0.52, 0]} castShadow>
-        <coneGeometry args={[r * 0.78, h * 0.72, 10]} />
-        <ToonMat color={color} />
+        <coneGeometry args={[r * 0.78, h * 0.72, 16]} />
+        <meshStandardMaterial color={color} roughness={0.88} />
       </mesh>
       {fill > 0.35 ? (
         <mesh position={[0.26, h * 0.22, 0.12]} castShadow>
-          <coneGeometry args={[r * 0.36, h * 0.4, 8]} />
-          <ToonMat color={shade} />
+          <coneGeometry args={[r * 0.36, h * 0.4, 12]} />
+          <meshStandardMaterial color={shade} roughness={0.92} />
         </mesh>
       ) : null}
     </group>
@@ -345,11 +363,20 @@ export function SteelRack({ fill }: { fill: number }) {
   const bars = Math.max(1, Math.round(1 + Math.min(1, fill) * 4));
   return (
     <group>
-      <SoftBox args={[1.38, 0.14, 0.76]} radius={0.03} color={PALETTE.concreteDark} position={[0, 0.08, 0]} receiveShadow castShadow={false} />
+      <mesh position={[0, 0.07, 0]} receiveShadow>
+        <boxGeometry args={[1.42, 0.12, 0.8]} />
+        <Steel color="#6b7280" />
+      </mesh>
+      {[-0.58, 0.58].map((x) => (
+        <mesh key={x} position={[x, 0.28, 0]} castShadow>
+          <boxGeometry args={[0.08, 0.36, 0.72]} />
+          <Steel color="#4b5563" />
+        </mesh>
+      ))}
       {Array.from({ length: bars }, (_, i) => (
         <mesh key={i} position={[0, 0.22 + i * 0.11, 0]} rotation={[0, 0, Math.PI / 2]} castShadow>
-          <cylinderGeometry args={[0.055, 0.055, 1.22, 10]} />
-          <ToonMat color={i % 2 ? PALETTE.steel : "#9CA3AF"} metalness={0.32} />
+          <cylinderGeometry args={[0.05, 0.05, 1.22, 14]} />
+          <Steel color={i % 2 ? "#9aa3ad" : "#6b7280"} />
         </mesh>
       ))}
     </group>
@@ -359,10 +386,19 @@ export function SteelRack({ fill }: { fill: number }) {
 export function SalvageCrates({ ready }: { ready: boolean }) {
   return (
     <group>
-      <SoftBox args={[0.54, 0.44, 0.48]} radius={0.03} color={ready ? PALETTE.wood : "#78716C"} position={[-0.28, 0.24, 0.08]} />
-      <SoftBox args={[0.48, 0.36, 0.42]} radius={0.03} color={ready ? "#B45309" : "#57534E"} position={[0.3, 0.2, -0.06]} />
+      <mesh position={[-0.28, 0.24, 0.08]} castShadow>
+        <boxGeometry args={[0.54, 0.44, 0.48]} />
+        <Gloss color={ready ? "#a16207" : "#78716c"} />
+      </mesh>
+      <mesh position={[0.3, 0.2, -0.06]} castShadow>
+        <boxGeometry args={[0.48, 0.36, 0.42]} />
+        <Gloss color={ready ? "#b45309" : "#57534e"} />
+      </mesh>
       {ready ? (
-        <SoftBox args={[0.4, 0.24, 0.36]} radius={0.03} color={PALETTE.safety} position={[0.02, 0.54, 0.02]} />
+        <mesh position={[0.02, 0.54, 0.02]} castShadow>
+          <boxGeometry args={[0.4, 0.24, 0.36]} />
+          <Gloss color="#f5c518" />
+        </mesh>
       ) : null}
     </group>
   );
@@ -371,67 +407,70 @@ export function SalvageCrates({ ready }: { ready: boolean }) {
 export function DumpTruck({ fill = 0, lights = false }: { fill?: number; lights?: boolean }) {
   return (
     <group>
-      <mesh position={[0.02, 0.26, 0]} castShadow>
-        <boxGeometry args={[1.52, 0.12, 0.62]} />
-        <ToonMat color="#334155" />
+      <mesh position={[0.04, 0.24, 0]} castShadow>
+        <boxGeometry args={[1.58, 0.1, 0.66]} />
+        <Steel color="#3f4754" />
       </mesh>
-      <mesh position={[-0.52, 0.58, 0]} castShadow>
-        <boxGeometry args={[0.48, 0.46, 0.64]} />
-        <ToonMat color={PALETTE.ykBlue} />
+      <mesh position={[-0.54, 0.56, 0]} castShadow>
+        <boxGeometry args={[0.5, 0.44, 0.66]} />
+        <Gloss color="#1d4ed8" />
       </mesh>
-      <mesh position={[-0.52, 0.84, 0]} castShadow>
-        <boxGeometry args={[0.5, 0.06, 0.66]} />
-        <ToonMat color={PALETTE.ykRed} />
+      <mesh position={[-0.54, 0.82, 0]} castShadow>
+        <boxGeometry args={[0.52, 0.07, 0.68]} />
+        <Gloss color="#e11d2e" />
       </mesh>
-      <FrameWindow position={[-0.52, 0.64, 0.33]} w={0.28} h={0.2} eyes />
-      <FrameWindow position={[-0.52, 0.64, -0.33]} w={0.28} h={0.2} />
-      <mesh position={[-0.76, 0.5, 0]}>
-        <boxGeometry args={[0.04, 0.22, 0.5]} />
-        <ToonMat color="#1F2937" />
+      <mesh position={[-0.78, 0.58, 0]} castShadow>
+        <boxGeometry args={[0.04, 0.26, 0.52]} />
+        <meshPhysicalMaterial color="#7dd3fc" roughness={0.08} metalness={0.22} transparent opacity={0.82} />
       </mesh>
-      <FaceFront position={[-0.8, 0.48, 0]} rotation={[0, Math.PI, 0]} scale={0.82} />
+      <mesh position={[-0.78, 0.4, 0.2]}>
+        <boxGeometry args={[0.03, 0.07, 0.1]} />
+        {lights ? <CastLamp /> : <Steel color="#d1d5db" />}
+      </mesh>
+      <mesh position={[-0.78, 0.4, -0.2]}>
+        <boxGeometry args={[0.03, 0.07, 0.1]} />
+        {lights ? <CastLamp /> : <Steel color="#d1d5db" />}
+      </mesh>
       <mesh position={[-0.28, 0.34, 0]} castShadow>
-        <boxGeometry args={[0.12, 0.18, 0.18]} />
-        <ToonMat color="#475569" />
+        <boxGeometry args={[0.14, 0.16, 0.2]} />
+        <Steel color="#4b5563" />
       </mesh>
-      <group position={[0.3, 0.42, 0]} rotation={[0, 0, -0.06]}>
+      <mesh position={[-0.18, 0.62, 0.3]} castShadow>
+        <cylinderGeometry args={[0.035, 0.04, 0.38, 10]} />
+        <Steel color="#6b7280" />
+      </mesh>
+      <group position={[0.32, 0.4, 0]} rotation={[0, 0, -0.05]}>
         <mesh position={[0, 0.16, 0]} castShadow>
-          <boxGeometry args={[0.82, 0.08, 0.62]} />
-          <ToonMat color={PALETTE.safety} />
+          <boxGeometry args={[0.86, 0.07, 0.64]} />
+          <Gloss color="#f5c518" />
         </mesh>
-        <mesh position={[0, 0.28, 0.3]} castShadow>
-          <boxGeometry args={[0.82, 0.28, 0.05]} />
-          <ToonMat color="#EAB308" />
+        <mesh position={[0, 0.3, 0.31]} castShadow>
+          <boxGeometry args={[0.86, 0.3, 0.05]} />
+          <Gloss color="#eab308" />
         </mesh>
-        <mesh position={[0, 0.28, -0.3]} castShadow>
-          <boxGeometry args={[0.82, 0.28, 0.05]} />
-          <ToonMat color="#EAB308" />
+        <mesh position={[0, 0.3, -0.31]} castShadow>
+          <boxGeometry args={[0.86, 0.3, 0.05]} />
+          <Gloss color="#eab308" />
         </mesh>
-        <mesh position={[0.4, 0.26, 0]} castShadow>
-          <boxGeometry args={[0.05, 0.24, 0.58]} />
-          <ToonMat color="#CA8A04" />
+        <mesh position={[0.42, 0.28, 0]} castShadow>
+          <boxGeometry args={[0.05, 0.26, 0.6]} />
+          <Gloss color="#ca8a04" />
         </mesh>
         {fill > 0.05 ? (
-          <mesh position={[0, 0.24 + fill * 0.08, 0]} castShadow>
-            <boxGeometry args={[0.7, 0.08 + fill * 0.16, 0.5]} />
-            <ToonMat color={PALETTE.dirtDark} />
+          <mesh position={[0, 0.22 + fill * 0.1, 0]} castShadow>
+            <boxGeometry args={[0.72, 0.08 + fill * 0.18, 0.5]} />
+            <meshStandardMaterial color={PALETTE.dirtDark} roughness={0.92} />
           </mesh>
         ) : null}
       </group>
       {[
-        [-0.48, 0.36],
-        [0.42, 0.36],
-        [-0.48, -0.36],
-        [0.42, -0.36],
+        [-0.5, 0.38],
+        [0.44, 0.38],
+        [-0.5, -0.38],
+        [0.44, -0.38],
       ].map(([x, z]) => (
-        <ChunkyWheel key={`${x}-${z}`} position={[x, 0.16, z]} radius={0.16} width={0.13} />
+        <Tire key={`${x}-${z}`} position={[x, 0.16, z]} radius={0.16} width={0.14} />
       ))}
-      {lights ? (
-        <mesh position={[-0.78, 0.38, 0.18]}>
-          <boxGeometry args={[0.04, 0.06, 0.08]} />
-          <meshStandardMaterial color="#FDE68A" emissive="#F59E0B" emissiveIntensity={0.7} />
-        </mesh>
-      ) : null}
     </group>
   );
 }

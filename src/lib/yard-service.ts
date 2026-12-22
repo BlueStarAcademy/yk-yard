@@ -1482,13 +1482,16 @@ export async function finishJob(
   const dispatch = jobDispatch(run.jobId as JobId, machines.map((item) => item.brandId));
   const machine = machineForBrand(machines, dispatch.dispatchedBrandId);
   const power = jobPower(powerInput(yard, machine, bonusFromCollection(gearItems)));
-  const safeLoads = Math.max(0, Math.min(job.targetLoads + 2, Math.floor(loads)));
+  const loadCap = job.mode === "runner" ? 47 : job.mode === "puzzle" ? 16 : job.targetLoads;
+  const safeLoads = Math.max(0, Math.min(loadCap, Math.floor(loads)));
   const rawMs = Math.max(0, Math.floor(clearedMs));
-  const safeMs = Math.max(5000, Math.min(180000, rawMs));
-  const safePerfects = Math.max(0, Math.min(safeLoads, Math.floor(perfects)));
-  const safeGoods = Math.max(0, Math.min(safeLoads - safePerfects, Math.floor(goods)));
-  const tooFast = safeLoads >= job.targetLoads && rawMs < job.minClearMs;
-  const success = safeLoads >= job.targetLoads && !tooFast;
+  const safeMs = Math.max(1000, Math.min(180000, rawMs));
+  const safePerfects = Math.max(0, Math.min(Math.max(safeLoads, 1), Math.floor(perfects)));
+  const safeGoods = Math.max(0, Math.floor(goods));
+  const tooFast = rawMs < job.minClearMs;
+  const finishedRound =
+    job.mode === "scoop" ? safeLoads >= 1 || rawMs >= 29000 : job.mode === "runner" ? rawMs >= job.minClearMs : rawMs >= job.minClearMs;
+  const success = finishedRound && !tooFast;
   const skillBonus = safePerfects * 2 + safeGoods;
   const reward = success
     ? power.rewardBase * power.loadSize + Math.max(0, 8 - Math.floor(safeMs / 10000)) + skillBonus

@@ -7,6 +7,7 @@ import {
   DEFENSE_MAX_SPEED,
   DEFENSE_SLOTS,
   DEFENSE_WAVES,
+  SLOT_COUNT,
   difficultyMeta,
   isDefenseDifficulty,
   type DefenseDifficulty,
@@ -33,6 +34,7 @@ import {
 } from "@/src/lib/defense";
 import { DefenseUnitSprite } from "@/src/components/DefenseUnitSprite";
 import { DefenseWorkSprite } from "@/src/components/DefenseWorkSprite";
+import { GameIcon, IconCount } from "@/src/components/GameIcon";
 
 type FinishResult = {
   success: boolean;
@@ -524,9 +526,10 @@ export function DefenseClient() {
             {battle?.waveThemeLabel ? ` · ${battle.waveThemeLabel}` : ""}
           </h1>
           <p className="text-xs font-bold leading-snug">
+            배치 {battle?.units.length ?? 0}/{SLOT_COUNT}
             {activeBuffs.length
-              ? activeBuffs.map((buff) => `${buff.name} ${buff.level}`).join(" · ")
-              : "현장 버프 없음 · 하단 강화에서 구입"}
+              ? ` · ${activeBuffs.map((buff) => `${buff.name} ${buff.level}`).join(" · ")}`
+              : " · 현장 버프 없음"}
           </p>
           <p className="mt-0.5 min-h-4 text-xs font-black text-[var(--yk-blue)]">
             {waveStarting
@@ -547,16 +550,20 @@ export function DefenseClient() {
 
       <div className="yk-defense-currency" aria-label="보유 재화">
         <div className="yk-defense-currency-item is-gold">
-          <span className="yk-defense-currency-label">중장비코인</span>
-          <span className="yk-defense-currency-value">
-            {battle?.gold ?? loadout?.startGold ?? 0}
-          </span>
+          <IconCount
+            id="heavyCoin"
+            value={battle?.gold ?? loadout?.startGold ?? 0}
+            size={28}
+            label={`중장비코인 ${battle?.gold ?? loadout?.startGold ?? 0}`}
+          />
         </div>
         <div className="yk-defense-currency-item is-diamond">
-          <span className="yk-defense-currency-label">강화부품</span>
-          <span className="yk-defense-currency-value">
-            {battle?.diamonds ?? loadout?.startDiamonds ?? 0}
-          </span>
+          <IconCount
+            id="part"
+            value={battle?.diamonds ?? loadout?.startDiamonds ?? 0}
+            size={28}
+            label={`강화부품 ${battle?.diamonds ?? loadout?.startDiamonds ?? 0}`}
+          />
         </div>
       </div>
 
@@ -569,13 +576,13 @@ export function DefenseClient() {
               style={
                 segment.horizontal
                   ? {
-                      left: `calc(${segment.x}% - 21px)`,
-                      width: `calc(${segment.span}% + 42px)`,
+                      left: `calc(${segment.x}% - 17px)`,
+                      width: `calc(${segment.span}% + 34px)`,
                       top: `${segment.axis}%`,
                     }
                   : {
-                      top: `calc(${segment.y}% - 21px)`,
-                      height: `calc(${segment.span}% + 42px)`,
+                      top: `calc(${segment.y}% - 17px)`,
+                      height: `calc(${segment.span}% + 34px)`,
                       left: `${segment.axis}%`,
                     }
               }
@@ -686,9 +693,7 @@ export function DefenseClient() {
                   {occupant && !draggingHere ? (
                     <>
                       <DefenseUnitSprite brandId={occupant.brandId} />
-                      {occupant.brandKo}
-                      <br />
-                      {LEVEL_NAMES[occupant.level]}
+                      <span className="yk-defense-unit-lv">{occupant.level}</span>
                     </>
                   ) : occupant && draggingHere ? (
                     ""
@@ -707,9 +712,7 @@ export function DefenseClient() {
             aria-hidden="true"
           >
             <DefenseUnitSprite brandId={dragUnit.brandId} />
-            {dragUnit.brandKo}
-            <br />
-            {LEVEL_NAMES[dragUnit.level]}
+            <span className="yk-defense-unit-lv">{dragUnit.level}</span>
           </div>
         ) : null}
 
@@ -756,8 +759,9 @@ export function DefenseClient() {
                     }}
                   >
                     <DefenseUnitSprite brandId={machine.brandId} />
-                    <span className="yk-defense-inv-name">{machine.brandKo}</span>
-                    <span className="yk-defense-inv-meta">{price}</span>
+                    <span className="yk-defense-inv-meta">
+                      <GameIcon id="heavyCoin" size={14} /> {price}
+                    </span>
                   </button>
                 );
               })}
@@ -815,9 +819,12 @@ export function DefenseClient() {
                 onClick={sellSelected}
               >
                 판매
-                {selectedUnit
-                  ? ` · ${sellRefund(selectedUnit.brandId, selectedUnit.level)}코인`
-                  : ""}
+                {selectedUnit ? (
+                  <>
+                    {" "}
+                    <GameIcon id="heavyCoin" size={14} /> {sellRefund(selectedUnit.brandId, selectedUnit.level)}
+                  </>
+                ) : null}
               </button>
               <button
                 type="button"
@@ -825,7 +832,7 @@ export function DefenseClient() {
                 disabled={!selectedUnit}
                 onClick={replaceSelected}
               >
-                교체 · 강화부품 {REPLACE_COST}
+                교체 <GameIcon id="part" size={14} /> {REPLACE_COST}
               </button>
             </div>
           </div>
@@ -853,6 +860,7 @@ export function DefenseClient() {
               />
             </span>
           </div>
+          <img className="yk-defense-office-art" src="/images/play/office.png?v=v4" alt="" />
           <span className="yk-defense-office-label">사무소</span>
         </div>
       </div>
@@ -951,7 +959,13 @@ export function DefenseClient() {
                     <span className="yk-defense-buff-meta">
                       {buff.effect}
                       {" · "}
-                      {maxed ? "최대" : `강화부품 ${price}`}
+                      {maxed ? (
+                        "최대"
+                      ) : (
+                        <>
+                          <GameIcon id="part" size={14} /> {price}
+                        </>
+                      )}
                     </span>
                   </button>
                 );
@@ -966,7 +980,9 @@ export function DefenseClient() {
           <div className="yk-panel w-full px-5 py-5" role="dialog" aria-label="난이도 선택">
             <p className="text-xs font-black text-[var(--yk-red)]">YK건기 기지 방어</p>
             <h2 className="text-2xl font-black">난이도 선택</h2>
-            <p className="mt-1 text-sm">80웨이브를 클리어하면 다음 난이도가 열립니다. 티켓 {lobby.tickets}</p>
+            <p className="mt-1 text-sm">
+              80웨이브 클리어 시 다음 난이도 · <IconCount id="ticket" value={lobby.tickets} size={18} label={`티켓 ${lobby.tickets}`} />
+            </p>
             <p className="mt-1 text-xs font-bold text-slate-700">
               출동하면 티켓 1장을 씁니다. 1웨이브를 막기 전에 나가면 티켓을 돌려주고, 그 뒤에는 막은 웨이브만큼 보상을 정산합니다.
             </p>

@@ -7,10 +7,11 @@
   },
   "scripts": {
     "postinstall": "prisma generate",
-    "dev": "prisma db push && next dev --port 3001",
+    "dev": "node prisma/db-boot.cjs && next dev --port 3001",
     "build": "prisma generate && next build",
-    "start": "prisma db push && next start --port ${PORT:-3001}",
+    "start": "node prisma/db-boot.cjs && next start --port ${PORT:-3001}",
     "lint": "eslint",
+    "db:boot": "node prisma/db-boot.cjs",
     "db:push": "prisma db push",
     "db:generate": "prisma generate"
   },

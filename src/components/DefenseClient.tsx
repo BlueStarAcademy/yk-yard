@@ -9,6 +9,7 @@ import {
   MATCH_LEVEL_MAX,
   REPLACE_COST,
   STRENGTHEN_COST,
+  sellRefund,
   summonCost,
   WORK_META,
   applyDefenseAction,
@@ -47,11 +48,10 @@ export function DefenseClient() {
   const [battle, setBattle] = useState<DefenseBattle | null>(null);
   const [result, setResult] = useState<FinishResult | null>(null);
   const [error, setError] = useState("");
-  const [shopSlot, setShopSlot] = useState<number | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
-  const [infoSlot, setInfoSlot] = useState<number | null>(null);
+  const [selectedBrandId, setSelectedBrandId] = useState<string | null>(null);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
-  const [hint, setHint] = useState("빈 칸을 누른 뒤 보유 중장비를 구매해 배치하세요");
+  const [hint, setHint] = useState("빈 칸과 인벤토리 중장비를 고른 뒤 소환하세요");
   const battleRef = useRef<DefenseBattle | null>(null);
   const actions = useRef<DefenseAction[]>([]);
   const sessionId = useRef<string | null>(null);
@@ -83,10 +83,11 @@ export function DefenseClient() {
       battleRef.current = next;
       setLoadout(data.loadout);
       setBattle(snapshot(next));
+      setSelectedBrandId(data.loadout.machines[0]?.brandId ?? null);
     })();
   }, []);
 
-  async function finishBattle() {
+  async function finishBattle(navigate = false) {
     if (!sessionId.current || finishing.current || !battleRef.current) return;
     finishing.current = true;
     const res = await fetch("/api/defense/finish", {
@@ -98,7 +99,12 @@ export function DefenseClient() {
         clearedMs: battleRef.current.timeMs,
       }),
     });
-    setResult((await res.json()) as FinishResult);
+    const data = (await res.json()) as FinishResult;
+    if (navigate) {
+      window.location.href = "/yard";
+      return;
+    }
+    setResult(data);
   }
 
   useEffect(() => {
@@ -169,32 +175,56 @@ export function DefenseClient() {
     const current = battleRef.current;
     if (!current || current.done) return;
     const occupant = unitOn(slot);
+    setSelectedSlot(slot);
     if (occupant) {
-      setShopSlot(null);
-      setSelectedSlot(slot);
-      setInfoSlot(slot);
       setHint(`${occupant.brandKo} ${LEVEL_NAMES[occupant.level]} · ${occupant.skill}`);
       return;
     }
-    setInfoSlot(null);
-    setSelectedSlot(slot);
-    setShopSlot(slot);
-    setHint(`${slot + 1}번 칸 · 보유 중장비를 골라 골드로 구매하세요`);
+    setHint(`${slot + 1}번 빈 칸 · 인벤토리에서 중장비를 고른 뒤 소환하세요`);
   }
 
-  function buyMachine(brandId: string) {
+  function summonSelected() {
     const current = battleRef.current;
-    if (!current || shopSlot == null) return;
-    const spec = current.catalog.find((item) => item.brandId === brandId);
-    const price = spec?.cost ?? summonCost(brandId);
-    if (!commit({ atMs: current.timeMs, type: "summon", brandId, slot: shopSlot })) {
-      setHint(current.gold < price ? `골드가 부족합니다 · ${price}골드` : "이 칸에는 놓을 수 없습니다");
+    if (!current) return;
+    if (selectedSlot == null) {
+      setHint("먼저 빈 칸을 선택하세요");
+      return;
+    }
+    if (unitOn(selectedSlot)) {
+      setHint("이미 배치된 칸입니다. 빈 칸을 고르세요");
+      return;
+    }
+    if (!selectedBrandId) {
+      setHint("인벤토리에서 소환할 중장비를 고르세요");
+      return;
+    }
+    const spec = current.catalog.find((item) => item.brandId === selectedBrandId);
+    const price = spec?.cost ?? summonCost(selectedBrandId);
+    if (!commit({ atMs: current.timeMs, type: "summon", brandId: selectedBrandId, slot: selectedSlot })) {
+      setHint(current.gold < price ? `골드가 부족합니다 · ${price}골드` : "소환할 수 없습니다");
       setBattle(snapshot(current));
       return;
     }
-    setSelectedSlot(shopSlot);
-    setShopSlot(null);
-    setHint(`${spec?.brandKo ?? "장비"} 구매 · ${spec?.strongAt ?? ""}에 강하고 ${spec?.skill ?? ""} 특수능력을 씁니다`);
+    setHint(`${spec?.brandKo ?? "장비"} 소환 · ${price}골드`);
+  }
+
+  function sellSelected() {
+    const current = battleRef.current;
+    if (!current || selectedSlot == null) {
+      setHint("판매할 배치 중장비를 고르세요");
+      return;
+    }
+    const unit = unitOn(selectedSlot);
+    if (!unit) {
+      setHint("빈 칸은 판매할 수 없습니다");
+      return;
+    }
+    const refund = sellRefund(unit.brandId, unit.level);
+    if (!commit({ atMs: current.timeMs, type: "sell", slot: selectedSlot })) {
+      setHint("판매에 실패했습니다");
+      return;
+    }
+    setHint(`${unit.brandKo} 판매 · +${refund}골드`);
   }
 
   function diamondAction(type: "replace" | "strengthen") {
@@ -204,11 +234,15 @@ export function DefenseClient() {
       return;
     }
     const unit = unitOn(selectedSlot);
+    if (!unit) {
+      setHint("배치된 중장비가 있는 칸을 고르세요");
+      return;
+    }
     if (!commit({ atMs: current.timeMs, type, slot: selectedSlot })) {
       setHint(
         type === "replace"
           ? `교체에 다이아 ${REPLACE_COST}개가 필요합니다`
-          : unit && unit.level >= MATCH_LEVEL_MAX
+          : unit.level >= MATCH_LEVEL_MAX
             ? "이미 최고 레벨입니다"
             : `강화에 다이아 ${STRENGTHEN_COST}개가 필요합니다`,
       );
@@ -228,7 +262,10 @@ export function DefenseClient() {
     if (!current) return;
     const name = current.callName;
     if (!commit({ atMs: current.timeMs, type: "callBoss" })) {
-      const wait = Math.max(0, Math.ceil(((battleRef.current?.nextCallAt ?? 0) - (battleRef.current?.timeMs ?? 0)) / 1000));
+      const wait = Math.max(
+        0,
+        Math.ceil(((battleRef.current?.nextCallAt ?? 0) - (battleRef.current?.timeMs ?? 0)) / 1000),
+      );
       setHint(
         current.works.some((work) => work.called)
           ? "소환한 보스를 먼저 처리하세요"
@@ -241,11 +278,18 @@ export function DefenseClient() {
   }
 
   const roadSegments = defenseRoadSegments();
-  const selectedUnit = battle?.units.find((unit) => unit.slot === selectedSlot);
-  const infoUnit = battle?.units.find((unit) => unit.slot === infoSlot);
-  const infoCatalog = infoUnit
-    ? battle?.catalog.find((item) => item.brandId === infoUnit.brandId)
-    : null;
+  const catalog = battle?.catalog ?? loadout?.machines ?? [];
+  const selectedUnit = battle?.units.find((unit) => unit.slot === selectedSlot) ?? null;
+  const selectedCatalog = selectedUnit
+    ? catalog.find((item) => item.brandId === selectedUnit.brandId)
+    : selectedBrandId
+      ? catalog.find((item) => item.brandId === selectedBrandId)
+      : null;
+  const selectedEmpty = selectedSlot != null && !selectedUnit;
+  const inventoryFocus =
+    selectedUnit == null
+      ? catalog.find((item) => item.brandId === selectedBrandId) ?? null
+      : null;
 
   return (
     <main className="yk-defense-screen">
@@ -399,53 +443,91 @@ export function DefenseClient() {
       </div>
 
       <div className="yk-defense-bottom">
-        {shopSlot != null ? (
-          <div className="yk-defense-shop">
-            <div className="yk-defense-shop-head">
-              <p>{shopSlot + 1}번 칸에 배치</p>
+        <div className="yk-defense-inv" aria-label="소환 중장비 인벤토리">
+          {catalog.map((machine) => {
+            const price = machine.cost ?? summonCost(machine.brandId);
+            const gold = battle?.gold ?? 0;
+            const active = selectedBrandId === machine.brandId && !selectedUnit;
+            return (
               <button
+                key={machine.brandId}
                 type="button"
-                className="yk-btn text-xs"
+                className={`yk-defense-inv-item${active ? " is-active" : ""}`}
+                disabled={gold < price && selectedEmpty}
                 onClick={() => {
-                  setShopSlot(null);
-                  setHint("빈 칸을 누른 뒤 보유 중장비를 구매해 배치하세요");
+                  setSelectedBrandId(machine.brandId);
+                  setHint(`${machine.brandKo} 선택 · 소환 ${price}골드 · ${machine.strongAt}에 강함`);
                 }}
               >
-                닫기
+                <span className="yk-defense-inv-name">{machine.brandKo}</span>
+                <span className="yk-defense-inv-meta">{price}G</span>
               </button>
-            </div>
-            <div className="yk-choice-row">
-              {(battle?.catalog ?? loadout?.machines ?? []).map((machine) => {
-                const price = machine.cost ?? summonCost(machine.brandId);
-                const gold = battle?.gold ?? 0;
-                return (
-                  <button
-                    key={machine.brandId}
-                    type="button"
-                    className="yk-btn text-xs"
-                    disabled={gold < price}
-                    onClick={() => buyMachine(machine.brandId)}
-                  >
-                    {machine.brandKo}
-                    <br />
-                    {price}골드
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        ) : (
-          <div className="yk-defense-shop-placeholder">빈 칸을 누르면 보유 중장비와 가격이 나옵니다</div>
-        )}
-        <div className="yk-choice-row">
-          <button type="button" className="yk-btn text-xs" onClick={() => diamondAction("replace")} disabled={!selectedUnit}>
-            교체 · 다이아 {REPLACE_COST}
+            );
+          })}
+        </div>
+
+        <div className="yk-defense-info">
+          {selectedUnit && selectedCatalog ? (
+            <>
+              <p className="yk-defense-info-title">
+                {selectedUnit.brandKo} · {LEVEL_NAMES[selectedUnit.level]} · {selectedSlot! + 1}번
+              </p>
+              <p className="yk-defense-info-body">
+                공격 {Math.round(selectedCatalog.power + (selectedUnit.level - 1) * 2)} · 사거리{" "}
+                {(selectedCatalog.reach + (selectedUnit.level - 1) * 0.8).toFixed(1)} ·{" "}
+                {selectedUnit.skill} · {selectedCatalog.strongAt}에 강함
+              </p>
+            </>
+          ) : inventoryFocus ? (
+            <>
+              <p className="yk-defense-info-title">
+                {inventoryFocus.brandKo} · {inventoryFocus.category}
+                {selectedEmpty ? ` → ${selectedSlot! + 1}번 소환` : ""}
+              </p>
+              <p className="yk-defense-info-body">
+                소환 {inventoryFocus.cost}골드 · {inventoryFocus.skill} · {inventoryFocus.strongAt}에
+                강함
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="yk-defense-info-title">중장비를 선택하세요</p>
+              <p className="yk-defense-info-body">빈 칸과 인벤토리를 고른 뒤 소환할 수 있습니다</p>
+            </>
+          )}
+        </div>
+
+        <div className="yk-defense-row">
+          <button
+            type="button"
+            className="yk-btn yk-btn-red text-xs"
+            disabled={!selectedEmpty || !selectedBrandId}
+            onClick={summonSelected}
+          >
+            소환
+          </button>
+          <button type="button" className="yk-btn text-xs" disabled={!selectedUnit} onClick={sellSelected}>
+            판매
+            {selectedUnit
+              ? ` · ${sellRefund(selectedUnit.brandId, selectedUnit.level)}G`
+              : ""}
           </button>
           <button
             type="button"
             className="yk-btn text-xs"
-            onClick={() => diamondAction("strengthen")}
+            disabled={!selectedUnit}
+            onClick={() => diamondAction("replace")}
+          >
+            교체 · 다이아 {REPLACE_COST}
+          </button>
+        </div>
+
+        <div className="yk-defense-row">
+          <button
+            type="button"
+            className="yk-btn text-xs"
             disabled={!selectedUnit || selectedUnit.level >= MATCH_LEVEL_MAX}
+            onClick={() => diamondAction("strengthen")}
           >
             강화 · 다이아 {STRENGTHEN_COST}
           </button>
@@ -456,83 +538,17 @@ export function DefenseClient() {
               ? `${Math.ceil(((battle?.nextCallAt ?? 0) - (battle?.timeMs ?? 0)) / 1000)}초`
               : battle?.callName ?? "3분마다"}
           </button>
+          <button
+            type="button"
+            className="yk-btn text-xs"
+            onClick={() => void finishBattle(true)}
+          >
+            나가기
+          </button>
         </div>
-        <p className="mt-1 min-h-8 text-center text-[11px] font-bold leading-tight text-slate-800">{hint}</p>
-      </div>
 
-      {infoUnit && !result ? (
-        <div className="absolute inset-x-0 bottom-[168px] top-[108px] z-20 grid place-items-end bg-black/35 p-3">
-          <div className="yk-panel yk-tower-modal w-full px-4 py-4">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <p className="text-[10px] font-black text-[var(--yk-red)]">배치 중장비</p>
-                <h2 className="text-xl font-black">
-                  {infoUnit.brandKo} · {LEVEL_NAMES[infoUnit.level]}
-                </h2>
-                <p className="text-xs text-slate-700">
-                  {infoUnit.brandId.toUpperCase()} · {infoCatalog?.category ?? "장비"}
-                </p>
-              </div>
-              <button
-                type="button"
-                className="text-sm font-black"
-                onClick={() => setInfoSlot(null)}
-              >
-                닫기
-              </button>
-            </div>
-            <div className="mt-2 grid grid-cols-2 gap-2 text-xs font-bold">
-              <p>공격력 {Math.round((infoCatalog?.power ?? 0) + (infoUnit.level - 1) * 2)}</p>
-              <p>사거리 {((infoCatalog?.reach ?? 0) + (infoUnit.level - 1) * 0.8).toFixed(1)}</p>
-              <p>
-                공격 주기{" "}
-                {(
-                  Math.max(280, (infoCatalog?.intervalMs ?? 900) - (infoUnit.level - 1) * 35) / 1000
-                ).toFixed(2)}
-                초
-              </p>
-              <p>칸 {infoUnit.slot + 1}번</p>
-            </div>
-            <p className="mt-2 text-sm font-bold">특수능력 · {infoUnit.skill}</p>
-            <p className="text-xs text-slate-700">
-              {infoCatalog?.strongAt ? `${infoCatalog.strongAt}에 강함` : "전 구간 균형형"}
-              {" · "}스킬 위력 {(infoCatalog?.skillPower ?? 1).toFixed(2)}
-            </p>
-            <div className="mt-2 grid grid-cols-2 gap-1 text-[11px] font-bold text-slate-700">
-              <span>엔진 {infoCatalog?.parts.engine ?? 1}</span>
-              <span>유압 {infoCatalog?.parts.hydraulics ?? 1}</span>
-              <span>작업장치 {infoCatalog?.parts.attachment ?? 1}</span>
-              <span>주행부 {infoCatalog?.parts.drive ?? 1}</span>
-            </div>
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                className="yk-btn text-xs"
-                onClick={() => {
-                  diamondAction("replace");
-                  setInfoSlot(selectedSlot);
-                }}
-              >
-                교체 · 다이아 {REPLACE_COST}
-              </button>
-              <button
-                type="button"
-                className="yk-btn text-xs"
-                disabled={infoUnit.level >= MATCH_LEVEL_MAX}
-                onClick={() => {
-                  diamondAction("strengthen");
-                  setInfoSlot(selectedSlot);
-                }}
-              >
-                강화 · 다이아 {STRENGTHEN_COST}
-              </button>
-            </div>
-            <p className="mt-2 text-[11px] font-bold text-slate-600">
-              같은 레벨·같은 장비를 끌어다 놓으면 합성됩니다
-            </p>
-          </div>
-        </div>
-      ) : null}
+        <p className="yk-defense-hint">{hint}</p>
+      </div>
 
       {error ? (
         <div className="absolute inset-0 z-30 grid place-items-center bg-black/45 p-4">

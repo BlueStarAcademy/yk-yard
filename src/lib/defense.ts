@@ -23,6 +23,12 @@ export const SUMMON_COSTS: Record<string, number> = {
 export function summonCost(brandId: string) {
   return SUMMON_COSTS[brandId] ?? SUMMON_COST;
 }
+
+export function sellRefund(brandId: string, level: number) {
+  const base = summonCost(brandId);
+  return Math.max(1, Math.floor(base * 0.45 * Math.max(1, level)));
+}
+
 export const REPLACE_COST = 2;
 export const STRENGTHEN_COST = 3;
 export const MATCH_LEVEL_MAX = 5;
@@ -156,6 +162,7 @@ export type DefenseAction =
   | { atMs: number; type: "summon"; brandId: string; slot: number }
   | { atMs: number; type: "merge"; from: number; to: number }
   | { atMs: number; type: "move"; from: number; to: number }
+  | { atMs: number; type: "sell"; slot: number }
   | { atMs: number; type: "replace"; slot: number }
   | { atMs: number; type: "strengthen"; slot: number }
   | { atMs: number; type: "callBoss" };
@@ -546,6 +553,13 @@ export function applyDefenseAction(battle: DefenseBattle, action: DefenseAction)
       nextWorkAt: battle.timeMs + 180,
       hits: 0,
     });
+    return true;
+  }
+  if (action.type === "sell") {
+    const unit = unitAt(battle, action.slot);
+    if (!unit) return false;
+    battle.gold += sellRefund(unit.brandId, unit.level);
+    battle.units = battle.units.filter((item) => item.id !== unit.id);
     return true;
   }
   if (action.type === "replace") {

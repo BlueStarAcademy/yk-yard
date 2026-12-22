@@ -47,6 +47,7 @@ export function DefenseClient() {
   const [loadout, setLoadout] = useState<DefenseLoadout | null>(null);
   const [battle, setBattle] = useState<DefenseBattle | null>(null);
   const [result, setResult] = useState<FinishResult | null>(null);
+  const [leaveConfirm, setLeaveConfirm] = useState(false);
   const [error, setError] = useState("");
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
   const [selectedBrandId, setSelectedBrandId] = useState<string | null>(null);
@@ -684,7 +685,7 @@ export function DefenseClient() {
           <button
             type="button"
             className="yk-btn text-xs"
-            onClick={() => void finishBattle(true)}
+            onClick={() => setLeaveConfirm(true)}
           >
             나가기
           </button>
@@ -701,6 +702,32 @@ export function DefenseClient() {
             <Link href="/yard" className="yk-btn mt-4 flex items-center justify-center">
               기지로 돌아가기
             </Link>
+          </div>
+        </div>
+      ) : null}
+
+      {leaveConfirm && !result ? (
+        <div className="absolute inset-0 z-40 grid place-items-center bg-black/45 p-4">
+          <div className="yk-panel w-full px-5 py-5" role="dialog" aria-modal="true" aria-labelledby="yk-leave-title">
+            <p className="text-xs font-black text-[var(--yk-red)]">YK건기 기지 방어</p>
+            <h2 id="yk-leave-title" className="text-xl font-black">
+              게임을 포기하고 나가시겠습니까?
+            </h2>
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <button type="button" className="yk-btn" onClick={() => setLeaveConfirm(false)}>
+                계속하기
+              </button>
+              <button
+                type="button"
+                className="yk-btn yk-btn-red"
+                onClick={() => {
+                  setLeaveConfirm(false);
+                  void finishBattle(true);
+                }}
+              >
+                포기하고 나가기
+              </button>
+            </div>
           </div>
         </div>
       ) : null}

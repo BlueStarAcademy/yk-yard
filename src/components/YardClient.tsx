@@ -356,7 +356,21 @@ export function YardClient({ nickname }: { nickname: string }) {
       window.location.href = "/login";
       return;
     }
-    applyState((await res.json()) as YardState);
+    const raw = await res.text();
+    let data: (YardState & { error?: string }) | null = null;
+    if (raw) {
+      try {
+        data = JSON.parse(raw) as YardState & { error?: string };
+      } catch {
+        setError("기지 응답을 해석하지 못했습니다.");
+        return;
+      }
+    }
+    if (!res.ok || !data) {
+      setError(data?.error ?? "기지 상태를 불러오지 못했습니다.");
+      return;
+    }
+    applyState(data);
   }, [applyState]);
 
   useEffect(() => {
@@ -455,14 +469,28 @@ export function YardClient({ nickname }: { nickname: string }) {
       headers: body ? { "Content-Type": "application/json" } : undefined,
       body: body ? JSON.stringify(body) : undefined,
     });
-    const data = (await res.json()) as YardState & {
+    const raw = await res.text();
+    let data: (YardState & {
       error?: string;
       collected?: number;
       label?: string;
       state?: YardState;
-    };
-    if (!res.ok) {
-      setError(data.error ?? "요청 실패");
+    }) | null = null;
+    if (raw) {
+      try {
+        data = JSON.parse(raw) as YardState & {
+          error?: string;
+          collected?: number;
+          label?: string;
+          state?: YardState;
+        };
+      } catch {
+        setError("서버 응답을 해석하지 못했습니다.");
+        return null;
+      }
+    }
+    if (!res.ok || !data) {
+      setError(data?.error ?? "요청 실패");
       return null;
     }
     return data;

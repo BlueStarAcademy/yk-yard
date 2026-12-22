@@ -9,7 +9,7 @@
     "postinstall": "prisma generate",
     "dev": "prisma db push && next dev --port 3001",
     "build": "prisma generate && next build",
-    "start": "prisma db push && next start --port ${PORT:-3001}",
+    "start": "prisma db execute --file prisma/prepare/gear-stock-grade.sql && prisma db push && next start --port ${PORT:-3001}",
     "lint": "eslint",
     "db:push": "prisma db push",
     "db:generate": "prisma generate"

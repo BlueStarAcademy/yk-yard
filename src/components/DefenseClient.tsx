@@ -248,29 +248,26 @@ export function DefenseClient() {
     : null;
 
   return (
-    <main className="relative mx-auto h-dvh w-full max-w-md overflow-hidden bg-[#d7c4a3]">
-      <div className="absolute inset-x-0 top-0 p-2">
+    <main className="yk-defense-screen">
+      <div className="yk-defense-top">
         <div className="yk-hud px-3 py-2">
           <p className="text-xs font-black text-[var(--yk-red)]">YK건기 기지 방어</p>
-          <h1 className="text-base font-black">
+          <h1 className="text-base font-black leading-tight">
             웨이브 {battle?.wave ?? 1}/{DEFENSE_WAVES}
             {battle?.waveThemeLabel ? ` · ${battle.waveThemeLabel}` : ""}
-            {battle?.works.some((work) => work.called)
-              ? ` · ${battle.works.find((work) => work.called)?.name}`
-              : ""}
           </h1>
           <p className="text-xs font-bold">
             사무소 {battle?.officeHp ?? loadout?.officeHp ?? 0}/{battle?.officeMax ?? loadout?.officeHp ?? 0}
             {" · "}골드 {battle?.gold ?? loadout?.startGold ?? 0}
             {" · "}다이아 {battle?.diamonds ?? loadout?.startDiamonds ?? 0}
           </p>
-          {battle?.wavePhase === "countdown" ? (
-            <p className="mt-1 text-xs font-black text-[var(--yk-blue)]">
-              다음 웨이브까지{" "}
-              {Math.max(0, Math.ceil(((battle.waveStartsAt ?? 0) - (battle.timeMs ?? 0)) / 1000))}초
-              {" · "}배치·합성 준비
-            </p>
-          ) : null}
+          <p className="mt-0.5 min-h-4 text-xs font-black text-[var(--yk-blue)]">
+            {battle?.wavePhase === "countdown"
+              ? `다음 웨이브까지 ${Math.max(0, Math.ceil(((battle.waveStartsAt ?? 0) - (battle.timeMs ?? 0)) / 1000))}초 · 배치·합성 준비`
+              : battle?.works.some((work) => work.called)
+                ? `소환 보스 · ${battle.works.find((work) => work.called)?.name}`
+                : "\u00a0"}
+          </p>
         </div>
       </div>
 
@@ -298,7 +295,7 @@ export function DefenseClient() {
         </div>
       ) : null}
 
-      <div className={`yk-defense-field${shopSlot != null ? " is-shopping" : ""}`}>
+      <div className="yk-defense-field">
         <div className="yk-defense-road-layer" aria-hidden="true">
           {roadSegments.map((segment, index) => (
             <div
@@ -401,7 +398,7 @@ export function DefenseClient() {
         <div className="yk-defense-office">사무소</div>
       </div>
 
-      <div className="absolute inset-x-0 bottom-0 px-2 pb-3 pt-1">
+      <div className="yk-defense-bottom">
         {shopSlot != null ? (
           <div className="yk-defense-shop">
             <div className="yk-defense-shop-head">
@@ -438,9 +435,9 @@ export function DefenseClient() {
             </div>
           </div>
         ) : (
-          <p className="px-1 text-center text-[11px] font-bold text-slate-800">빈 칸을 누르면 보유 중장비와 가격이 나옵니다</p>
+          <div className="yk-defense-shop-placeholder">빈 칸을 누르면 보유 중장비와 가격이 나옵니다</div>
         )}
-        <div className="yk-choice-row mt-1 pl-16">
+        <div className="yk-choice-row">
           <button type="button" className="yk-btn text-xs" onClick={() => diamondAction("replace")} disabled={!selectedUnit}>
             교체 · 다이아 {REPLACE_COST}
           </button>
@@ -460,11 +457,11 @@ export function DefenseClient() {
               : battle?.callName ?? "3분마다"}
           </button>
         </div>
-        <p className="mt-1 pl-12 pr-1 text-center text-[11px] font-bold leading-tight text-slate-800">{hint}</p>
+        <p className="mt-1 min-h-8 text-center text-[11px] font-bold leading-tight text-slate-800">{hint}</p>
       </div>
 
       {infoUnit && !result ? (
-        <div className="absolute inset-0 z-20 grid place-items-end bg-black/35 p-3 pb-28">
+        <div className="absolute inset-x-0 bottom-[168px] top-[108px] z-20 grid place-items-end bg-black/35 p-3">
           <div className="yk-panel yk-tower-modal w-full px-4 py-4">
             <div className="flex items-start justify-between gap-2">
               <div>

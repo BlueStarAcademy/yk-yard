@@ -4,6 +4,8 @@ YK건기 홍보를 중심에 둔 한손 기지 타이쿤입니다. 플레이어�
 
 ## 로컬 실행
 
+Node.js 22.12 이상이 필요합니다. Railway 빌드는 Node 22를 사용합니다.
+
 ```bash
 npm install
 npx prisma db push

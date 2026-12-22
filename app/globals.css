@@ -302,6 +302,71 @@ body {
   opacity: 0.55;
 }
 
+.yk-wave-banner {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  z-index: 15;
+  width: min(88%, 320px);
+  transform: translate(-50%, -50%);
+  border: 3px solid #1f2937;
+  border-radius: 18px;
+  padding: 14px 16px;
+  text-align: center;
+  pointer-events: none;
+  animation: yk-wave-pop 0.35s ease-out;
+}
+
+.yk-wave-banner.is-countdown {
+  background: rgba(255, 248, 230, 0.96);
+}
+
+.yk-wave-banner.is-start {
+  background: rgba(254, 226, 226, 0.97);
+  border-color: var(--yk-red);
+}
+
+.yk-wave-banner-eyebrow {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: var(--yk-red);
+}
+
+.yk-wave-banner-title {
+  margin: 4px 0 0;
+  font-size: 20px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+.yk-wave-banner-count {
+  margin: 6px 0 0;
+  font-size: 42px;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--yk-blue);
+}
+
+.yk-wave-banner-sub {
+  margin: 6px 0 0;
+  font-size: 12px;
+  font-weight: 800;
+  color: #334155;
+}
+
+@keyframes yk-wave-pop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -46%) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
 .yk-defense-field {
   position: absolute;
   inset: 92px 8px 148px;

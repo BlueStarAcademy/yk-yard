@@ -9,14 +9,12 @@ import {
   MATCH_LEVEL_MAX,
   REPLACE_COST,
   STRENGTHEN_COST,
-  WAVE_BOSSES,
   summonCost,
   WORK_META,
   applyDefenseAction,
   canMerge,
   createDefenseBattle,
   defenseRoadSegments,
-  isBossWave,
   pointOnPath,
   stepDefense,
   type DefenseAction,
@@ -256,7 +254,7 @@ export function DefenseClient() {
           <p className="text-xs font-black text-[var(--yk-red)]">YK건기 기지 방어</p>
           <h1 className="text-base font-black">
             웨이브 {battle?.wave ?? 1}/{DEFENSE_WAVES}
-            {isBossWave(battle?.wave ?? 1) ? ` · ${WAVE_BOSSES[battle?.wave ?? 1] ?? "보스"}` : ""}
+            {battle?.waveThemeLabel ? ` · ${battle.waveThemeLabel}` : ""}
             {battle?.works.some((work) => work.called)
               ? ` · ${battle.works.find((work) => work.called)?.name}`
               : ""}
@@ -266,8 +264,39 @@ export function DefenseClient() {
             {" · "}골드 {battle?.gold ?? loadout?.startGold ?? 0}
             {" · "}다이아 {battle?.diamonds ?? loadout?.startDiamonds ?? 0}
           </p>
+          {battle?.wavePhase === "countdown" ? (
+            <p className="mt-1 text-xs font-black text-[var(--yk-blue)]">
+              다음 웨이브까지{" "}
+              {Math.max(0, Math.ceil(((battle.waveStartsAt ?? 0) - (battle.timeMs ?? 0)) / 1000))}초
+              {" · "}배치·합성 준비
+            </p>
+          ) : null}
         </div>
       </div>
+
+      {battle?.wavePhase === "countdown" && !result ? (
+        <div className="yk-wave-banner is-countdown" aria-live="polite">
+          <p className="yk-wave-banner-eyebrow">준비</p>
+          <h2 className="yk-wave-banner-title">
+            웨이브 {battle.wave} · {battle.waveThemeLabel}
+          </h2>
+          <p className="yk-wave-banner-count">
+            {Math.max(0, Math.ceil((battle.waveStartsAt - battle.timeMs) / 1000))}
+          </p>
+          <p className="yk-wave-banner-sub">카운트다운 후 일거리가 밀려옵니다</p>
+        </div>
+      ) : null}
+
+      {battle &&
+      battle.wavePhase === "active" &&
+      battle.timeMs < battle.waveAnnounceUntil &&
+      !result ? (
+        <div className="yk-wave-banner is-start" aria-live="assertive">
+          <p className="yk-wave-banner-eyebrow">시작</p>
+          <h2 className="yk-wave-banner-title">웨이브 {battle.wave} 시작!</h2>
+          <p className="yk-wave-banner-sub">{battle.waveThemeLabel}</p>
+        </div>
+      ) : null}
 
       <div className={`yk-defense-field${shopSlot != null ? " is-shopping" : ""}`}>
         <div className="yk-defense-road-layer" aria-hidden="true">

@@ -396,6 +396,36 @@ body {
   padding: 8px 10px;
 }
 
+.yk-defense-prep {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 4px;
+  min-height: 28px;
+}
+
+.yk-defense-prep-label {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 900;
+  color: var(--yk-red);
+}
+
+.yk-defense-prep-count {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--yk-blue);
+}
+
+.yk-defense-prep-sub {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 800;
+  color: #334155;
+}
+
 .yk-defense-currency {
   position: absolute;
   top: 10px;
@@ -780,7 +810,8 @@ body {
   font-weight: 800;
   line-height: 1.15;
   padding: 3px;
-  z-index: 4;
+  z-index: 8;
+  pointer-events: auto;
   touch-action: none;
   transition: border-color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, transform 0.12s ease;
 }

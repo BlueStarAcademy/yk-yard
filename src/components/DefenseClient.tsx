@@ -329,6 +329,16 @@ export function DefenseClient() {
     : 50;
   const dragUnit =
     dragFrom != null ? (battle?.units.find((unit) => unit.slot === dragFrom) ?? null) : null;
+  const countdownSec =
+    battle?.wavePhase === "countdown"
+      ? Math.max(0, Math.ceil(((battle.waveStartsAt ?? 0) - (battle.timeMs ?? 0)) / 1000))
+      : 0;
+  const waveStarting = Boolean(
+    battle &&
+      battle.wavePhase === "active" &&
+      battle.timeMs < battle.waveAnnounceUntil &&
+      !result,
+  );
 
   return (
     <main className="yk-defense-screen">
@@ -339,13 +349,21 @@ export function DefenseClient() {
             웨이브 {battle?.wave ?? 1}/{DEFENSE_WAVES}
             {battle?.waveThemeLabel ? ` · ${battle.waveThemeLabel}` : ""}
           </h1>
-          <p className="mt-0.5 min-h-4 text-xs font-black text-[var(--yk-blue)]">
-            {battle?.wavePhase === "countdown"
-              ? `다음 웨이브까지 ${Math.max(0, Math.ceil(((battle.waveStartsAt ?? 0) - (battle.timeMs ?? 0)) / 1000))}초 · 배치·합성 준비`
-              : battle?.works.some((work) => work.called)
-                ? `소환 보스 · ${battle.works.find((work) => work.called)?.name}`
-                : "\u00a0"}
-          </p>
+          {battle?.wavePhase === "countdown" && !result ? (
+            <div className="yk-defense-prep" aria-live="polite">
+              <p className="yk-defense-prep-label">준비 · 배치·합성</p>
+              <p className="yk-defense-prep-count">{countdownSec}</p>
+              <p className="yk-defense-prep-sub">다음 웨이브까지</p>
+            </div>
+          ) : (
+            <p className="mt-0.5 min-h-4 text-xs font-black text-[var(--yk-blue)]">
+              {waveStarting
+                ? `웨이브 ${battle?.wave} 시작!`
+                : battle?.works.some((work) => work.called)
+                  ? `소환 보스 · ${battle.works.find((work) => work.called)?.name}`
+                  : "\u00a0"}
+            </p>
+          )}
         </div>
       </div>
 
@@ -365,30 +383,6 @@ export function DefenseClient() {
       </div>
 
       <div className="yk-defense-field" ref={fieldRef}>
-        {battle?.wavePhase === "countdown" && !result ? (
-          <div className="yk-wave-banner is-countdown" aria-live="polite">
-            <p className="yk-wave-banner-eyebrow">준비</p>
-            <h2 className="yk-wave-banner-title">
-              웨이브 {battle.wave} · {battle.waveThemeLabel}
-            </h2>
-            <p className="yk-wave-banner-count">
-              {Math.max(0, Math.ceil((battle.waveStartsAt - battle.timeMs) / 1000))}
-            </p>
-            <p className="yk-wave-banner-sub">카운트다운 후 일거리가 밀려옵니다</p>
-          </div>
-        ) : null}
-
-        {battle &&
-        battle.wavePhase === "active" &&
-        battle.timeMs < battle.waveAnnounceUntil &&
-        !result ? (
-          <div className="yk-wave-banner is-start" aria-live="assertive">
-            <p className="yk-wave-banner-eyebrow">시작</p>
-            <h2 className="yk-wave-banner-title">웨이브 {battle.wave} 시작!</h2>
-            <p className="yk-wave-banner-sub">{battle.waveThemeLabel}</p>
-          </div>
-        ) : null}
-
         <div className="yk-defense-road-layer" aria-hidden="true">
           {roadSegments.map((segment, index) => (
             <div
@@ -453,16 +447,17 @@ export function DefenseClient() {
                   data-slot={slot.id}
                   style={{ left: `${slot.x}%`, top: `${slot.y}%` }}
                   onPointerDown={(event) => {
-                    if (!occupant) return;
                     event.preventDefault();
                     event.currentTarget.setPointerCapture(event.pointerId);
-                    dragFromRef.current = slot.id;
+                    dragFromRef.current = occupant ? slot.id : null;
                     dragOriginRef.current = { x: event.clientX, y: event.clientY };
                     dragMovedRef.current = false;
-                    setDragFrom(slot.id);
-                    setDragMoved(false);
-                    setDragPoint(pointInField(event.clientX, event.clientY));
-                    closeSlotMenu();
+                    if (occupant) {
+                      setDragFrom(slot.id);
+                      setDragMoved(false);
+                      setDragPoint(pointInField(event.clientX, event.clientY));
+                      closeSlotMenu();
+                    }
                   }}
                   onPointerMove={(event) => {
                     if (dragFromRef.current == null) return;
@@ -492,11 +487,15 @@ export function DefenseClient() {
                     clearDrag();
                     if (moved && from != null && Number.isInteger(to) && from !== to) {
                       tryDrop(from, to);
+                      window.setTimeout(() => {
+                        skipClick.current = false;
+                      }, 400);
                       return;
                     }
-                    if (!moved && from != null) {
-                      tapSlot(from);
-                    }
+                    tapSlot(from ?? slot.id);
+                    window.setTimeout(() => {
+                      skipClick.current = false;
+                    }, 400);
                   }}
                   onClick={() => {
                     if (skipClick.current) {

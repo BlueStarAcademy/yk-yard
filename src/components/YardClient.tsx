@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BUILDING_META, type BuildingId, type JobId } from "@/src/lib/balance";
 import { COMPANY } from "@/src/lib/company";
@@ -286,6 +287,7 @@ function liveCount(bank: number, lastAt: string, rate: number, cap: number, paus
 }
 
 export function YardClient({ nickname }: { nickname: string }) {
+  const router = useRouter();
   const [state, setState] = useState<YardState | null>(null);
   const [selected, setSelected] = useState<SelectTarget | null>(null);
   const [error, setError] = useState("");
@@ -406,7 +408,7 @@ export function YardClient({ nickname }: { nickname: string }) {
   const load = useCallback(async () => {
     const res = await fetch("/api/yard");
     if (res.status === 401) {
-      window.location.href = "/login";
+      router.push("/login");
       return;
     }
     const raw = await res.text();
@@ -424,15 +426,18 @@ export function YardClient({ nickname }: { nickname: string }) {
       return;
     }
     applyState(data);
-  }, [applyState]);
+  }, [applyState, router]);
 
   useEffect(() => {
-    void load();
+    const boot = window.setTimeout(() => {
+      void load();
+    }, 0);
     const timer = window.setInterval(() => {
       setNow(Date.now());
       void load();
     }, 2000);
     return () => {
+      window.clearTimeout(boot);
       window.clearInterval(timer);
       clearTimers();
     };
@@ -593,7 +598,7 @@ export function YardClient({ nickname }: { nickname: string }) {
         showToast("출동 티켓이 부족합니다");
         return;
       }
-      window.location.href = "/defense";
+      router.push("/defense");
     }
   }
 

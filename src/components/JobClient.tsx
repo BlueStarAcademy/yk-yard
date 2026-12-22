@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import {
   JOBS,
@@ -80,6 +81,7 @@ function hitAmount(loadSize: number, grade: "perfect" | "good") {
 }
 
 export function JobClient({ jobId }: { jobId: JobId }) {
+  const router = useRouter();
   const job = JOBS[jobId];
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [loads, setLoads] = useState(0);
@@ -137,7 +139,7 @@ export function JobClient({ jobId }: { jobId: JobId }) {
     void (async () => {
       const yardRes = await fetch("/api/yard");
       if (yardRes.status === 401) {
-        window.location.href = "/login";
+        router.push("/login");
         return;
       }
       const yard = (await yardRes.json()) as {
@@ -184,12 +186,13 @@ export function JobClient({ jobId }: { jobId: JobId }) {
       startedAt.current = now;
       promptAt.current = now;
     })();
-  }, [jobId]);
+  }, [jobId, router]);
 
   useEffect(() => {
     let raf = 0;
-    let last = performance.now();
+    let last = 0;
     const tick = (t: number) => {
+      if (last === 0) last = t;
       const dt = Math.min(48, t - last);
       last = t;
       const speed = 1 / Math.max(900, powerRef.current.sweepMs);

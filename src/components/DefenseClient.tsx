@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   DEFENSE_MAX_SPEED,
   DEFENSE_SLOTS,
@@ -115,6 +116,7 @@ function snapshot(battle: DefenseBattle): DefenseBattle {
 }
 
 export function DefenseClient() {
+  const router = useRouter();
   const [loadout, setLoadout] = useState<DefenseLoadout | null>(null);
   const [battle, setBattle] = useState<DefenseBattle | null>(null);
   const [result, setResult] = useState<FinishResult | null>(null);
@@ -166,7 +168,7 @@ export function DefenseClient() {
     void (async () => {
       const res = await fetch("/api/defense");
       if (res.status === 401) {
-        window.location.href = "/login";
+        router.push("/login");
         return;
       }
       const data = (await res.json()) as DefenseLobby;
@@ -176,7 +178,7 @@ export function DefenseClient() {
       }
       setLobby(data);
     })();
-  }, []);
+  }, [router]);
 
   async function startBattle(difficulty: DefenseDifficulty) {
     if (starting || sessionId.current) return;
@@ -188,7 +190,7 @@ export function DefenseClient() {
       body: JSON.stringify({ difficulty }),
     });
     if (res.status === 401) {
-      window.location.href = "/login";
+      router.push("/login");
       return;
     }
     const data = (await res.json()) as {
@@ -210,7 +212,7 @@ export function DefenseClient() {
     setStarting(false);
   }
 
-  async function finishBattle(navigate = false) {
+  const finishBattle = useCallback(async (navigate = false) => {
     if (!sessionId.current || finishing.current || !battleRef.current) return;
     finishing.current = true;
     const res = await fetch("/api/defense/finish", {
@@ -225,18 +227,19 @@ export function DefenseClient() {
     const data = (await res.json()) as FinishResult;
     setResult(data);
     if (navigate && data.error) {
-      window.location.href = "/yard";
+      router.push("/yard");
     }
-  }
+  }, [router]);
 
   useEffect(() => {
     if (!loadout) return;
     let raf = 0;
-    let last = performance.now();
+    let last = 0;
     let acc = 0;
     const tick = (now: number) => {
       const current = battleRef.current;
       if (!current || finishing.current) return;
+      if (last === 0) last = now;
       acc += Math.min(250, now - last) * speedRef.current;
       last = now;
       while (acc >= 50 && !current.done) {
@@ -252,7 +255,7 @@ export function DefenseClient() {
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [loadout]);
+  }, [loadout, finishBattle]);
 
   function commit(action: DefenseAction) {
     const current = battleRef.current;

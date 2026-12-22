@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { difficultyMeta, type DefenseDifficulty } from "@/src/lib/defense";
 
@@ -22,6 +23,7 @@ type RankingState = {
 };
 
 export function RankingClient() {
+  const router = useRouter();
   const [state, setState] = useState<RankingState | null>(null);
   const [error, setError] = useState("");
 
@@ -29,7 +31,7 @@ export function RankingClient() {
     void (async () => {
       const res = await fetch("/api/ranking");
       if (res.status === 401) {
-        window.location.href = "/login";
+        router.push("/login");
         return;
       }
       const data = (await res.json()) as RankingState;
@@ -39,7 +41,7 @@ export function RankingClient() {
       }
       setState(data);
     })();
-  }, []);
+  }, [router]);
 
   return (
     <main className="yk-shell mx-auto flex min-h-dvh w-full max-w-md flex-col gap-3 px-4 py-5">

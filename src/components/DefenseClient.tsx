@@ -316,11 +316,6 @@ export function DefenseClient() {
             웨이브 {battle?.wave ?? 1}/{DEFENSE_WAVES}
             {battle?.waveThemeLabel ? ` · ${battle.waveThemeLabel}` : ""}
           </h1>
-          <p className="text-xs font-bold">
-            사무소 {battle?.officeHp ?? loadout?.officeHp ?? 0}/{battle?.officeMax ?? loadout?.officeHp ?? 0}
-            {" · "}골드 {battle?.gold ?? loadout?.startGold ?? 0}
-            {" · "}다이아 {battle?.diamonds ?? loadout?.startDiamonds ?? 0}
-          </p>
           <p className="mt-0.5 min-h-4 text-xs font-black text-[var(--yk-blue)]">
             {battle?.wavePhase === "countdown"
               ? `다음 웨이브까지 ${Math.max(0, Math.ceil(((battle.waveStartsAt ?? 0) - (battle.timeMs ?? 0)) / 1000))}초 · 배치·합성 준비`
@@ -328,6 +323,21 @@ export function DefenseClient() {
                 ? `소환 보스 · ${battle.works.find((work) => work.called)?.name}`
                 : "\u00a0"}
           </p>
+        </div>
+      </div>
+
+      <div className="yk-defense-currency" aria-label="보유 재화">
+        <div className="yk-defense-currency-item is-gold">
+          <span className="yk-defense-currency-label">골드</span>
+          <span className="yk-defense-currency-value">
+            {battle?.gold ?? loadout?.startGold ?? 0}
+          </span>
+        </div>
+        <div className="yk-defense-currency-item is-diamond">
+          <span className="yk-defense-currency-label">다이아</span>
+          <span className="yk-defense-currency-value">
+            {battle?.diamonds ?? loadout?.startDiamonds ?? 0}
+          </span>
         </div>
       </div>
 
@@ -562,7 +572,30 @@ export function DefenseClient() {
           </div>
         ) : null}
 
-        <div className="yk-defense-office">사무소</div>
+        <div className="yk-defense-office">
+          <div className="yk-defense-office-hp">
+            <span className="yk-defense-office-hp-text">
+              {battle?.officeHp ?? loadout?.officeHp ?? 0}/
+              {battle?.officeMax ?? loadout?.officeHp ?? 0}
+            </span>
+            <span className="yk-defense-office-hp-bar" aria-hidden="true">
+              <span
+                style={{
+                  width: `${Math.max(
+                    0,
+                    Math.min(
+                      100,
+                      ((battle?.officeHp ?? loadout?.officeHp ?? 0) /
+                        Math.max(1, battle?.officeMax ?? loadout?.officeHp ?? 1)) *
+                        100,
+                    ),
+                  )}%`,
+                }}
+              />
+            </span>
+          </div>
+          <span className="yk-defense-office-label">사무소</span>
+        </div>
       </div>
 
       <div className="yk-defense-bottom">

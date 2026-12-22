@@ -386,6 +386,7 @@ body {
   z-index: 12;
   flex: 0 0 auto;
   padding: 8px 8px 4px;
+  padding-right: 118px;
   box-sizing: border-box;
 }
 
@@ -393,6 +394,50 @@ body {
   pointer-events: auto;
   overflow: hidden;
   padding: 8px 10px;
+}
+
+.yk-defense-currency {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 104px;
+  pointer-events: none;
+}
+
+.yk-defense-currency-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  border: 3px solid #1f2937;
+  border-radius: 12px;
+  padding: 5px 8px;
+  line-height: 1.1;
+  box-shadow: 0 3px 0 rgba(31, 41, 55, 0.2);
+}
+
+.yk-defense-currency-item.is-gold {
+  background: #fef3c7;
+}
+
+.yk-defense-currency-item.is-diamond {
+  background: #e0f2fe;
+}
+
+.yk-defense-currency-label {
+  font-size: 10px;
+  font-weight: 900;
+  color: #475569;
+}
+
+.yk-defense-currency-value {
+  font-size: 18px;
+  font-weight: 900;
+  color: #1f2937;
 }
 
 .yk-defense-field {
@@ -601,13 +646,53 @@ body {
   right: auto;
   bottom: 6px;
   transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.yk-defense-office-hp {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 108px;
+}
+
+.yk-defense-office-hp-text {
+  font-size: 12px;
+  font-weight: 900;
+  color: #1f2937;
+  line-height: 1;
+  text-shadow: 0 1px 0 rgba(255, 247, 237, 0.9);
+}
+
+.yk-defense-office-hp-bar {
+  display: block;
+  width: 108px;
+  height: 10px;
+  border: 2px solid #1f2937;
+  border-radius: 999px;
+  background: #1f2937;
+  overflow: hidden;
+}
+
+.yk-defense-office-hp-bar > span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #22c55e, #86efac);
+}
+
+.yk-defense-office-label {
   border: 3px solid #1f2937;
   border-radius: 12px;
   background: #fff7ed;
   padding: 5px 12px;
   font-size: 12px;
   font-weight: 800;
-  z-index: 2;
 }
 
 .yk-defense-work {

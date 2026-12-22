@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   DEFENSE_SLOTS,
   DEFENSE_WAVES,
@@ -36,6 +36,50 @@ type FinishResult = {
   error?: string;
 };
 
+type BubbleBox = {
+  left: number;
+  top: number;
+  caret: number;
+  below: boolean;
+};
+
+function clamp(value: number, min: number, max: number) {
+  return Math.min(max, Math.max(min, value));
+}
+
+function placeSlotBubble(
+  field: HTMLElement,
+  bubble: HTMLElement,
+  slot: { x: number; y: number },
+): BubbleBox {
+  const margin = 12;
+  const gap = 34;
+  const fieldWidth = field.clientWidth;
+  const fieldHeight = field.clientHeight;
+  bubble.style.maxWidth = `${Math.max(120, fieldWidth - margin * 2)}px`;
+  const bubbleWidth = bubble.offsetWidth;
+  const bubbleHeight = bubble.offsetHeight;
+  const slotX = (slot.x / 100) * fieldWidth;
+  const slotY = (slot.y / 100) * fieldHeight;
+  const fitsAbove = slotY - gap - bubbleHeight >= margin;
+  const fitsBelow = slotY + gap + bubbleHeight <= fieldHeight - margin;
+  const below =
+    fitsBelow && (!fitsAbove || slot.y < 52)
+      ? true
+      : fitsAbove
+        ? false
+        : fieldHeight - slotY >= slotY;
+  const unclampedTop = below ? slotY + gap : slotY - gap - bubbleHeight;
+  const top = clamp(unclampedTop, margin, Math.max(margin, fieldHeight - bubbleHeight - margin));
+  const left = clamp(
+    slotX - bubbleWidth / 2,
+    margin,
+    Math.max(margin, fieldWidth - bubbleWidth - margin),
+  );
+  const caret = clamp(slotX - left, 18, Math.max(18, bubbleWidth - 18));
+  return { left, top, caret, below };
+}
+
 function snapshot(battle: DefenseBattle): DefenseBattle {
   return {
     ...battle,
@@ -62,6 +106,8 @@ export function DefenseClient() {
   const [hint, setHint] = useState("슬롯을 눌러 소환·판매·교체하세요");
   const battleRef = useRef<DefenseBattle | null>(null);
   const fieldRef = useRef<HTMLDivElement | null>(null);
+  const bubbleRef = useRef<HTMLDivElement | null>(null);
+  const [bubbleBox, setBubbleBox] = useState<BubbleBox | null>(null);
   const actions = useRef<DefenseAction[]>([]);
   const sessionId = useRef<string | null>(null);
   const finishing = useRef(false);
@@ -338,10 +384,43 @@ export function DefenseClient() {
       : null;
   const selectedSlotPos =
     selectedSlot != null ? DEFENSE_SLOTS.find((slot) => slot.id === selectedSlot) : null;
-  const bubbleBelow = selectedSlotPos ? selectedSlotPos.y < 52 : true;
-  const bubbleLeft = selectedSlotPos
-    ? Math.max(16, Math.min(84, selectedSlotPos.x))
-    : 50;
+
+  useLayoutEffect(() => {
+    const field = fieldRef.current;
+    const bubble = bubbleRef.current;
+    if (!field || !bubble || !selectedSlotPos || result) {
+      setBubbleBox(null);
+      return;
+    }
+    const place = () => {
+      const next = placeSlotBubble(field, bubble, selectedSlotPos);
+      setBubbleBox((prev) =>
+        prev &&
+        prev.left === next.left &&
+        prev.top === next.top &&
+        prev.caret === next.caret &&
+        prev.below === next.below
+          ? prev
+          : next,
+      );
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(field);
+    observer.observe(bubble);
+    window.addEventListener("resize", place);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", place);
+    };
+  }, [
+    selectedSlotPos,
+    selectedUnit?.brandId,
+    selectedUnit?.level,
+    selectedBrandId,
+    catalog.length,
+    result,
+  ]);
   const dragUnit =
     dragFrom != null ? (battle?.units.find((unit) => unit.slot === dragFrom) ?? null) : null;
   const countdownSec =
@@ -556,8 +635,14 @@ export function DefenseClient() {
 
         {selectedSlotPos && !result ? (
           <div
-            className={`yk-defense-bubble${bubbleBelow ? " is-below" : " is-above"}`}
-            style={{ left: `${bubbleLeft}%`, top: `${selectedSlotPos.y}%` }}
+            ref={bubbleRef}
+            className={`yk-defense-bubble${bubbleBox?.below === false ? " is-above" : " is-below"}`}
+            style={{
+              left: bubbleBox?.left ?? 0,
+              top: bubbleBox?.top ?? 0,
+              visibility: bubbleBox ? "visible" : "hidden",
+              ["--yk-bubble-caret" as string]: `${bubbleBox?.caret ?? 0}px`,
+            }}
             role="dialog"
             aria-label={`${selectedSlot! + 1}번 슬롯 메뉴`}
             onPointerDown={(event) => event.stopPropagation()}

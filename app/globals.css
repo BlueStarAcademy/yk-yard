@@ -691,7 +691,7 @@ body {
   position: absolute;
   z-index: 22;
   width: min(92%, 268px);
-  transform: translate(-50%, calc(-100% - 34px));
+  max-width: calc(100% - 24px);
   border: 3px solid #1f2937;
   border-radius: 16px;
   background: #fff7ed;
@@ -701,16 +701,13 @@ body {
   flex-direction: column;
   gap: 6px;
   pointer-events: auto;
-}
-
-.yk-defense-bubble.is-below {
-  transform: translate(-50%, 34px);
+  box-sizing: border-box;
 }
 
 .yk-defense-bubble::after {
   content: "";
   position: absolute;
-  left: 50%;
+  left: var(--yk-bubble-caret, 50%);
   width: 14px;
   height: 14px;
   border: 3px solid #1f2937;

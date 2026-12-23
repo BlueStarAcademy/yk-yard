@@ -199,7 +199,7 @@ export function YardStage2D({
         style={{ left: `${spot.x}%`, top: `${spot.y}%` }}
         onClick={() => onSelect(id)}
       >
-        <img src={`/images/play/${id}.png?v=${YARD_ART}`} alt="" />
+        <img src={`/images/play/${id}.webp?v=${YARD_ART}`} alt="" />
         <span>{built ? BUILDING_META[id].name : "빈 기초"}</span>
         {upgradeReady?.[id] && !worldUiHidden ? (
           <i className="yk-upgrade-mark" aria-hidden>
@@ -302,7 +302,7 @@ export function YardStage2D({
           transform: `translate(calc(-50% + ${pan.x}px), calc(-50% + ${pan.y}px)) scale(${zoom})`,
         }}
       >
-        <img className="yk-yard-2d-map" src={`/images/play/yard.png?v=${YARD_ART}`} alt="" />
+        <img className="yk-yard-2d-map" src={`/images/play/yard.webp?v=${YARD_ART}`} alt="" />
         {building("office", yard.officeBuilt)}
         {building("warehouse", yard.warehouseBuilt)}
         {yard.unlockedRegions.includes("workshop") ? building("workshop", yard.workshopBuilt) : null}

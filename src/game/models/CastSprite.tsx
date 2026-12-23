@@ -19,14 +19,14 @@ export const CAST_BRANDS = [
 export type CastBrandId = (typeof CAST_BRANDS)[number];
 
 const CAST_ART: Record<CastBrandId, { src: string; facesRight: boolean; height: number }> = {
-  yanmar: { src: "/images/cast/yanmar.png", facesRight: true, height: 2.85 },
-  hamm: { src: "/images/cast/hamm.png", facesRight: false, height: 2.35 },
-  manitou: { src: "/images/cast/manitou.png", facesRight: true, height: 2.75 },
-  johndeere: { src: "/images/cast/johndeere.png", facesRight: false, height: 2.4 },
-  wirtgen: { src: "/images/cast/wirtgen.png", facesRight: true, height: 2.3 },
-  voegle: { src: "/images/cast/voegle.png", facesRight: false, height: 2.2 },
-  gehl: { src: "/images/cast/gehl.png", facesRight: false, height: 2.28 },
-  kleemann: { src: "/images/cast/kleemann.png", facesRight: true, height: 2.15 },
+  yanmar: { src: "/images/cast/yanmar.webp", facesRight: true, height: 2.85 },
+  hamm: { src: "/images/cast/hamm.webp", facesRight: false, height: 2.35 },
+  manitou: { src: "/images/cast/manitou.webp", facesRight: true, height: 2.75 },
+  johndeere: { src: "/images/cast/johndeere.webp", facesRight: false, height: 2.4 },
+  wirtgen: { src: "/images/cast/wirtgen.webp", facesRight: true, height: 2.3 },
+  voegle: { src: "/images/cast/voegle.webp", facesRight: false, height: 2.2 },
+  gehl: { src: "/images/cast/gehl.webp", facesRight: false, height: 2.28 },
+  kleemann: { src: "/images/cast/kleemann.webp", facesRight: true, height: 2.15 },
 };
 
 export function castArtSrc(brandId: string) {

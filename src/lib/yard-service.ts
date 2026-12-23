@@ -45,6 +45,7 @@ import {
   isJobId,
   JOB_LEVEL_MAX,
   jobDispatch,
+  jobCollectStage,
   jobLevelRewardMul,
   jobPower,
   jobRewardAmounts,
@@ -84,6 +85,7 @@ import {
   collectedGearCount,
   findGearStock,
   gearDisplayName,
+  gearEffectSummary,
   gearImage,
   gearUpgradeCopies,
   gearUpgradeGold,
@@ -200,7 +202,34 @@ function powerFromParts(yard: Yard, parts: PartLevels, gear: GearBonus = EMPTY_G
     gearHarvest: gear.harvest,
     gearCollect: gear.collect,
     gearIdle: gear.idle,
+    gearSpeed: gear.speed,
+    gearStorage: gear.storage,
   };
+}
+
+type CollectStages = { dirt: number; gravel: number; steel: number };
+
+const DIRT_JOBS = ["load-dirt", "mill-road", "haul-rubble"] as const;
+const GRAVEL_JOBS = ["roll-grade", "crush-gravel", "mill-road", "pave-asphalt", "haul-rubble", "crush-rock"] as const;
+const STEEL_JOBS = ["stack-steel", "pave-asphalt", "haul-rubble"] as const;
+
+async function loadCollectStages(yardId: string): Promise<CollectStages> {
+  const [progressRows, bests] = await Promise.all([
+    prisma.jobProgress.findMany({ where: { yardId } }),
+    prisma.jobBest.findMany({ where: { yardId }, select: { jobId: true, bestMs: true } }),
+  ]);
+  const levelByJob = new Map(progressRows.map((row) => [row.jobId, row.level]));
+  const cleared = new Set(bests.filter((row) => row.bestMs > 0).map((row) => row.jobId));
+  const stageOf = (jobId: string) => jobCollectStage(cleared.has(jobId), levelByJob.get(jobId) ?? 1);
+  return {
+    dirt: Math.max(0, ...DIRT_JOBS.map(stageOf)),
+    gravel: Math.max(0, ...GRAVEL_JOBS.map(stageOf)),
+    steel: Math.max(0, ...STEEL_JOBS.map(stageOf)),
+  };
+}
+
+function withStages(power: YardPowerInput, stages: CollectStages): YardPowerInput {
+  return { ...power, dirtStage: stages.dirt, gravelStage: stages.gravel, steelStage: stages.steel };
 }
 
 function perMinLabel(rate: number) {
@@ -231,10 +260,11 @@ function partUpgradeEffects(
   parts: PartLevels,
   yard: Yard,
   gear: GearBonus,
+  stages: CollectStages,
 ): UpgradeEffect[] {
   const nextParts = { ...parts, [part]: parts[part] + 1 };
-  const nowPower = powerFromParts(yard, parts, gear);
-  const nextPower = powerFromParts(yard, nextParts, gear);
+  const nowPower = withStages(powerFromParts(yard, parts, gear), stages);
+  const nextPower = withStages(powerFromParts(yard, nextParts, gear), stages);
   const nowDefense = buildDefenseMachine(brandId, parts);
   const nextDefense = buildDefenseMachine(brandId, nextParts);
   const workshopOpen = yard.unlockedRegions.includes("workshop");
@@ -607,7 +637,7 @@ function settleBank(opts: {
   return { bank, lastAt };
 }
 
-function settleIdle(
+async function settleIdle(
   yard: Yard,
   now: Date,
   machines: Machine[] = [],
@@ -617,10 +647,11 @@ function settleIdle(
   const gravelMachine = machineForBrand(machines, "wirtgen");
   const steelMachine = machineForBrand(machines, "manitou");
   const gear = bonusFromCollection(gearItems);
-  const power = powerInput(yard, yanmar, gear);
-  const gravelPower = powerInput(yard, gravelMachine, gear);
-  const steelPower = powerInput(yard, steelMachine, gear);
-  const cap = warehouseCap(yard.warehouseLevel, yard.warehouseBuilt);
+  const stages = await loadCollectStages(yard.id);
+  const power = withStages(powerInput(yard, yanmar, gear), stages);
+  const gravelPower = withStages(powerInput(yard, gravelMachine, gear), stages);
+  const steelPower = withStages(powerInput(yard, steelMachine, gear), stages);
+  const cap = warehouseCap(yard.warehouseLevel, yard.warehouseBuilt, gear.storage);
   const pileCap = collectorCap(power);
   const workshopOpen = yard.unlockedRegions.includes("workshop");
   const hangarOpen = yard.unlockedRegions.includes("hangar");
@@ -693,6 +724,7 @@ function settleIdle(
     salvageReady,
     salvageWaitMs,
     salvageReward: salvageReward(power),
+    stages,
   };
 }
 
@@ -825,7 +857,7 @@ export async function settleYard(yardId: string) {
   machines = await loadMachines(yardId);
   const gearItems = await loadGear(yardId);
   const powered = { ...afterBuild, excavatorLevel: (data.excavatorLevel as number | undefined) ?? afterBuild.excavatorLevel };
-  const idle = settleIdle(powered, now, machines, gearItems);
+  const idle = await settleIdle(powered, now, machines, gearItems);
 
   const stamina = regenMeter(
     afterBuild.stamina,
@@ -894,7 +926,7 @@ export async function getYardState(userId: string) {
   const gearBonus = bonusFromCollection(gearItems);
   const powerIn = powerInput(yard, yanmar, gearBonus);
   const power = jobPower(powerIn);
-  const cap = warehouseCap(yard.warehouseLevel, yard.warehouseBuilt);
+  const cap = warehouseCap(yard.warehouseLevel, yard.warehouseBuilt, gearBonus.storage);
   const missionIds = missionBrandIds(yard);
   const ownedBrandIds = new Set(machines.map((machine) => machine.brandId));
   const brands = BRAND_LINEUP.filter(
@@ -911,7 +943,7 @@ export async function getYardState(userId: string) {
   const nextBuild = nextBuildTarget(layout);
   const unlockable = nextUnlockableRegion(layout);
   const now = new Date();
-  const idle = settleIdle(yard, now, machines, gearItems);
+  const idle = await settleIdle(yard, now, machines, gearItems);
   const unlockedRegions = unlockedList(yard);
   const stock = stockOf(yard);
   const stamina = regenMeter(
@@ -1006,6 +1038,7 @@ export async function getYardState(userId: string) {
       paused: yard.materials >= cap,
       lastIdleAt: yard.lastIdleAt.toISOString(),
       lastCollectedAt: yard.lastCollectedAt.toISOString(),
+      stage: idle.stages.dirt,
     },
     gravelIdle: {
       bank: yard.idleGravel,
@@ -1014,6 +1047,7 @@ export async function getYardState(userId: string) {
       paused: !unlockedRegions.includes("workshop") || yard.gravel >= cap,
       lastAt: yard.lastGravelAt.toISOString(),
       open: unlockedRegions.includes("workshop"),
+      stage: idle.stages.gravel,
     },
     steelIdle: {
       bank: yard.idleSteel,
@@ -1022,6 +1056,7 @@ export async function getYardState(userId: string) {
       paused: !unlockedRegions.includes("hangar") || yard.steel >= cap,
       lastAt: yard.lastSteelAt.toISOString(),
       open: unlockedRegions.includes("hangar"),
+      stage: idle.stages.steel,
     },
     truck: {
       bank: yard.truckBank,
@@ -1105,7 +1140,7 @@ export async function getYardState(userId: string) {
             durationMs: partUpgradeDurationMs(level),
             upgrading: machine.upgradePart === part,
             upgradingUntil: machine.upgradePart === part ? machine.upgradeAt?.toISOString() ?? null : null,
-            effects: level >= PART_MAX ? [] : partUpgradeEffects(machine.brandId, part, parts, yard, gearBonus),
+            effects: level >= PART_MAX ? [] : partUpgradeEffects(machine.brandId, part, parts, yard, gearBonus, idle.stages),
           };
         }),
       };
@@ -1149,8 +1184,9 @@ export async function getYardState(userId: string) {
           partName: item.name,
           gradeName: GEAR_GRADE_META[grade].name,
           gradeColor: GEAR_GRADE_META[grade].color,
-          effect: item.effect,
+          effect: gearEffectSummary(gearId, grade, level),
           defenseEffect: item.defenseEffect,
+          special: item.special,
           image: gearImage(gearId, grade),
           level,
           copies,
@@ -1466,7 +1502,7 @@ export async function collectYard(userId: string, kind: CollectKind = "dirt") {
   const yard = await ensureYard(userId);
   const now = new Date();
   const machines = await ensureMachines(yard);
-  const idle = settleIdle(yard, now, machines, await loadGear(yard.id));
+  const idle = await settleIdle(yard, now, machines, await loadGear(yard.id));
   const cap = idle.cap;
 
   if (kind === "salvage") {
@@ -1714,7 +1750,8 @@ export async function finishJob(
       )
     : Math.max(4, Math.floor((power.rewardBase * power.loadSize) / 3));
   const wanted = jobRewardAmounts(run.jobId, reward);
-  const cap = warehouseCap(yard.warehouseLevel, yard.warehouseBuilt);
+  const gearBonus = bonusFromCollection(await loadGear(yard.id));
+  const cap = warehouseCap(yard.warehouseLevel, yard.warehouseBuilt, gearBonus.storage);
   const dirt = addCapped(yard.materials, wanted.dirt, cap);
   const gravel = addCapped(yard.gravel, wanted.gravel, cap);
   const steel = addCapped(yard.steel, wanted.steel, cap);
@@ -1815,9 +1852,9 @@ function boxField(boxId: GearBoxId) {
 }
 
 export async function buyGearBox(userId: string, boxIdRaw: string, payWithRaw: string) {
-  if (!isGearBoxId(boxIdRaw)) throw new Error("상점에 없는 장비상자입니다.");
+  if (!isGearBoxId(boxIdRaw)) throw new Error("상점에 없는 부품상자입니다.");
   if (payWithRaw !== "gold" && payWithRaw !== "diamond") {
-    throw new Error("장비상자는 골드 또는 다이아로 살 수 있습니다.");
+    throw new Error("부품상자는 골드 또는 다이아로 살 수 있습니다.");
   }
   const payWith = payWithRaw;
   const yard = await ensureYard(userId);
@@ -1847,14 +1884,14 @@ export async function buyGearBox(userId: string, boxIdRaw: string, payWithRaw: s
     });
     return getYardState(userId);
   }
-  throw new Error("장비상자는 골드 또는 다이아로 살 수 있습니다.");
+  throw new Error("부품상자는 골드 또는 다이아로 살 수 있습니다.");
 }
 
 export async function openGearBox(userId: string, boxIdRaw: string) {
-  if (!isGearBoxId(boxIdRaw)) throw new Error("열 수 없는 장비상자입니다.");
+  if (!isGearBoxId(boxIdRaw)) throw new Error("열 수 없는 부품상자입니다.");
   const yard = await ensureYard(userId);
   const field = boxField(boxIdRaw);
-  if (yard[field] <= 0) throw new Error("보유한 장비상자가 없습니다. 상점에서 사거나 방어 보상으로 받으세요.");
+  if (yard[field] <= 0) throw new Error("보유한 부품상자가 없습니다. 상점에서 사거나 긴급현장 보상으로 받으세요.");
   const pull = rollGearBox(boxIdRaw);
   const before = await prisma.gearStock.findUnique({
     where: {
@@ -1909,7 +1946,11 @@ export async function tradeMaterial(
 
   const field = offer.material === "dirt" ? "materials" : offer.material;
   const held = offer.material === "dirt" ? yard.materials : offer.material === "gravel" ? yard.gravel : yard.steel;
-  const cap = warehouseCap(yard.warehouseLevel, yard.warehouseBuilt);
+  const cap = warehouseCap(
+    yard.warehouseLevel,
+    yard.warehouseBuilt,
+    bonusFromCollection(await loadGear(yard.id)).storage,
+  );
 
   if (side === "sell") {
     if (held < offer.amount) throw new Error(`${offer.name}이 부족합니다.`);
@@ -1936,18 +1977,18 @@ export async function tradeMaterial(
 }
 
 export async function upgradeGear(userId: string, gearId: string, gradeRaw = "normal") {
-  if (!isGearId(gearId)) throw new Error("강화할 수 없는 장비입니다.");
-  if (!isGearGrade(gradeRaw)) throw new Error("알 수 없는 장비 등급입니다.");
+  if (!isGearId(gearId)) throw new Error("강화할 수 없는 부품입니다.");
+  if (!isGearGrade(gradeRaw)) throw new Error("알 수 없는 부품 등급입니다.");
   const yard = await ensureYard(userId);
   const stock = await prisma.gearStock.findUnique({
     where: { yardId_gearId_grade: { yardId: yard.id, gearId, grade: gradeRaw } },
   });
-  if (!stock || stock.level <= 0) throw new Error("먼저 장비상자에서 해당 등급을 수집하세요.");
+  if (!stock || stock.level <= 0) throw new Error("먼저 부품상자에서 해당 등급을 수집하세요.");
   if (stock.level >= GEAR_MAX_LEVEL) throw new Error("이미 최대 레벨입니다.");
   const needCopies = gearUpgradeCopies(stock.level);
   const needGold = gearUpgradeGold(stock.level, gradeRaw);
   if (stock.copies < needCopies) {
-    throw new Error(`같은 등급 중복이 ${needCopies}개 필요합니다. 장비상자를 더 여세요.`);
+    throw new Error(`같은 등급 중복이 ${needCopies}개 필요합니다. 부품상자를 더 여세요.`);
   }
   if (yard.gold < needGold) throw new Error("골드가 부족합니다. 교환소에서 자원을 팔아 골드를 모으세요.");
   await prisma.$transaction([

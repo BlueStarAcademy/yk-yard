@@ -77,7 +77,7 @@ export function buildRepeatGoals(progress: RepeatGoalProgress): RepeatGoalRow[] 
       ready: row.current >= target,
       gold: reward.gold,
       boxes: reward.boxes,
-      rewardLabel: reward.boxes > 0 ? `골드 ${reward.gold} · 일반 장비상자 ${reward.boxes}` : `골드 ${reward.gold}`,
+      rewardLabel: reward.boxes > 0 ? `골드 ${reward.gold} · 일반 부품상자 ${reward.boxes}` : `골드 ${reward.gold}`,
     };
   });
 }

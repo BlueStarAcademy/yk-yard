@@ -5,6 +5,7 @@ import type { JobMode } from "@/src/lib/balance";
 import { MODE_PLAY_ART } from "@/src/game/play/plan";
 import { PlanPause, PlanStage } from "./PlanChrome";
 import { PlayCastStage } from "./PlayCastStage";
+import { LuxDock, LuxHud } from "./PlayLux";
 import { usePlayClock } from "./usePlayClock";
 
 type Done = (result: { loads: number; score: number; clearedMs: number; label: string }) => void;
@@ -96,25 +97,25 @@ function CompactGame({ brandId, level, onDone }: { brandId: string; level: numbe
   }
 
   return (
-    <PlanStage bg={MODE_PLAY_ART.compact} className="yk-brand-job">
+    <PlanStage bg={MODE_PLAY_ART.compact} className="yk-brand-job yk-lux">
       <BrandFieldCast brandId={brandId} mode="compact" driving={false} working />
-      <div className="yk-brand-job-card">
-        <p className="yk-brand-job-kicker">한 줄 다짐 · Lv.{level}</p>
-        <strong>
-          {hits}/{need} · {Math.ceil(Math.max(0, limit - elapsed) / 1000)}초
-        </strong>
-        <div className="yk-brand-meter" aria-hidden>
+      <LuxHud
+        items={[
+          { label: "남은 시간", value: `${Math.ceil(Math.max(0, limit - elapsed) / 1000)}초` },
+          { label: "다짐", value: `${hits}/${need}`, gold: true },
+          { label: "레벨", value: `Lv.${level}` },
+        ]}
+      />
+      <LuxDock>
+        <p className="yk-lux-speech">빛나는 구간에서 다짐을 누르세요 · 빗나감 {miss}</p>
+        <div className="yk-brand-meter yk-lux-meter" aria-hidden>
           <i className="is-zone" style={{ left: `${zone - window / 2}%`, width: `${window}%` }} />
           <b style={{ left: `${marker}%` }} />
         </div>
-        <p>빛나는 구간에서 다짐을 누르세요. 빗나감 {miss}</p>
-        <button type="button" className="yk-play-action" onClick={tap}>
+        <button type="button" className="yk-lux-cta" onClick={tap}>
           다짐
         </button>
-      </div>
-      <button type="button" className="yk-brand-pause" onClick={() => setPaused((value) => !value)}>
-        {paused ? "계속" : "정지"}
-      </button>
+      </LuxDock>
       <PlanPause paused={paused} onToggle={() => setPaused((value) => !value)} />
     </PlanStage>
   );
@@ -177,31 +178,31 @@ function MillGame({ brandId, level, onDone }: { brandId: string; level: number; 
   }
 
   return (
-    <PlanStage bg={MODE_PLAY_ART.mill} className="yk-brand-job">
+    <PlanStage bg={MODE_PLAY_ART.mill} className="yk-brand-job yk-lux">
       <BrandFieldCast brandId={brandId} mode="mill" driving={!holding} working={holding} />
-      <div className="yk-brand-job-card">
-        <p className="yk-brand-job-kicker">노면 한 켜 · Lv.{level}</p>
-        <strong>
-          {pass}/{passes} · 맞춤 {good} · {Math.ceil(Math.max(0, limit - elapsed) / 1000)}초
-        </strong>
-        <div className="yk-brand-meter is-depth" aria-hidden>
+      <LuxHud
+        items={[
+          { label: "남은 시간", value: `${Math.ceil(Math.max(0, limit - elapsed) / 1000)}초` },
+          { label: "절삭", value: `${pass}/${passes}`, gold: true },
+          { label: "맞춤", value: `${good}` },
+        ]}
+      />
+      <LuxDock>
+        <p className="yk-lux-speech">목표 깊이 {target}에서 손을 떼세요</p>
+        <div className="yk-brand-meter is-depth yk-lux-meter" aria-hidden>
           <i className="is-zone" style={{ left: `${target - band}%`, width: `${band * 2}%` }} />
           <b style={{ left: `${depth}%` }} />
         </div>
-        <p>목표 깊이 {target}에서 손을 떼세요.</p>
         <button
           type="button"
-          className="yk-play-action"
+          className={`yk-lux-cta${holding ? " is-hold" : ""}`}
           onPointerDown={startHold}
           onPointerUp={endHold}
           onPointerCancel={endHold}
         >
-          절삭
+          {holding ? "지금 깊이에서 정지" : "절삭"}
         </button>
-      </div>
-      <button type="button" className="yk-brand-pause" onClick={() => setPaused((value) => !value)}>
-        {paused ? "계속" : "정지"}
-      </button>
+      </LuxDock>
       <PlanPause paused={paused} onToggle={() => setPaused((value) => !value)} />
     </PlanStage>
   );
@@ -252,30 +253,30 @@ function PaveGame({ brandId, level, onDone }: { brandId: string; level: number; 
   }
 
   return (
-    <PlanStage bg={MODE_PLAY_ART.pave} className="yk-brand-job">
+    <PlanStage bg={MODE_PLAY_ART.pave} className="yk-brand-job yk-lux">
       <BrandFieldCast brandId={brandId} mode="pave" driving working />
-      <div className="yk-brand-job-card">
-        <p className="yk-brand-job-kicker">곧은 포설 · Lv.{level}</p>
-        <strong>
-          안정 {Math.round(steady / 1000)}초 · {Math.ceil(Math.max(0, limit - elapsed) / 1000)}초
-        </strong>
-        <div className="yk-brand-meter" aria-hidden>
+      <LuxHud
+        items={[
+          { label: "남은 시간", value: `${Math.ceil(Math.max(0, limit - elapsed) / 1000)}초` },
+          { label: "안정", value: `${Math.round(steady / 1000)}초`, gold: true },
+          { label: "레벨", value: `Lv.${level}` },
+        ]}
+      />
+      <LuxDock>
+        <p className="yk-lux-speech">스크리드를 가운데에 맞추세요</p>
+        <div className="yk-brand-meter yk-lux-meter" aria-hidden>
           <i className="is-zone" style={{ left: `${50 - band}%`, width: `${band * 2}%` }} />
           <b style={{ left: `${50 + tilt}%` }} />
         </div>
-        <p>스크리드를 가운데에 맞추세요.</p>
-        <div className="yk-brand-job-row">
-          <button type="button" className="yk-play-action" onClick={() => nudge(-1)}>
+        <div className="yk-lux-row">
+          <button type="button" className="yk-lux-cta is-sub" onClick={() => nudge(-1)}>
             왼쪽
           </button>
-          <button type="button" className="yk-play-action" onClick={() => nudge(1)}>
+          <button type="button" className="yk-lux-cta is-sub" onClick={() => nudge(1)}>
             오른쪽
           </button>
         </div>
-      </div>
-      <button type="button" className="yk-brand-pause" onClick={() => setPaused((value) => !value)}>
-        {paused ? "계속" : "정지"}
-      </button>
+      </LuxDock>
       <PlanPause paused={paused} onToggle={() => setPaused((value) => !value)} />
     </PlanStage>
   );
@@ -321,30 +322,30 @@ function HaulGame({ brandId, level, onDone }: { brandId: string; level: number; 
   }
 
   return (
-    <PlanStage bg={MODE_PLAY_ART.haul} className="yk-brand-job">
+    <PlanStage bg={MODE_PLAY_ART.haul} className="yk-brand-job yk-lux">
       <BrandFieldCast brandId={brandId} mode="haul" driving working />
-      <div className="yk-brand-job-card">
-        <p className="yk-brand-job-kicker">잔해 옮기기 · Lv.{level}</p>
-        <strong>
-          {round}/{rounds} · 운반 {hits} · {Math.ceil(Math.max(0, limit - elapsed) / 1000)}초
-        </strong>
-        <p>{PILES[target]} 더미를 옮기세요.</p>
-        <div className="yk-brand-job-row">
+      <LuxHud
+        items={[
+          { label: "남은 시간", value: `${Math.ceil(Math.max(0, limit - elapsed) / 1000)}초` },
+          { label: "운반", value: `${hits}회`, gold: true },
+          { label: "진행", value: `${round}/${rounds}` },
+        ]}
+      />
+      <LuxDock>
+        <p className="yk-lux-speech">{PILES[target]} 더미를 옮기세요</p>
+        <div className="yk-lux-row">
           {PILES.map((pile, index) => (
             <button
               key={pile}
               type="button"
-              className={`yk-play-action${index === target ? " is-hot" : ""}`}
+              className={`yk-lux-cta${index === target ? " is-hot" : " is-sub"}`}
               onClick={() => pick(index)}
             >
               {pile}
             </button>
           ))}
         </div>
-      </div>
-      <button type="button" className="yk-brand-pause" onClick={() => setPaused((value) => !value)}>
-        {paused ? "계속" : "정지"}
-      </button>
+      </LuxDock>
       <PlanPause paused={paused} onToggle={() => setPaused((value) => !value)} />
     </PlanStage>
   );
@@ -391,25 +392,25 @@ function CrushGame({ brandId, level, onDone }: { brandId: string; level: number;
   }
 
   return (
-    <PlanStage bg={MODE_PLAY_ART.crush} className="yk-brand-job">
+    <PlanStage bg={MODE_PLAY_ART.crush} className="yk-brand-job yk-lux">
       <BrandFieldCast brandId={brandId} mode="crush" driving={false} working />
-      <div className="yk-brand-job-card">
-        <p className="yk-brand-job-kicker">암석 파쇄 · Lv.{level}</p>
-        <strong>
-          파쇄 {hits} · 막힘 {jam} · {Math.ceil(Math.max(0, limit - elapsed) / 1000)}초
-        </strong>
-        <p>지금 들어온 암석: {ROCKS[rock].label}</p>
-        <div className="yk-brand-job-row">
+      <LuxHud
+        items={[
+          { label: "남은 시간", value: `${Math.ceil(Math.max(0, limit - elapsed) / 1000)}초` },
+          { label: "파쇄", value: `${hits}개`, gold: true },
+          { label: "막힘", value: `${jam}` },
+        ]}
+      />
+      <LuxDock>
+        <p className="yk-lux-speech">지금 들어온 암석 · {ROCKS[rock].label}</p>
+        <div className="yk-lux-row">
           {ROCKS.map((item, index) => (
-            <button key={item.id} type="button" className="yk-play-action" onClick={() => crush(index)}>
+            <button key={item.id} type="button" className="yk-lux-cta is-sub" onClick={() => crush(index)}>
               {item.label}
             </button>
           ))}
         </div>
-      </div>
-      <button type="button" className="yk-brand-pause" onClick={() => setPaused((value) => !value)}>
-        {paused ? "계속" : "정지"}
-      </button>
+      </LuxDock>
       <PlanPause paused={paused} onToggle={() => setPaused((value) => !value)} />
     </PlanStage>
   );

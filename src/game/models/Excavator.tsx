@@ -18,7 +18,7 @@ function useYkMark() {
   useEffect(() => {
     let cancelled = false;
     let loaded: Texture | null = null;
-    new TextureLoader().load("/images/brand/yk-excavator-mark.png", (map) => {
+    new TextureLoader().load("/images/brand/yk-excavator-mark.webp", (map) => {
       if (cancelled) {
         map.dispose();
         return;

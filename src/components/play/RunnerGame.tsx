@@ -5,6 +5,7 @@ import { RUNNER_LIMIT_MS, buildRunnerCourse, type RunnerItem } from "@/src/game/
 import { FARM_LAYOUT, PLAN_ART, PLAN_FARM, boxStyle } from "@/src/game/play/plan";
 import { PlanPause, PlanSprite, PlanStage } from "./PlanChrome";
 import { PlayCastStage } from "./PlayCastStage";
+import { LuxDock, LuxHud } from "./PlayLux";
 import { usePlayClock } from "./usePlayClock";
 
 const HAY_ART = [PLAN_ART.farmHay, PLAN_ART.farmHayB, PLAN_ART.farmHayC];
@@ -88,7 +89,7 @@ export function RunnerGame({
   return (
     <PlanStage
       bg={PLAN_ART.farmPlay}
-      className="yk-plan-farm"
+      className="yk-plan-farm yk-lux"
       onPointerDown={(event) => {
         startX.current = event.clientX;
       }}
@@ -100,9 +101,12 @@ export function RunnerGame({
         shift(dx > 0 ? 1 : -1);
       }}
     >
-      <span className="yk-plan-cover is-farm-time">{Math.ceil(Math.max(0, RUNNER_LIMIT_MS - elapsed) / 1000)}초</span>
-      <span className="yk-plan-cover is-farm-hay">건초 {hay}개</span>
-      <span className="yk-plan-cover is-farm-hint">좌우로 밀어 건초를 모아요</span>
+      <LuxHud
+        items={[
+          { label: "남은 시간", value: `${Math.ceil(Math.max(0, RUNNER_LIMIT_MS - elapsed) / 1000)}초` },
+          { label: "건초", value: `${hay}개`, gold: true },
+        ]}
+      />
       {restHay ? (
         <>
           <PlanSprite src={PLAN_ART.farmHay} style={boxStyle(FARM_LAYOUT.hay, PLAN_FARM)} />
@@ -142,6 +146,17 @@ export function RunnerGame({
       >
         <PlayCastStage brandId="johndeere" driving working />
       </div>
+      <LuxDock>
+        <p className="yk-lux-speech">좌우로 밀거나 아래 버튼으로 차선을 바꿉니다</p>
+        <div className="yk-lux-row">
+          <button type="button" className="yk-lux-cta is-sub" onClick={() => shift(-1)}>
+            왼쪽
+          </button>
+          <button type="button" className="yk-lux-cta is-sub" onClick={() => shift(1)}>
+            오른쪽
+          </button>
+        </div>
+      </LuxDock>
       <span className="yk-sr-only">충돌 {hits}</span>
       <PlanPause paused={paused} onToggle={() => setPaused((value) => !value)} />
     </PlanStage>

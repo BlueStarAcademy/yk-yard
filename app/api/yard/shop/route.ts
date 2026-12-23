@@ -21,7 +21,7 @@ export async function POST(request: Request) {
     );
   } catch (error) {
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "장비상자 처리 실패" },
+      { error: error instanceof Error ? error.message : "부품상자 처리 실패" },
       { status: 400 },
     );
   }

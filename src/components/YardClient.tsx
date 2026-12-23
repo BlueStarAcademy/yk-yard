@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BUILDING_META, type BuildingId, type JobId } from "@/src/lib/balance";
+import { GEAR_FAMILIES } from "@/src/lib/gear";
 import { BRAND_LINEUP, COMPANY } from "@/src/lib/company";
 import { LOTS, REGION_META, type RegionId, type RegionStatus } from "@/src/lib/layout";
 import { canAfford, type CollectKind, type Cost } from "@/src/lib/materials";
@@ -79,6 +80,7 @@ type IdleBank = {
   paused: boolean;
   lastAt: string;
   open?: boolean;
+  stage?: number;
 };
 
 type YardState = {
@@ -118,6 +120,7 @@ type YardState = {
     paused: boolean;
     lastIdleAt: string;
     ratePerMin: number;
+    stage: number;
   };
   gravelIdle: IdleBank;
   steelIdle: IdleBank;
@@ -436,6 +439,7 @@ export function YardClient({
   const [celebrate, setCelebrate] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [shopOpen, setShopOpen] = useState(false);
+  const [fleetOpen, setFleetOpen] = useState(false);
   const [selectedGearKey, setSelectedGearKey] = useState<string | null>(null);
   const [lastPull, setLastPull] = useState<YardState["lastPull"] | null>(null);
   const [marketOpen, setMarketOpen] = useState(false);
@@ -865,6 +869,7 @@ export function YardClient({
     setMissionsOpen(false);
     setJobsOpen(false);
     setShopOpen(false);
+    setFleetOpen(false);
     setMarketOpen(false);
     setBuyBoxId(null);
     setExchangeOpen(false);
@@ -1017,7 +1022,7 @@ export function YardClient({
     if (data) {
       applyState(data as YardState);
       setBuyBoxId(null);
-      showToast(payWith === "diamond" ? "다이아로 장비상자를 샀습니다" : "골드로 장비상자를 샀습니다");
+      showToast(payWith === "diamond" ? "다이아로 부품상자를 샀습니다" : "골드로 부품상자를 샀습니다");
     }
   }
 
@@ -1051,7 +1056,7 @@ export function YardClient({
     const data = await post("/api/yard/gear", { gearId, grade });
     if (data) {
       applyState(data as YardState);
-      showToast("장비를 강화했습니다");
+      showToast("부품을 강화했습니다");
     }
   }
 
@@ -1284,6 +1289,7 @@ export function YardClient({
             selected ||
               selectedMachineId ||
               shopOpen ||
+              fleetOpen ||
               marketOpen ||
               exchangeOpen ||
               missionsOpen ||
@@ -1565,7 +1571,7 @@ export function YardClient({
       {toast ? <div className="yk-toast">{toast}</div> : null}
 
       <div className="yk-bottom-stack pointer-events-none absolute inset-x-0 bottom-0 p-3">
-        {!selected && !selectedMachineId && !missionsOpen && !shopOpen && !marketOpen && !exchangeOpen && !jobsOpen && !emergencyOpen ? (
+        {!selected && !selectedMachineId && !missionsOpen && !shopOpen && !fleetOpen && !marketOpen && !exchangeOpen && !jobsOpen && !emergencyOpen ? (
           <div className="pointer-events-auto mb-2">
             {unlockTarget ? (
               <button
@@ -1959,12 +1965,16 @@ export function YardClient({
                 </button>
               </div>
             </div>
+            <p className="mt-1 text-[11px] font-bold text-slate-700">
+              흙 {state.idle.stage ?? 0}단계 · 골재 {state.gravelIdle.stage ?? 0}단계 · 철근 {state.steelIdle.stage ?? 0}단계.
+              작업을 끝내면 자동생산이 시작되고, 단계를 올릴수록 생산량이 늘어납니다.
+            </p>
             <div className="mt-2 grid gap-2">
               {state.jobs.map((job) => {
                 const playable = job.unlocked && state.energy.stamina >= state.energy.jobCost;
                 const body = (
                   <>
-                    <img src={`/images/play/${job.brandId}.png`} alt="" />
+                    <img src={`/images/play/${job.brandId}.webp`} alt="" />
                     <span className="yk-job-card-body">
                       <strong>
                         {job.name} · Lv.{job.level}
@@ -2010,14 +2020,51 @@ export function YardClient({
           />
         ) : null}
 
+        {fleetOpen ? (
+          <div className="yk-panel yk-shop-panel mb-2 overflow-y-auto px-3 py-3">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="text-lg font-black">보유 중장비</h2>
+                <p className="text-xs text-slate-700">
+                  중장비를 고르면 업그레이드 화면이 열립니다. 기지에서 중장비를 눌러도 같은 화면입니다.
+                  부품을 올리면 자원수집과 긴급현장 능력치가 함께 오릅니다.
+                </p>
+              </div>
+              <button className="text-sm font-black" type="button" onClick={() => setFleetOpen(false)}>
+                닫기
+              </button>
+            </div>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              {state.machines.map((machine) => (
+                <button
+                  key={machine.brandId}
+                  type="button"
+                  className="rounded-xl border-2 border-slate-800 px-2 py-2 text-left"
+                  onClick={() => {
+                    setFleetOpen(false);
+                    setSelected(null);
+                    setSelectedMachineId(machine.brandId);
+                  }}
+                >
+                  <img src={`/images/play/${machine.brandId}.webp`} alt="" className="mx-auto h-16 w-16 object-contain" />
+                  <p className="text-xs font-black">
+                    {machine.brandKo} {machine.category}
+                  </p>
+                  <p className="text-[11px] text-slate-700">Lv.{machine.level} · 업그레이드</p>
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
         {shopOpen ? (
           <div className="yk-panel yk-shop-panel mb-2 overflow-y-auto px-3 py-3">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <h2 className="text-lg font-black">YK건기 장비 도감</h2>
+                <h2 className="text-lg font-black">YK건기 부품 도감</h2>
                 <p className="text-xs text-slate-700">
-                  도감 {state.gearCodex ? `${state.gearCodex.collected}/${state.gearCodex.total}` : ""} · 장비상자는 상점에서 골드나 다이아로 삽니다.
-                  같은 등급 중복과 골드로 강화합니다.
+                  도감 {state.gearCodex ? `${state.gearCodex.collected}/${state.gearCodex.total}` : ""} · 부품상자는 상점에서 골드나 다이아로 삽니다.
+                  같은 등급을 정해진 수만큼 모으면 강화됩니다. 강화할수록 창고, 생산, 자원수집, 긴급현장 효과가 커집니다.
                 </p>
               </div>
               <button className="text-sm font-black" type="button" onClick={() => setShopOpen(false)}>
@@ -2026,14 +2073,14 @@ export function YardClient({
             </div>
               <>
                 <p className="mt-2 text-[11px] font-bold text-slate-700">
-                  강화 규칙: 같은 장비·같은 등급의 중복이 필요합니다. 첫 장은 수집이고, 이후 장이 중복입니다.
-                  Lv.N에서 다음 레벨로 올릴 때 중복 N개와 골드가 듭니다. 골드는 미션·방어·교환소에서 모읍니다.
+                  강화 규칙: 같은 부품·같은 등급의 중복이 필요합니다. 첫 장은 수집이고, 이후 장이 중복입니다.
+                  Lv.N에서 다음 레벨로 올릴 때 중복 N개와 골드가 듭니다. 높은 등급일수록 창고, 생산, 긴급현장 특수 효과가 붙습니다.
                 </p>
-                {(["붐", "암", "버켓", "브레이커", "집게", "트랙"] as const).map((partName) => {
-                  const rows = (state.gear ?? []).filter((item) => item.partName === partName);
+                {GEAR_FAMILIES.map((family) => {
+                  const rows = (state.gear ?? []).filter((item) => family.gearIds.includes(item.gearId as (typeof family.gearIds)[number]));
                   return (
-                    <div key={partName} className="yk-codex-group mt-2">
-                      <p className="text-xs font-black">{partName}</p>
+                    <div key={family.id} className="yk-codex-group mt-2">
+                      <p className="text-xs font-black">{family.name}</p>
                       <div className="yk-codex-grid">
                         {rows.map((item) => {
                           const key = `${item.gearId}:${item.grade}`;
@@ -2087,7 +2134,7 @@ export function YardClient({
                           onClick={() => void upgradeGear(selected.gearId, selected.grade)}
                         >
                           {selected.locked
-                            ? "장비상자를 열어 수집"
+                            ? "부품상자를 열어 수집"
                             : selected.maxed
                               ? "최대 레벨"
                               : (
@@ -2110,8 +2157,8 @@ export function YardClient({
             <div className="yk-market-head">
               <div>
                 <p className="yk-market-kicker">YK BASE SHOP</p>
-                <h2>장비 상점</h2>
-                <p>골드나 다이아로 상자를 사고, 보유한 상자를 열어 장비를 모읍니다.</p>
+                <h2>부품 상점</h2>
+                <p>골드나 다이아로 상자를 사고, 보유한 상자를 열어 부품을 모읍니다.</p>
               </div>
               <button
                 className="yk-market-close"
@@ -2136,7 +2183,7 @@ export function YardClient({
               <div className="yk-market-pull">
                 <Image src={lastPull.image} alt={lastPull.name} width={96} height={64} />
                 <div>
-                  <p>방금 나온 장비</p>
+                  <p>방금 나온 부품</p>
                   <strong>
                     {lastPull.name} · {lastPull.gradeName}
                   </strong>
@@ -2250,6 +2297,7 @@ export function YardClient({
               setSelected(null);
               setSelectedMachineId(null);
               setShopOpen(false);
+              setFleetOpen(false);
               setMarketOpen(false);
               setExchangeOpen(false);
               setJobsOpen(false);
@@ -2260,7 +2308,7 @@ export function YardClient({
             }}
           >
             <span className="yk-dock-icon">
-              <img src="/images/ui/dock-mission.png?v=premium1" alt="" />
+              <img src="/images/ui/dock-mission.webp?v=premium1" alt="" />
               {activeMission?.ready ? <em>수령</em> : null}
             </span>
             <span className="yk-dock-label">미션</span>
@@ -2272,6 +2320,7 @@ export function YardClient({
               setSelected(null);
               setSelectedMachineId(null);
               setMissionsOpen(false);
+              setFleetOpen(false);
               setMarketOpen(false);
               setExchangeOpen(false);
               setJobsOpen(false);
@@ -2282,9 +2331,31 @@ export function YardClient({
             }}
           >
             <span className="yk-dock-icon">
-              <img src="/images/ui/dock-gear.png?v=premium1" alt="" />
+              <img src="/images/ui/dock-gear.webp?v=premium1" alt="" />
             </span>
-            <span className="yk-dock-label">장비</span>
+            <span className="yk-dock-label">부품</span>
+          </button>
+          <button
+            type="button"
+            className={`yk-dock-btn${fleetOpen ? " is-on" : ""}`}
+            onClick={() => {
+              setSelected(null);
+              setSelectedMachineId(null);
+              setMissionsOpen(false);
+              setShopOpen(false);
+              setMarketOpen(false);
+              setExchangeOpen(false);
+              setJobsOpen(false);
+              setRankingOpen(false);
+              setEmergencyOpen(false);
+              setMenuOpen(false);
+              setFleetOpen((open) => !open);
+            }}
+          >
+            <span className="yk-dock-icon">
+              <img src="/images/ui/dock-machine.webp?v=fleet1" alt="" />
+            </span>
+            <span className="yk-dock-label">중장비</span>
           </button>
           <button
             type="button"
@@ -2294,6 +2365,7 @@ export function YardClient({
               setSelectedMachineId(null);
               setMissionsOpen(false);
               setShopOpen(false);
+              setFleetOpen(false);
               setMarketOpen(false);
               setExchangeOpen(false);
               setRankingOpen(false);
@@ -2303,7 +2375,7 @@ export function YardClient({
             }}
           >
             <span className="yk-dock-icon">
-              <img src="/images/ui/dock-collect.png?v=premium1" alt="" />
+              <img src="/images/ui/dock-collect.webp?v=premium1" alt="" />
               {openJobs.length ? <em>{openJobs.length}</em> : null}
             </span>
             <span className="yk-dock-label">자원수집</span>
@@ -2321,7 +2393,7 @@ export function YardClient({
               }}
             >
               <span className="yk-dock-icon">
-                <img src="/images/ui/dock-emergency.png?v=premium1" alt="" />
+                <img src="/images/ui/dock-emergency.webp?v=premium1" alt="" />
                 <em>{state.energy.tickets}</em>
               </span>
               <span className="yk-dock-label">긴급현장</span>
@@ -2329,7 +2401,7 @@ export function YardClient({
           ) : (
             <button type="button" className="yk-dock-btn" disabled>
               <span className="yk-dock-icon">
-                <img src="/images/ui/dock-emergency.png?v=premium1" alt="" />
+                <img src="/images/ui/dock-emergency.webp?v=premium1" alt="" />
               </span>
               <span className="yk-dock-label">긴급현장</span>
               <span className="yk-dock-wait">{waitLabel(state.energy.ticketNextMs)}</span>
@@ -2343,6 +2415,7 @@ export function YardClient({
               setSelectedMachineId(null);
               setMissionsOpen(false);
               setShopOpen(false);
+              setFleetOpen(false);
               setJobsOpen(false);
               setExchangeOpen(false);
               setRankingOpen(false);
@@ -2353,7 +2426,7 @@ export function YardClient({
             }}
           >
             <span className="yk-dock-icon">
-              <img src="/images/ui/dock-shop.png?v=premium1" alt="" />
+              <img src="/images/ui/dock-shop.webp?v=premium1" alt="" />
             </span>
             <span className="yk-dock-label">상점</span>
           </button>
@@ -2376,7 +2449,7 @@ export function YardClient({
                   <div className="yk-shop-buy-art">
                     <Image src={box.image} alt={box.name} width={220} height={220} />
                   </div>
-                  <p className="yk-shop-buy-kicker">{box.boxId === "premium" ? "상급 장비상자" : "일반 장비상자"}</p>
+                  <p className="yk-shop-buy-kicker">{box.boxId === "premium" ? "상급 부품상자" : "일반 부품상자"}</p>
                   <h2>{box.name}</h2>
                   <p className="yk-shop-buy-hint">{box.hint}</p>
                   <div className="yk-market-rates">
@@ -2586,7 +2659,7 @@ function MachineUpgradePanel({
   return (
     <div className="yk-panel yk-machine-panel yk-machine-upgrade mb-2 overflow-y-auto px-3 py-3">
       <div className="yk-machine-upgrade-head">
-        <img src={`/images/play/${machine.brandId}.png`} alt="" />
+        <img src={`/images/play/${machine.brandId}.webp`} alt="" />
         <div>
           <p className="yk-machine-upgrade-kicker">중장비 업그레이드</p>
           <h2>

@@ -36,6 +36,7 @@ import { defenseScore } from "./ranking";
 import { addGearBoxes, ensureYard, getYardState } from "./yard-service";
 import { cost, formatCost } from "./materials";
 import { warehouseCap } from "./balance";
+import { bonusFromCollection } from "./gear";
 
 function unskew(date: Date | null | undefined, now: Date) {
   if (!date) return date ?? null;
@@ -303,7 +304,19 @@ export async function finishDefense(
     yard.unlockedRegions.includes("hangar"),
     difficulty,
   );
-  const cap = warehouseCap(yard.warehouseLevel, yard.warehouseBuilt);
+  const stocksForCap = await prisma.gearStock.findMany({ where: { yardId: yard.id } });
+  const cap = warehouseCap(
+    yard.warehouseLevel,
+    yard.warehouseBuilt,
+    bonusFromCollection(
+      stocksForCap.map((row) => ({
+        gearId: row.gearId,
+        grade: row.grade,
+        copies: row.copies,
+        level: row.level,
+      })),
+    ).storage,
+  );
   const dirt = addCapped(yard.materials, wanted.dirt, cap);
   const gravel = addCapped(yard.gravel, wanted.gravel, cap);
   const steel = addCapped(yard.steel, wanted.steel, cap);

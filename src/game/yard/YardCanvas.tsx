@@ -127,14 +127,14 @@ function HarvestBadge({
               className="yk-harvest-icon"
               src={
                 kind === "gravel"
-                  ? "/images/ui/icon-gravel.png"
+                  ? "/images/ui/icon-gravel.webp"
                   : kind === "steel"
-                    ? "/images/ui/icon-steel.png"
+                    ? "/images/ui/icon-steel.webp"
                     : kind === "truck"
-                      ? "/images/ui/icon-truck.png"
+                      ? "/images/ui/icon-truck.webp"
                       : kind === "salvage"
-                        ? "/images/ui/icon-part.png"
-                        : "/images/ui/icon-dirt.png"
+                        ? "/images/ui/icon-part.webp"
+                        : "/images/ui/icon-dirt.webp"
               }
               alt=""
               width={28}
@@ -189,7 +189,7 @@ function UpgradeMark({
             onSelect(buildingId);
           }}
         >
-          <img src="/images/ui/upgrade-arrows.png?v=arrows1" alt="" />
+          <img src="/images/ui/upgrade-arrows.webp?v=arrows1" alt="" />
         </button>
       ) : null}
     </CanvasHtml>

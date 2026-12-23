@@ -20,6 +20,7 @@ import {
 } from "@/src/game/play/puzzle";
 import { PlanPause, PlanStage } from "./PlanChrome";
 import { PlayCastStage } from "./PlayCastStage";
+import { LuxHud } from "./PlayLux";
 import { usePlayClock } from "./usePlayClock";
 
 export function PuzzleGame({
@@ -97,15 +98,17 @@ export function PuzzleGame({
   }
 
   const edges = puzzleEdges(board.size);
-  const showFineGrid = board.size !== 4;
 
   return (
-    <PlanStage bg={PLAN_ART.puzzlePlay} className="yk-plan-puzzle">
-      <span className="yk-plan-cover is-puzzle-time">{Math.ceil(Math.max(0, PUZZLE_LIMIT_MS - elapsed) / 1000)}초</span>
-      <span className="yk-plan-cover is-puzzle-count">출동 {dispatch}대</span>
-      <span className="yk-plan-cover is-puzzle-place">{board.name}</span>
-      {showFineGrid
-        ? edges.xs.map((x, index) => (
+    <PlanStage bg={PLAN_ART.puzzlePlay} className="yk-plan-puzzle yk-lux">
+      <LuxHud
+        items={[
+          { label: "남은 시간", value: `${Math.ceil(Math.max(0, PUZZLE_LIMIT_MS - elapsed) / 1000)}초` },
+          { label: "출동", value: `${dispatch}대`, gold: true },
+          { label: "목적지", value: board.name },
+        ]}
+      />
+      {edges.xs.map((x, index) => (
             <i
               key={`vx-${index}`}
               className="yk-plan-puzzle-line is-v"
@@ -115,10 +118,8 @@ export function PuzzleGame({
                 height: `${((edges.ys[edges.ys.length - 1] - edges.ys[0]) / PLAN_PUZZLE.h) * 100}%`,
               }}
             />
-          ))
-        : null}
-      {showFineGrid
-        ? edges.ys.map((y, index) => (
+          ))}
+      {edges.ys.map((y, index) => (
             <i
               key={`hy-${index}`}
               className="yk-plan-puzzle-line is-h"
@@ -128,8 +129,7 @@ export function PuzzleGame({
                 width: `${((edges.xs[edges.xs.length - 1] - edges.xs[0]) / PLAN_PUZZLE.w) * 100}%`,
               }}
             />
-          ))
-        : null}
+          ))}
       {pieces.map((piece) => {
         const box = puzzlePieceBox(piece, board.size);
         const sprite = puzzleSprite(piece);
@@ -172,7 +172,7 @@ export function PuzzleGame({
       })}
       <button
         type="button"
-        className="yk-plan-hit is-puzzle-hint"
+        className="yk-lux-cta yk-lux-hint"
         aria-label="힌트"
         onClick={() => {
           if (pausedRef.current) return;
@@ -182,7 +182,7 @@ export function PuzzleGame({
           apply(hint.id, hint.delta);
         }}
       >
-        힌트
+        힌트 보기
       </button>
       <PlanPause paused={paused} onToggle={() => setPaused((value) => !value)} />
     </PlanStage>

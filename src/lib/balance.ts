@@ -258,11 +258,29 @@ export type YardPowerInput = {
   gearHarvest?: number;
   gearCollect?: number;
   gearIdle?: number;
+  gearSpeed?: number;
+  gearStorage?: number;
+  dirtStage?: number;
+  gravelStage?: number;
+  steelStage?: number;
 };
 
-export function warehouseCap(level: number, built = true) {
-  if (!built) return 56;
-  return 80 + level * 55;
+export function warehouseCap(level: number, built = true, storageBonus = 0) {
+  const base = !built ? 56 : 80 + level * 55;
+  return base + Math.max(0, Math.round(storageBonus));
+}
+
+export function jobCollectStage(cleared: boolean, level: number) {
+  if (!cleared) return 0;
+  return Math.max(1, Math.min(JOB_LEVEL_MAX, Math.floor(level) || 1));
+}
+
+function stageOf(stage: number | undefined) {
+  return Math.max(0, Math.floor(stage ?? 0));
+}
+
+function speedMul(yard: YardPowerInput) {
+  return 1 + Math.max(0, yard.gearSpeed ?? 0) * 0.04;
 }
 
 export function visualTier(level: number) {
@@ -433,37 +451,46 @@ export function excavatorUpgradeDurationMs(level: number) {
   return EXCAVATOR_UPGRADE_SEC[index] * 1000;
 }
 
-/** 자동 굴착: 초당 흙. 격납고·정비·굴착기 레벨이 체감되게 오른다. */
+/** 자동 굴착: 자원수집을 끝내기 전에는 0. 작업 단계가 오를수록 생산량이 커진다. */
 export function idleRatePerSec(yard: YardPowerInput) {
+  const stage = stageOf(yard.dirtStage);
+  if (stage <= 0) return 0;
   const hangar = yard.hangarBuilt ? yard.hangarLevel : 0;
   const shop = yard.workshopBuilt ? yard.workshopLevel : 0;
   const office = yard.officeBuilt ? yard.officeLevel : 1;
-  return (
-    0.1 +
-    yard.engineLevel * 0.055 +
-    hangar * 0.09 +
-    shop * 0.07 +
-    Math.max(0, office - 1) * 0.025 +
-    (yard.gearIdle ?? 0) * 0.05
-  );
+  const base =
+    0.03 +
+    yard.engineLevel * 0.014 +
+    hangar * 0.018 +
+    shop * 0.012 +
+    Math.max(0, office - 1) * 0.006 +
+    (yard.gearIdle ?? 0) * 0.014;
+  return base * stage * speedMul(yard);
 }
 
-/** 정비 마당을 열면 골재 더미가 쌓인다. 정비동을 올리면 더 빨라진다. */
+/** 골재 작업 단계를 올린 뒤에만 골재 더미가 쌓인다. */
 export function gravelRatePerSec(yard: YardPowerInput, workshopOpen: boolean) {
-  if (!workshopOpen) return 0;
+  const stage = stageOf(yard.gravelStage);
+  if (!workshopOpen || stage <= 0) return 0;
   const shop = yard.workshopBuilt ? yard.workshopLevel : 0;
-  return 0.04 + shop * 0.05 + yard.engineLevel * 0.01 + (yard.gearIdle ?? 0) * 0.03;
+  const base = 0.018 + shop * 0.016 + yard.engineLevel * 0.006 + (yard.gearIdle ?? 0) * 0.01;
+  return base * stage * speedMul(yard);
 }
 
-/** 브랜드 마당을 열면 철근 야적이 쌓인다. */
+/** 철근 작업 단계를 올린 뒤에만 철근 야적이 쌓인다. */
 export function steelRatePerSec(yard: YardPowerInput, hangarOpen: boolean) {
-  if (!hangarOpen) return 0;
+  const stage = stageOf(yard.steelStage);
+  if (!hangarOpen || stage <= 0) return 0;
   const hangar = yard.hangarBuilt ? yard.hangarLevel : 0;
-  return 0.032 + hangar * 0.045 + yard.engineLevel * 0.008 + (yard.gearIdle ?? 0) * 0.025;
+  const base = 0.014 + hangar * 0.014 + yard.engineLevel * 0.005 + (yard.gearIdle ?? 0) * 0.008;
+  return base * stage * speedMul(yard);
 }
 
 export function truckRatePerSec(yard: YardPowerInput) {
-  return 0.055 + yard.engineLevel * 0.028 + (yard.gearIdle ?? 0) * 0.02;
+  const stage = stageOf(yard.dirtStage);
+  if (stage <= 0) return 0;
+  const base = 0.02 + yard.engineLevel * 0.01 + (yard.gearIdle ?? 0) * 0.008;
+  return base * stage * speedMul(yard);
 }
 
 export function collectorCap(yard: YardPowerInput) {
@@ -567,7 +594,7 @@ export function excavatorScale(hangarLevel: number, excavatorLevel: number, hang
 export function upgradePreview(yard: YardPowerInput, target: BuildingId | "excavator") {
   const nowRate = idleRatePerSec(yard);
   const nowPower = jobPower(yard);
-  const nowCap = warehouseCap(yard.warehouseLevel, yard.warehouseBuilt);
+  const nowCap = warehouseCap(yard.warehouseLevel, yard.warehouseBuilt, yard.gearStorage ?? 0);
   const next = { ...yard };
   if (target === "excavator") {
     next.excavatorLevel += 1;
@@ -602,7 +629,7 @@ export function upgradePreview(yard: YardPowerInput, target: BuildingId | "excav
     },
     next: {
       ratePerMin: Math.round(idleRatePerSec(next) * 60),
-      cap: warehouseCap(next.warehouseLevel, next.warehouseBuilt),
+      cap: warehouseCap(next.warehouseLevel, next.warehouseBuilt, next.gearStorage ?? 0),
       perfectPct: Math.round(jobPower(next).perfectWindow * 100),
       look: visualTier(
         target === "excavator"

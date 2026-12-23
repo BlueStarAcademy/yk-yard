@@ -874,7 +874,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
               />
             </span>
           </div>
-          <img className="yk-defense-office-art" src="/images/play/office.png?v=v4" alt="" />
+          <img className="yk-defense-office-art" src="/images/play/office.webp?v=v4" alt="" />
           <span className="yk-defense-office-label">사무소</span>
         </div>
       </div>

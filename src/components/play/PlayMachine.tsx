@@ -5,8 +5,8 @@ import dynamic from "next/dynamic";
 const ART = "v4";
 
 const FLAT: Record<string, string> = {
-  truck: `/images/play/truck.png?v=${ART}`,
-  van: `/images/play/van.png?v=${ART}`,
+  truck: `/images/play/truck.webp?v=${ART}`,
+  van: `/images/play/van.webp?v=${ART}`,
 };
 
 const MachineCanvas = dynamic(() => import("./MachineCanvas").then((mod) => mod.MachineCanvas), {

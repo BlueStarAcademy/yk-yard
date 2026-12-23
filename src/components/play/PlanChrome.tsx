@@ -34,7 +34,7 @@ export function PlanPause({
     <>
       <button
         type="button"
-        className="yk-plan-hit is-pause"
+        className="yk-plan-hit is-pause yk-lux-pause"
         aria-label={paused ? "계속하기" : "일시정지"}
         onPointerDown={(event) => event.stopPropagation()}
         onClick={(event) => {
@@ -42,12 +42,13 @@ export function PlanPause({
           onToggle();
         }}
       >
-        {paused ? "계속" : "정지"}
+        <span className={`yk-lux-pause-mark${paused ? " is-play" : ""}`} aria-hidden />
       </button>
       {paused ? (
-        <div className="yk-plan-pause">
-          <strong>일시정지</strong>
-          <button type="button" className="yk-play-action" onClick={onToggle}>
+        <div className="yk-plan-pause yk-lux-pause-layer">
+          <p>현장 일시정지</p>
+          <strong>잠시 멈춤</strong>
+          <button type="button" className="yk-lux-cta" onClick={onToggle}>
             계속하기
           </button>
         </div>

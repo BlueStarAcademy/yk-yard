@@ -1,7 +1,34 @@
 import { cost, type Cost } from "./materials";
 
-export const GEAR_IDS = ["boom", "arm", "bucket", "breaker", "grapple", "track"] as const;
+export const GEAR_IDS = [
+  "boom",
+  "arm",
+  "bucket",
+  "breaker",
+  "grapple",
+  "track",
+  "drum",
+  "fork",
+  "blade",
+  "cutter",
+  "screed",
+  "jaw",
+  "loader",
+] as const;
 export type GearId = (typeof GEAR_IDS)[number];
+
+export const LEGACY_GEAR_IDS = ["boom", "arm", "bucket", "breaker", "grapple", "track"] as const;
+
+export const GEAR_FAMILIES: Array<{ id: string; name: string; gearIds: GearId[] }> = [
+  { id: "yanmar", name: "얀마 굴착기", gearIds: ["boom", "arm", "bucket", "breaker", "grapple", "track"] },
+  { id: "hamm", name: "햄 롤러", gearIds: ["drum"] },
+  { id: "manitou", name: "마니또 텔레핸들러", gearIds: ["fork"] },
+  { id: "johndeere", name: "존디어 트랙터", gearIds: ["blade"] },
+  { id: "wirtgen", name: "빌트겐 절삭기", gearIds: ["cutter"] },
+  { id: "voegle", name: "보겔 포설기", gearIds: ["screed"] },
+  { id: "kleemann", name: "클래만 크러셔", gearIds: ["jaw"] },
+  { id: "gehl", name: "겔 스키드 로더", gearIds: ["loader"] },
+];
 
 /** 방어 합성 테두리와 같은 회색→초록→파랑→보라→빨강→금 순서. */
 export const GEAR_GRADES = [
@@ -70,9 +97,9 @@ export const GEAR_BOXES: Record<
 > = {
   standard: {
     id: "standard",
-    name: "일반 장비상자",
+    name: "일반 부품상자",
     hint: "일반이 가장 많이 나오고, 고급·희귀·에픽·전설도 섞여 있습니다.",
-    image: "/images/shop/gacha-standard.png",
+    image: "/images/shop/gacha-standard.webp",
     dirtCost: cost(14),
     goldCost: 18,
     diamondCost: 2,
@@ -86,9 +113,9 @@ export const GEAR_BOXES: Record<
   },
   premium: {
     id: "premium",
-    name: "상급 장비상자",
-    hint: "희귀 이상이 나오며, 초월 장비도 들어 있습니다.",
-    image: "/images/shop/gacha-premium.png",
+    name: "상급 부품상자",
+    hint: "희귀 이상이 나오며, 초월 부품도 들어 있습니다.",
+    image: "/images/shop/gacha-premium.webp",
     dirtCost: cost(0),
     goldCost: 72,
     diamondCost: 5,
@@ -108,6 +135,8 @@ export type GearBonus = {
   harvest: number;
   collect: number;
   idle: number;
+  speed: number;
+  storage: number;
 };
 
 export type GearDefenseBonus = {
@@ -143,6 +172,8 @@ export const EMPTY_GEAR_BONUS: GearBonus = {
   harvest: 0,
   collect: 0,
   idle: 0,
+  speed: 0,
+  storage: 0,
 };
 
 export const EMPTY_GEAR_DEFENSE: GearDefenseBonus = {
@@ -163,6 +194,7 @@ export const GEAR_CATALOG: Record<
     image: string;
     price: Cost;
     bonus: GearBonus;
+    special: string;
   }
 > = {
   boom: {
@@ -170,54 +202,130 @@ export const GEAR_CATALOG: Record<
     name: "붐",
     effect: "노란 구간이 넓어집니다",
     defenseEffect: "전 중장비 공격력 증가",
-    image: "/images/gear/boom-normal.png",
+    image: "/images/gear/boom-normal.webp",
     price: cost(14),
-    bonus: { window: 1, slow: 0, load: 0, harvest: 0, collect: 0, idle: 0 },
+    bonus: { window: 1, slow: 0, load: 0, harvest: 0, collect: 0, idle: 0, speed: 0, storage: 0 },
+    special: "전설부터 자원수집 판정이 더 넓어지고, 초월은 긴급현장 공격력이 크게 오릅니다",
   },
   arm: {
     id: "arm",
     name: "암",
     effect: "게이지 속도가 느려집니다",
     defenseEffect: "전 중장비 공격 주기 단축",
-    image: "/images/gear/arm-normal.png",
+    image: "/images/gear/arm-normal.webp",
     price: cost(14),
-    bonus: { window: 0, slow: 1, load: 0, harvest: 0, collect: 0, idle: 0 },
+    bonus: { window: 0, slow: 1, load: 0, harvest: 0, collect: 0, idle: 0, speed: 0, storage: 0 },
+    special: "전설부터 생산 속도가 붙고, 초월은 긴급현장 재공격이 크게 빨라집니다",
   },
   bucket: {
     id: "bucket",
     name: "버켓",
     effect: "현장 적재량이 늘어납니다",
     defenseEffect: "전 중장비 사거리 증가",
-    image: "/images/gear/bucket-normal.png",
+    image: "/images/gear/bucket-normal.webp",
     price: cost(12),
-    bonus: { window: 0, slow: 0, load: 1, harvest: 0, collect: 0, idle: 0 },
+    bonus: { window: 0, slow: 0, load: 1, harvest: 0, collect: 0, idle: 0, speed: 0, storage: 1 },
+    special: "희귀부터 창고 한도가 늘고, 초월은 한 번에 담는 양이 크게 늘어납니다",
   },
   breaker: {
     id: "breaker",
     name: "브레이커",
     effect: "현장 수확량이 늘어납니다",
     defenseEffect: "보스 피해 증가",
-    image: "/images/gear/breaker-normal.png",
+    image: "/images/gear/breaker-normal.webp",
     price: cost(16, 4),
-    bonus: { window: 0, slow: 0, load: 0, harvest: 1, collect: 0, idle: 0 },
+    bonus: { window: 0, slow: 0, load: 0, harvest: 1, collect: 0, idle: 0, speed: 0, storage: 0 },
+    special: "에픽부터 보스 피해가 커지고, 초월은 자원수집 보상이 크게 늘어납니다",
   },
   grapple: {
     id: "grapple",
     name: "집게",
     effect: "수거 적재 한도가 늘어납니다",
     defenseEffect: "일거리 이동 둔화",
-    image: "/images/gear/grapple-normal.png",
+    image: "/images/gear/grapple-normal.webp",
     price: cost(16, 0, 4),
-    bonus: { window: 0, slow: 0, load: 0, harvest: 0, collect: 1, idle: 0 },
+    bonus: { window: 0, slow: 0, load: 0, harvest: 0, collect: 1, idle: 0, speed: 0, storage: 1 },
+    special: "전설부터 수거 한도가 늘고, 초월은 긴급현장 이동을 크게 늦춥니다",
   },
   track: {
     id: "track",
     name: "트랙",
     effect: "자동 수확량이 늘어납니다",
     defenseEffect: "전 중장비 재공격 가속",
-    image: "/images/gear/track-normal.png",
+    image: "/images/gear/track-normal.webp",
     price: cost(12),
-    bonus: { window: 0, slow: 0, load: 0, harvest: 0, collect: 0, idle: 1 },
+    bonus: { window: 0, slow: 0, load: 0, harvest: 0, collect: 0, idle: 1, speed: 1, storage: 0 },
+    special: "고급부터 자동생산이 늘고, 초월은 생산 속도와 생산량이 함께 크게 오릅니다",
+  },
+  drum: {
+    id: "drum",
+    name: "다짐 드럼",
+    effect: "다짐 현장의 성공 구간이 넓어집니다",
+    defenseEffect: "롤러 계열 공격 주기 단축",
+    image: "/images/gear/drum-normal.webp",
+    price: cost(14, 4),
+    bonus: { window: 1, slow: 0, load: 0, harvest: 0, collect: 0, idle: 0, speed: 0, storage: 0 },
+    special: "에픽부터 긴급현장 공격 주기가 줄고, 초월은 다짐 판정이 크게 넓어집니다",
+  },
+  fork: {
+    id: "fork",
+    name: "포크",
+    effect: "철근 창고 한도와 출동 보상이 늘어납니다",
+    defenseEffect: "텔레핸들러 사거리 증가",
+    image: "/images/gear/fork-normal.webp",
+    price: cost(12, 0, 4),
+    bonus: { window: 0, slow: 0, load: 0, harvest: 1, collect: 0, idle: 0, speed: 0, storage: 1 },
+    special: "희귀부터 창고 한도가 늘고, 초월은 철근 자동생산이 크게 늘어납니다",
+  },
+  blade: {
+    id: "blade",
+    name: "블레이드",
+    effect: "밭길 수확량과 골재 생산이 늘어납니다",
+    defenseEffect: "트랙터 공격력 증가",
+    image: "/images/gear/blade-normal.webp",
+    price: cost(14, 4),
+    bonus: { window: 0, slow: 0, load: 0, harvest: 1, collect: 0, idle: 1, speed: 0, storage: 0 },
+    special: "전설부터 골재 자동생산이 붙고, 초월은 수확량과 공격력이 함께 크게 오릅니다",
+  },
+  cutter: {
+    id: "cutter",
+    name: "절삭날",
+    effect: "절삭 깊이 판정이 느긋해집니다",
+    defenseEffect: "절삭기 공격 주기 단축",
+    image: "/images/gear/cutter-normal.webp",
+    price: cost(16, 6),
+    bonus: { window: 0, slow: 1, load: 0, harvest: 0, collect: 0, idle: 0, speed: 0, storage: 0 },
+    special: "에픽부터 생산 속도가 붙고, 초월은 절삭 판정이 크게 느려집니다",
+  },
+  screed: {
+    id: "screed",
+    name: "스크리드",
+    effect: "포설 안정 구간이 넓어집니다",
+    defenseEffect: "포설기 사거리 증가",
+    image: "/images/gear/screed-normal.webp",
+    price: cost(14, 6, 2),
+    bonus: { window: 1, slow: 0, load: 0, harvest: 0, collect: 0, idle: 0, speed: 0, storage: 0 },
+    special: "전설부터 창고 한도가 늘고, 초월은 포설 판정과 사거리가 크게 오릅니다",
+  },
+  jaw: {
+    id: "jaw",
+    name: "파쇄 죠",
+    effect: "암석 파쇄 보상과 골재 생산이 늘어납니다",
+    defenseEffect: "보스 피해 증가",
+    image: "/images/gear/jaw-normal.webp",
+    price: cost(12, 8),
+    bonus: { window: 0, slow: 0, load: 0, harvest: 1, collect: 0, idle: 1, speed: 0, storage: 0 },
+    special: "에픽부터 보스 피해가 커지고, 초월은 골재 생산량이 크게 늘어납니다",
+  },
+  loader: {
+    id: "loader",
+    name: "로더 버켓",
+    effect: "잔해 운반 보상과 수거 한도가 늘어납니다",
+    defenseEffect: "스키드 로더 재공격 가속",
+    image: "/images/gear/loader-normal.webp",
+    price: cost(12, 4),
+    bonus: { window: 0, slow: 0, load: 1, harvest: 0, collect: 1, idle: 0, speed: 0, storage: 1 },
+    special: "희귀부터 수거 한도가 늘고, 초월은 운반 보상과 창고 한도가 크게 오릅니다",
   },
 };
 
@@ -240,7 +348,24 @@ export function normalizeGearGrade(value: string | undefined | null): GearGrade 
 }
 
 export function gearImage(gearId: GearId, grade: GearGrade) {
-  return `/images/gear/${gearId}-${GEAR_GRADE_IMAGE[grade]}.png`;
+  const file = (LEGACY_GEAR_IDS as readonly string[]).includes(gearId) ? GEAR_GRADE_IMAGE[grade] : grade;
+  return `/images/gear/${gearId}-${file}.webp`;
+}
+
+export function gearGradeRank(grade: GearGrade) {
+  return GEAR_GRADES.indexOf(grade);
+}
+
+export function gearEffectSummary(gearId: GearId, grade: GearGrade, level: number) {
+  const item = GEAR_CATALOG[gearId];
+  const scaled = Math.max(0, level) * GEAR_GRADE_META[grade].bonusMul;
+  const bits = [item.effect];
+  if (gearGradeRank(grade) >= gearGradeRank("rare")) bits.push("자원수집 보너스");
+  if (gearGradeRank(grade) >= gearGradeRank("epic")) bits.push(item.defenseEffect);
+  if (gearGradeRank(grade) >= gearGradeRank("legendary")) bits.push("창고·생산 강화");
+  if (grade === "transcendent") bits.push(item.special);
+  if (level > 0) bits.push(`현재 효과 ${scaled.toFixed(1)}`);
+  return bits.join(" · ");
 }
 
 export function gearDisplayName(gearId: GearId, grade: GearGrade) {
@@ -306,13 +431,20 @@ export function addGearBonus(total: GearBonus, gearId: string, level = 1, grade:
   if (!isGearId(gearId) || level <= 0) return total;
   const bonus = GEAR_CATALOG[gearId].bonus;
   const scaled = level * GEAR_GRADE_META[grade].bonusMul;
+  const rank = gearGradeRank(grade);
+  const rare = rank >= gearGradeRank("rare") ? scaled * 0.35 : 0;
+  const epic = rank >= gearGradeRank("epic") ? scaled * 0.25 : 0;
+  const legendary = rank >= gearGradeRank("legendary") ? scaled * 0.45 : 0;
+  const transcendent = grade === "transcendent" ? scaled * 0.8 : 0;
   return {
-    window: total.window + bonus.window * scaled,
-    slow: total.slow + bonus.slow * scaled,
-    load: total.load + bonus.load * scaled,
-    harvest: total.harvest + bonus.harvest * scaled,
-    collect: total.collect + bonus.collect * scaled,
-    idle: total.idle + bonus.idle * scaled,
+    window: total.window + bonus.window * scaled + rare * 0.4,
+    slow: total.slow + bonus.slow * scaled + rare * 0.3,
+    load: total.load + bonus.load * scaled + transcendent * 0.5,
+    harvest: total.harvest + bonus.harvest * scaled + rare * 0.5 + transcendent * 0.6,
+    collect: total.collect + bonus.collect * scaled + legendary * 0.4,
+    idle: total.idle + bonus.idle * scaled + legendary * 0.5 + transcendent * 0.8,
+    speed: total.speed + bonus.speed * scaled + epic * 0.4 + transcendent * 0.6,
+    storage: total.storage + bonus.storage * scaled * 8 + legendary * 6 + transcendent * 10,
   };
 }
 
@@ -326,23 +458,19 @@ export function bonusFromCollection(stocks: GearStockRow[]): GearBonus {
 export function defenseBonusFromCollection(stocks: GearStockRow[]): GearDefenseBonus {
   const level = (gearId: GearId) => gearLevelOf(stocks, gearId);
   return {
-    powerMul: 1 + level("boom") * 0.03,
-    intervalMul: Math.max(0.62, 1 - level("arm") * 0.02 - level("track") * 0.015),
-    reachAdd: level("bucket") * 0.35,
-    bossMul: 1 + level("breaker") * 0.05,
-    slowAdd: Math.min(0.28, level("grapple") * 0.02),
+    powerMul: 1 + level("boom") * 0.03 + level("blade") * 0.02,
+    intervalMul: Math.max(
+      0.55,
+      1 - level("arm") * 0.02 - level("track") * 0.015 - level("drum") * 0.012 - level("cutter") * 0.01 - level("loader") * 0.01,
+    ),
+    reachAdd: level("bucket") * 0.35 + level("fork") * 0.2 + level("screed") * 0.18,
+    bossMul: 1 + level("breaker") * 0.05 + level("jaw") * 0.04,
+    slowAdd: Math.min(0.34, level("grapple") * 0.02),
   };
 }
 
 export function gearLevelsOf(stocks: GearStockRow[]): Record<GearId, number> {
-  return {
-    boom: gearLevelOf(stocks, "boom"),
-    arm: gearLevelOf(stocks, "arm"),
-    bucket: gearLevelOf(stocks, "bucket"),
-    breaker: gearLevelOf(stocks, "breaker"),
-    grapple: gearLevelOf(stocks, "grapple"),
-    track: gearLevelOf(stocks, "track"),
-  };
+  return Object.fromEntries(GEAR_IDS.map((gearId) => [gearId, gearLevelOf(stocks, gearId)])) as Record<GearId, number>;
 }
 
 export function stocksFromLevels(levels: Partial<Record<GearId, number>> | undefined): GearStockRow[] {
@@ -379,7 +507,7 @@ export function parseGearRewardToken(token: string): { gearId: GearId; grade: Ge
 export function gearRewardLabel(token: string) {
   if (token.startsWith("box:")) {
     const count = Math.max(0, Number(token.slice(4)) || 0);
-    return count > 0 ? `일반 장비상자 ${count}개` : "";
+    return count > 0 ? `일반 부품상자 ${count}개` : "";
   }
   const parsed = parseGearRewardToken(token);
   if (!parsed) return "";

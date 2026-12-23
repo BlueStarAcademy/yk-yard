@@ -12,6 +12,7 @@ import {
 import { PLAN_ART, PLAN_SCOOP, SCOOP_LAYOUT, boxStyle, scoopOrdinal } from "@/src/game/play/plan";
 import { PlanPause, PlanSprite, PlanStage } from "./PlanChrome";
 import { PlayCastStage } from "./PlayCastStage";
+import { LuxDock, LuxHud } from "./PlayLux";
 import { usePlayClock } from "./usePlayClock";
 
 export function ScoopGame({
@@ -101,54 +102,85 @@ export function ScoopGame({
     }, SCOOP_DUMP_MS);
   }
 
+  const remain = Math.ceil(Math.max(0, SCOOP_LIMIT_MS - elapsed) / 1000);
+  const speech = dumping ? "덤프에 붓는 중" : holding ? `${live}kg에서 손을 떼세요` : "버튼을 누른 만큼 흙이 담깁니다";
+
+  if (screen === "expo") {
+    return (
+      <PlanStage bg={PLAN_ART.scoopScreen} className="yk-plan-scoop is-expo">
+        <span className="yk-plan-cover is-scoop-load">{`${total}kg`}</span>
+        <span className="yk-plan-cover is-scoop-step">{scoopOrdinal(scoopIndex)}</span>
+        <div className="yk-plan-scoop-gauge" aria-hidden>
+          <i style={{ width: `${(shownKg / 500) * 100}%` }} />
+          <b>{shownKg}kg</b>
+        </div>
+        <span className="yk-plan-cover is-scoop-speech">
+          {dumping ? "덤프에 붓는 중!" : holding ? `${live}kg · 손을 떼세요!` : "꾹 누르고, 손을 떼요!"}
+        </span>
+        <button
+          type="button"
+          className="yk-plan-hit is-scoop-action"
+          aria-label="흙 담기"
+          onPointerDown={startHold}
+          onPointerUp={endHold}
+          onPointerCancel={() => {
+            if (!holding || busy.current || done.current) return;
+            setHolding(false);
+            setLive(0);
+          }}
+        >
+          흙 담기
+        </button>
+        <PlanPause paused={paused} onToggle={() => setPaused((value) => !value)} />
+        <span className="yk-sr-only">목표 {SCOOP_TARGET_KG}kg</span>
+      </PlanStage>
+    );
+  }
+
   return (
-    <PlanStage
-      bg={screen === "expo" ? PLAN_ART.scoopScreen : PLAN_ART.scoopPlay}
-      className={`yk-plan-scoop${screen === "expo" ? " is-expo" : ""}`}
-    >
-      <span className="yk-plan-cover is-scoop-load">{screen === "expo" ? `${total}kg` : `적재 ${total}kg`}</span>
-      <span className="yk-plan-cover is-scoop-step">{scoopOrdinal(scoopIndex)}</span>
-      {screen === "yard" ? (
-        <span className="yk-plan-cover is-scoop-time">{Math.ceil(Math.max(0, SCOOP_LIMIT_MS - elapsed) / 1000)}초</span>
-      ) : null}
-      {screen === "yard" ? (
-        <>
-          <div
-            className={`yk-scoop-cast-live${holding ? " is-hold" : ""}${dumping ? " is-dump" : ""}`}
-            style={boxStyle(SCOOP_LAYOUT.excavator, PLAN_SCOOP)}
-          >
-            <PlayCastStage brandId="yanmar" working={holding || dumping} driving={!holding && !dumping} />
-          </div>
-          <PlanSprite
-            src={PLAN_ART.scoopTruck}
-            className={`yk-scoop-truck${dumping ? " is-dump" : ""}`}
-            style={boxStyle(SCOOP_LAYOUT.truck, PLAN_SCOOP)}
-          />
-        </>
-      ) : null}
-      <div className="yk-plan-scoop-gauge" aria-hidden>
-        <i style={{ width: `${(shownKg / 500) * 100}%` }} />
-        <b>{shownKg}kg</b>
-      </div>
-      <span className="yk-plan-cover is-scoop-speech">
-        {dumping ? "덤프에 붓는 중!" : holding ? `${live}kg · 손을 떼세요!` : "꾹 누르고, 손을 떼요!"}
-      </span>
-      <button
-        type="button"
-        className="yk-plan-hit is-scoop-action"
-        aria-label="흙 담기"
-        onPointerDown={startHold}
-        onPointerUp={endHold}
-        onPointerCancel={() => {
-          if (!holding || busy.current || done.current) return;
-          setHolding(false);
-          setLive(0);
-        }}
+    <PlanStage bg={PLAN_ART.scoopPlay} className="yk-plan-scoop yk-lux">
+      <LuxHud
+        items={[
+          { label: "남은 시간", value: `${remain}초` },
+          { label: "적재", value: `${total}kg`, gold: true },
+          { label: "목표", value: `${SCOOP_TARGET_KG}kg` },
+        ]}
+      />
+      <p className="yk-lux-banner">{scoopOrdinal(scoopIndex)}</p>
+      <div
+        className={`yk-scoop-cast-live${holding ? " is-hold" : ""}${dumping ? " is-dump" : ""}`}
+        style={boxStyle(SCOOP_LAYOUT.excavator, PLAN_SCOOP)}
       >
-        흙 담기
-      </button>
+        <PlayCastStage brandId="yanmar" working={holding || dumping} driving={!holding && !dumping} />
+      </div>
+      <PlanSprite
+        src={PLAN_ART.scoopTruck}
+        className={`yk-scoop-truck${dumping ? " is-dump" : ""}`}
+        style={boxStyle(SCOOP_LAYOUT.truck, PLAN_SCOOP)}
+      />
+      <LuxDock>
+        <div className="yk-lux-gauge" aria-hidden>
+          <i style={{ width: `${Math.min(100, (shownKg / 500) * 100)}%` }} />
+          <b>{shownKg}kg</b>
+          <span>500kg</span>
+        </div>
+        <p className="yk-lux-speech">{speech}</p>
+        <button
+          type="button"
+          className={`yk-lux-cta${holding ? " is-hold" : ""}`}
+          aria-label="흙 담기"
+          onPointerDown={startHold}
+          onPointerUp={endHold}
+          onPointerCancel={() => {
+            if (!holding || busy.current || done.current) return;
+            setHolding(false);
+            setLive(0);
+          }}
+        >
+          {holding ? "손을 떼면 적재" : "흙 담기"}
+        </button>
+      </LuxDock>
       <PlanPause paused={paused} onToggle={() => setPaused((value) => !value)} />
-      <span className="yk-sr-only">목표 {SCOOP_TARGET_KG}kg</span>
     </PlanStage>
   );
 }

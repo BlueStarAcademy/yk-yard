@@ -156,11 +156,11 @@ export function JobClient({ jobId }: { jobId: JobId }) {
       {phase === "boot" ? (
         <PlanStage bg={MODE_PLAY_ART[job.mode]} className="yk-plan-count">
           {startError ? (
-            <div className="yk-plan-result">
+            <div className="yk-plan-result yk-lux-result">
               <p className="yk-play-kicker">현장</p>
               <h1>{startError}</h1>
-              <Link href="/yard" className="yk-play-action is-sub">
-                게임 선택
+              <Link href="/yard" className="yk-lux-cta is-sub">
+                야드로
               </Link>
             </div>
           ) : (
@@ -168,8 +168,10 @@ export function JobClient({ jobId }: { jobId: JobId }) {
               <div className="yk-plan-count-cast">
                 <PlayCastStage brandId={brandId} working driving={job.mode !== "scoop" && job.mode !== "puzzle"} />
               </div>
-              <div className="yk-play-count">
+              <div className="yk-lux-count">
+                <p>{job.name}</p>
                 <strong>준비</strong>
+                <span>현장을 열고 있습니다</span>
               </div>
             </>
           )}
@@ -181,8 +183,10 @@ export function JobClient({ jobId }: { jobId: JobId }) {
           <div className="yk-plan-count-cast">
             <PlayCastStage brandId={brandId} working driving={job.mode !== "scoop" && job.mode !== "puzzle"} />
           </div>
-          <div className="yk-play-count">
+          <div className="yk-lux-count">
+            <p>{job.name}</p>
             <strong>{count}</strong>
+            <span>곧 시작합니다</span>
           </div>
         </PlanStage>
       ) : null}
@@ -207,16 +211,16 @@ export function JobClient({ jobId }: { jobId: JobId }) {
           <div className="yk-plan-count-cast">
             <PlayCastStage brandId={brandId} working driving={job.mode !== "scoop" && job.mode !== "puzzle"} />
           </div>
-          <div className="yk-plan-result">
-            <p className="yk-play-kicker">결과</p>
+          <div className="yk-plan-result yk-lux-result">
+            <p className="yk-play-kicker">{result.success ? "현장 완료" : "기록 부족"}</p>
             <h1>{result.label}</h1>
-            <p>{result.success ? "현장 완료" : "기록 부족"}</p>
             <p>{result.rewardLabel ?? `재료 +${result.reward}`}</p>
-            <button type="button" className="yk-play-action" onClick={() => window.location.reload()}>
+            {result.error ? <p className="yk-play-error">{result.error}</p> : null}
+            <button type="button" className="yk-lux-cta" onClick={() => window.location.reload()}>
               다시 도전
             </button>
-            <Link href="/yard" className="yk-play-action is-sub">
-              게임 선택
+            <Link href="/yard" className="yk-lux-cta is-sub">
+              야드로
             </Link>
           </div>
         </PlanStage>

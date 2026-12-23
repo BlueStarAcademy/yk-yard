@@ -26,8 +26,8 @@ export const YARD_VISUAL_PREP = {
     "src/game/models/ToonMat.tsx",
   ],
   doNotApplyYet: [
-    "/images/play/yard.png",
-    "/images/play/office.png",
+    "/images/play/yard.webp",
+    "/images/play/office.webp",
     "/models/office.glb",
     "/models/warehouse.glb",
     "/models/workshop.glb",

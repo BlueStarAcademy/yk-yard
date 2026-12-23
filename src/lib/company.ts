@@ -98,5 +98,5 @@ export const BRAND_LINEUP = [
 export const LOGOS = {
   ykBlack: "/images/brand/yk-geongi-black.webp",
   ykWhite: "/images/brand/yk-geongi-white.webp",
-  yanmar: "/images/brand/yanmar-mark.png",
+  yanmar: "/images/brand/yanmar-mark.webp",
 } as const;

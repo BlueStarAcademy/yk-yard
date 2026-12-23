@@ -186,8 +186,8 @@ export const MISSIONS: MissionDef[] = [
   },
   {
     id: "defense-hold",
-    title: "기지 방어 완수",
-    summary: "기지 방어에서 20웨이브까지 버티세요.",
+    title: "긴급 현장 완수",
+    summary: "긴급 현장에서 20웨이브까지 버티세요.",
     unlockBrand: null,
     requires: [{ type: "defenseWaves", waves: 20 }],
   },
@@ -353,7 +353,7 @@ export function requirementLabel(req: MissionRequirement): string {
     case "outerOpen":
       return "외곽 부지 개방";
     case "defenseWaves":
-      return `기지 방어 ${req.waves}웨이브`;
+      return `긴급 현장 ${req.waves}웨이브`;
     default:
       return "조건";
   }

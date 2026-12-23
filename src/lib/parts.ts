@@ -42,8 +42,12 @@ export function partUpgradeGold(brandId: string, level: number) {
   return 8 + step * 4 + index * 2;
 }
 
+/** 현재 레벨에서 다음 레벨. 첫 강화부터 분 단위로 시작하고, 이후는 시간 단위로 길어진다. */
+const PART_UPGRADE_SEC = [0, 90, 240, 720, 1800, 3600, 7200, 14400, 28800] as const;
+
 export function partUpgradeDurationMs(level: number) {
-  return 6000 + level * 1500;
+  const index = Math.min(Math.max(1, Math.floor(level) || 1), PART_UPGRADE_SEC.length - 1);
+  return PART_UPGRADE_SEC[index] * 1000;
 }
 
 export function averageParts(parts: PartLevels) {

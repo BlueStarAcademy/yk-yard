@@ -343,6 +343,30 @@ body {
   max-height: min(58dvh, 520px);
 }
 
+.yk-jobs-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.yk-jobs-head-side {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.yk-jobs-stamina {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #334155;
+  white-space: nowrap;
+}
+
 .yk-job-card {
   display: grid;
   grid-template-columns: 64px minmax(0, 1fr);
@@ -761,20 +785,106 @@ body {
   gap: 8px;
 }
 
+.yk-diff-backdrop {
+  align-items: flex-end;
+}
+
+.yk-diff-sheet {
+  max-height: 92dvh;
+  overflow: auto;
+}
+
+.yk-diff-rules {
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  list-style: none;
+}
+
+.yk-diff-rules li {
+  border: 2px solid #1f2937;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.72);
+  padding: 6px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #334155;
+}
+
 .yk-diff-card {
   display: grid;
-  gap: 2px;
+  grid-template-columns: 92px 1fr;
+  gap: 8px;
   width: 100%;
   border: 3px solid #1f2937;
   border-radius: 14px;
-  padding: 10px 12px;
+  padding: 8px;
   background: #fff7e8;
   text-align: left;
+}
+
+.yk-diff-card.is-selected {
+  background: #fff1b8;
+  box-shadow: inset 0 0 0 3px #e10600;
 }
 
 .yk-diff-card.is-locked,
 .yk-diff-card:disabled {
   opacity: 0.55;
+}
+
+.yk-diff-art {
+  position: relative;
+  display: block;
+  min-height: 92px;
+  overflow: hidden;
+  border: 2px solid #1f2937;
+  border-radius: 10px;
+  background: linear-gradient(#8fd4f6, #8fd46a);
+}
+
+.yk-diff-art.is-hard {
+  background: linear-gradient(#f0c36a, #d08a3a);
+}
+
+.yk-diff-art.is-hell {
+  background: linear-gradient(#f08a6a, #8a3030);
+}
+
+.yk-diff-art-office {
+  position: absolute;
+  right: 2px;
+  bottom: 16px;
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+}
+
+.yk-diff-art-machine {
+  position: absolute;
+  left: 0;
+  bottom: 14px;
+  width: 58px;
+  height: 48px;
+  object-fit: contain;
+}
+
+.yk-diff-art-piles {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: 2px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+}
+
+.yk-diff-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
 }
 
 .yk-diff-name {
@@ -786,6 +896,70 @@ body {
 .yk-diff-meta {
   font-size: 12px;
   font-weight: 700;
+  color: #334155;
+}
+
+.yk-diff-meter {
+  display: grid;
+  grid-template-columns: 28px 1fr 36px;
+  gap: 4px;
+  align-items: center;
+  font-size: 10px;
+  font-weight: 800;
+  color: #334155;
+}
+
+.yk-diff-meter-track {
+  display: block;
+  height: 7px;
+  overflow: hidden;
+  border: 1px solid #1f2937;
+  border-radius: 99px;
+  background: #fff;
+}
+
+.yk-diff-meter-track span {
+  display: block;
+  height: 100%;
+  background: #e10600;
+}
+
+.yk-diff-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.yk-defense-start {
+  position: absolute;
+  inset: 0;
+  z-index: 24;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.yk-defense-start-panel {
+  pointer-events: auto;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  min-width: 180px;
+  padding: 16px 18px;
+  text-align: center;
+}
+
+.yk-defense-start-btn {
+  min-width: 148px;
+  padding: 12px 18px;
+  font-size: 22px;
+}
+
+.yk-defense-start-note {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 800;
   color: #334155;
 }
 
@@ -2965,7 +3139,7 @@ body {
 .yk-work-panel {
   display: flex;
   width: 100%;
-  max-width: 148px;
+  max-width: 168px;
   min-height: 78px;
   flex-direction: column;
   align-items: stretch;
@@ -2998,6 +3172,10 @@ body {
   margin-top: 4px;
   padding-top: 4px;
   border-top: 1px solid rgba(232, 214, 164, 0.22);
+}
+
+.yk-work-row.is-machine {
+  margin-top: auto;
 }
 
 .yk-work-row-line {

@@ -5,6 +5,8 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { Vector3 } from "three";
 
 const ISO = new Vector3(1, 1.18, 1).normalize();
+/** 화면 1px당 시점 이동. 거리와 곱해 확대 상태에서도 같은 손맛을 유지한다. */
+const PAN_PER_PIXEL = 0.00058;
 
 export type CameraLimits = {
   minDistance: number;
@@ -85,7 +87,11 @@ export function YardCamera({
     };
 
     const onDown = (event: PointerEvent) => {
-      el.setPointerCapture(event.pointerId);
+      try {
+        el.setPointerCapture(event.pointerId);
+      } catch {
+        // 캡처가 거절돼도 시점 이동은 이어간다.
+      }
       pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
       draggedRef.current = false;
       if (pointers.current.size === 2) {
@@ -115,7 +121,7 @@ export function YardCamera({
         return;
       }
       if (Math.hypot(dx, dy) > 14) draggedRef.current = true;
-      const panScale = desiredDist.current * 0.0028;
+      const panScale = desiredDist.current * PAN_PER_PIXEL;
       desired.current.x -= dx * panScale;
       desired.current.z -= dy * panScale;
       clampTarget();

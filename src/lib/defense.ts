@@ -27,7 +27,7 @@ export const DEFENSE_DIFFICULTY_META: Record<
   normal: {
     id: "normal",
     name: "노멀",
-    summary: "기본 80웨이브",
+    summary: "기본 체력·속도의 일거리로 80웨이브를 막습니다",
     hp: 1,
     speed: 1,
     hit: 1,
@@ -38,7 +38,7 @@ export const DEFENSE_DIFFICULTY_META: Record<
   hard: {
     id: "hard",
     name: "하드",
-    summary: "일거리가 더 질기고 빠릅니다",
+    summary: "일거리 체력·속도·피해가 오르고, 웨이브마다 1대가 더 옵니다",
     hp: 1.5,
     speed: 1.1,
     hit: 1.2,
@@ -49,7 +49,7 @@ export const DEFENSE_DIFFICULTY_META: Record<
   hell: {
     id: "hell",
     name: "헬",
-    summary: "사무소가 크게 깎이고 보상이 가장 큽니다",
+    summary: "사무소 피해가 가장 크고, 웨이브마다 2대가 더 오며 보상도 최대입니다",
     hp: 2.15,
     speed: 1.2,
     hit: 1.45,

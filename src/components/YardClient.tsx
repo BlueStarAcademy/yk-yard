@@ -15,7 +15,9 @@ import Image from "next/image";
 import { BrandLogo } from "./BrandLogo";
 import { ProfileAvatar } from "./ProfileAvatar";
 import { RankingBoard } from "./RankingBoard";
+import { DefenseDifficultyModal } from "./DefenseDifficultyModal";
 import { CostIcons, GameIcon, IconCount } from "./GameIcon";
+import type { DefenseDifficulty } from "@/src/lib/defense";
 
 const YardCanvas = dynamic(
   () => import("@/src/game/yard/YardCanvas").then((mod) => mod.YardCanvas),
@@ -442,6 +444,7 @@ export function YardClient({
   const [missionsOpen, setMissionsOpen] = useState(false);
   const [jobsOpen, setJobsOpen] = useState(false);
   const [rankingOpen, setRankingOpen] = useState(false);
+  const [emergencyOpen, setEmergencyOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [missionHistoryOpen, setMissionHistoryOpen] = useState(false);
   const [selectedMachineId, setSelectedMachineId] = useState<string | null>(null);
@@ -672,12 +675,15 @@ export function YardClient({
     const boot = window.setTimeout(() => {
       void load();
     }, 0);
-    const timer = window.setInterval(() => {
+    const clock = window.setInterval(() => {
       setNow(Date.now());
+    }, 1000);
+    const timer = window.setInterval(() => {
       void load();
     }, 2000);
     return () => {
       window.clearTimeout(boot);
+      window.clearInterval(clock);
       window.clearInterval(timer);
       clearTimers();
     };
@@ -822,8 +828,9 @@ export function YardClient({
         buildingId: building.id,
       });
     }
+    const machineWorks: typeof items = [];
     if (state.yard.upgrades.excavator) {
-      items.push({
+      machineWorks.push({
         key: "excavator",
         title: "얀마 굴착기",
         detail: "업그레이드 중",
@@ -835,7 +842,7 @@ export function YardClient({
     for (const machine of state.machines) {
       for (const part of machine.parts) {
         if (!part.upgradingUntil) continue;
-        items.push({
+        machineWorks.push({
           key: `${machine.brandId}-${part.id}`,
           title: `${machine.brandKo} ${PART_LABEL[part.id] ?? part.id}`,
           detail: "강화 중",
@@ -845,7 +852,7 @@ export function YardClient({
         });
       }
     }
-    return items;
+    return [...items, ...machineWorks];
   }, [state]);
 
   const workBusy = Boolean(state?.buildings.some((building) => building.upgradingUntil));
@@ -862,9 +869,26 @@ export function YardClient({
     setBuyBoxId(null);
     setExchangeOpen(false);
     setRankingOpen(false);
+    setEmergencyOpen(false);
     setMenuOpen(false);
     setSelected(null);
     setSelectedMachineId(null);
+  }
+
+  function openEmergency() {
+    if (!state) return;
+    if (state.energy.tickets <= 0) {
+      showToast("출동 티켓이 부족합니다");
+      return;
+    }
+    closeSheets();
+    setSheetOpen(false);
+    setEmergencyOpen(true);
+  }
+
+  function enterEmergency(difficulty: DefenseDifficulty) {
+    setEmergencyOpen(false);
+    router.push(`/defense?difficulty=${difficulty}`);
   }
 
   function openRanking() {
@@ -928,11 +952,7 @@ export function YardClient({
       return;
     }
     if (jump.kind === "defense") {
-      if (state.energy.tickets <= 0) {
-        showToast("출동 티켓이 부족합니다");
-        return;
-      }
-      router.push("/defense");
+      openEmergency();
     }
   }
 
@@ -1269,6 +1289,7 @@ export function YardClient({
               missionsOpen ||
               jobsOpen ||
               rankingOpen ||
+              emergencyOpen ||
               menuOpen ||
               sheetOpen ||
               guideStep != null,
@@ -1450,7 +1471,7 @@ export function YardClient({
                     <button
                       key={work.key}
                       type="button"
-                      className="yk-work-row"
+                      className={`yk-work-row${work.machineId || work.excavator ? " is-machine" : ""}`}
                       onClick={() => {
                         closeSheets();
                         if (work.excavator) setSelected("excavator");
@@ -1544,7 +1565,7 @@ export function YardClient({
       {toast ? <div className="yk-toast">{toast}</div> : null}
 
       <div className="yk-bottom-stack pointer-events-none absolute inset-x-0 bottom-0 p-3">
-        {!selected && !selectedMachineId && !missionsOpen && !shopOpen && !marketOpen && !exchangeOpen && !jobsOpen ? (
+        {!selected && !selectedMachineId && !missionsOpen && !shopOpen && !marketOpen && !exchangeOpen && !jobsOpen && !emergencyOpen ? (
           <div className="pointer-events-auto mb-2">
             {unlockTarget ? (
               <button
@@ -1917,16 +1938,26 @@ export function YardClient({
 
         {jobsOpen ? (
           <div className="yk-panel yk-jobs-panel mb-2 overflow-y-auto px-3 py-3">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h2 className="text-lg font-black">자원수집</h2>
-                <p className="text-xs font-bold text-slate-700">
-                  보유 행동력 {state.energy.stamina}/{state.energy.staminaMax} · 작업 강화는 중장비를 눌러 진행합니다
-                </p>
+            <div className="yk-jobs-head">
+              <h2 className="text-lg font-black">자원수집</h2>
+              <div className="yk-jobs-head-side">
+                <span
+                  className="yk-jobs-stamina"
+                  aria-label={`보유 행동력 ${state.energy.stamina}/${state.energy.staminaMax}`}
+                >
+                  보유 행동력
+                  <IconCount
+                    id="stamina"
+                    value={state.energy.stamina}
+                    cap={state.energy.staminaMax}
+                    size={16}
+                    label={`보유 행동력 ${state.energy.stamina}/${state.energy.staminaMax}`}
+                  />
+                </span>
+                <button className="text-sm font-black" type="button" onClick={() => setJobsOpen(false)}>
+                  닫기
+                </button>
               </div>
-              <button className="text-sm font-black" type="button" onClick={() => setJobsOpen(false)}>
-                닫기
-              </button>
             </div>
             <div className="mt-2 grid gap-2">
               {state.jobs.map((job) => {
@@ -1946,8 +1977,6 @@ export function YardClient({
                           size={16}
                           label={`행동력 ${state.energy.jobCost}`}
                         />
-                        {!job.unlocked ? <em>{job.lockLabel}</em> : null}
-                        {job.unlocked && !playable ? <em>행동력 부족</em> : null}
                       </span>
                     </span>
                   </>
@@ -2225,6 +2254,7 @@ export function YardClient({
               setExchangeOpen(false);
               setJobsOpen(false);
               setRankingOpen(false);
+              setEmergencyOpen(false);
               setMenuOpen(false);
               setMissionsOpen((open) => !open);
             }}
@@ -2246,6 +2276,7 @@ export function YardClient({
               setExchangeOpen(false);
               setJobsOpen(false);
               setRankingOpen(false);
+              setEmergencyOpen(false);
               setMenuOpen(false);
               setShopOpen((open) => !open);
             }}
@@ -2266,6 +2297,7 @@ export function YardClient({
               setMarketOpen(false);
               setExchangeOpen(false);
               setRankingOpen(false);
+              setEmergencyOpen(false);
               setMenuOpen(false);
               setJobsOpen((open) => !open);
             }}
@@ -2277,13 +2309,23 @@ export function YardClient({
             <span className="yk-dock-label">자원수집</span>
           </button>
           {state.energy.tickets > 0 ? (
-            <Link href="/defense" className="yk-dock-btn">
+            <button
+              type="button"
+              className={`yk-dock-btn${emergencyOpen ? " is-on" : ""}`}
+              onClick={() => {
+                if (emergencyOpen) {
+                  setEmergencyOpen(false);
+                  return;
+                }
+                openEmergency();
+              }}
+            >
               <span className="yk-dock-icon">
                 <img src="/images/ui/dock-emergency.png?v=premium1" alt="" />
                 <em>{state.energy.tickets}</em>
               </span>
               <span className="yk-dock-label">긴급현장</span>
-            </Link>
+            </button>
           ) : (
             <button type="button" className="yk-dock-btn" disabled>
               <span className="yk-dock-icon">
@@ -2304,6 +2346,7 @@ export function YardClient({
               setJobsOpen(false);
               setExchangeOpen(false);
               setRankingOpen(false);
+              setEmergencyOpen(false);
               setMenuOpen(false);
               setBuyBoxId(null);
               setMarketOpen((open) => !open);
@@ -2385,6 +2428,17 @@ export function YardClient({
           })()
         : null}
 
+      {emergencyOpen ? (
+        <DefenseDifficultyModal
+          onClose={() => setEmergencyOpen(false)}
+          onRanking={() => {
+            setEmergencyOpen(false);
+            openRanking();
+          }}
+          onEnter={enterEmergency}
+        />
+      ) : null}
+
       {rankingOpen ? (
         <div className="yk-sheet-backdrop" role="presentation" onClick={() => setRankingOpen(false)}>
           <div
@@ -2397,7 +2451,7 @@ export function YardClient({
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-300" />
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <p className="text-xs font-black text-[var(--yk-red)]">YK건기 기지 방어</p>
+                <p className="text-xs font-black text-[var(--yk-red)]">YK건기 긴급 현장</p>
                 <h2 className="text-2xl font-black">방어 랭킹</h2>
                 <p className="mt-1 text-xs font-bold text-slate-700">
                   누적 점수로 순위를 매깁니다. 기지에서 바로 확인할 수 있습니다.
@@ -2590,7 +2644,7 @@ function MachineUpgradePanel({
       <div className="yk-upgrade-list">
         {machine.parts.map((part) => {
           const remain = part.upgradingUntil
-            ? Math.max(0, Math.ceil((Date.parse(part.upgradingUntil) - now) / 1000))
+            ? Math.max(0, Date.parse(part.upgradingUntil) - now)
             : 0;
           return (
             <section key={part.id} className="yk-upgrade-card">
@@ -2612,7 +2666,7 @@ function MachineUpgradePanel({
               {part.max ? (
                 <p className="yk-upgrade-note">최대 레벨</p>
               ) : part.upgradingUntil ? (
-                <p className="yk-upgrade-note">강화 중 · {remain}초</p>
+                <p className="yk-upgrade-note">강화 중 · {waitLabel(remain)}</p>
               ) : equipmentBusy ? (
                 <p className="yk-upgrade-note">다른 장비 업그레이드가 끝난 뒤 시작할 수 있습니다</p>
               ) : (

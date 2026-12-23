@@ -121,7 +121,7 @@ function snapshot(battle: DefenseBattle): DefenseBattle {
   };
 }
 
-export function DefenseClient() {
+export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty }) {
   const router = useRouter();
   const [loadout, setLoadout] = useState<DefenseLoadout | null>(null);
   const [battle, setBattle] = useState<DefenseBattle | null>(null);
@@ -135,7 +135,7 @@ export function DefenseClient() {
   const [dragPoint, setDragPoint] = useState<{ x: number; y: number } | null>(null);
   const [buffMenuOpen, setBuffMenuOpen] = useState(false);
   const [speed, setSpeed] = useState(1);
-  const [hint, setHint] = useState("슬롯을 눌러 소환·판매·교체하세요");
+  const [hint, setHint] = useState("시작하기를 누르면 10초 뒤 웨이브가 시작됩니다");
   const [lobby, setLobby] = useState<DefenseLobby | null>(null);
   const [starting, setStarting] = useState(false);
   const speedRef = useRef(1);
@@ -179,12 +179,18 @@ export function DefenseClient() {
       }
       const data = (await res.json()) as DefenseLobby;
       if (!res.ok) {
-        setError(data.error ?? "방어 정보를 불러오지 못했습니다.");
+        setError(data.error ?? "긴급 현장 정보를 불러오지 못했습니다.");
         return;
       }
       setLobby(data);
+      const picked = data.difficulties.find((item) => item.id === difficulty);
+      if (!picked?.unlocked) {
+        setError(picked?.lockHint || "아직 열리지 않은 난이도입니다.");
+      } else if (data.tickets <= 0) {
+        setError("출동 티켓이 부족합니다");
+      }
     })();
-  }, [router]);
+  }, [difficulty, router]);
 
   async function startBattle(difficulty: DefenseDifficulty) {
     if (starting || sessionId.current) return;
@@ -206,7 +212,7 @@ export function DefenseClient() {
     };
     if (!res.ok || !data.sessionId || !data.loadout) {
       setStarting(false);
-      setError(data.error ?? "방어를 시작할 수 없습니다.");
+      setError(data.error ?? "긴급 현장을 시작할 수 없습니다.");
       return;
     }
     sessionId.current = data.sessionId;
@@ -215,6 +221,7 @@ export function DefenseClient() {
     setLoadout(data.loadout);
     setBattle(snapshot(next));
     setSelectedBrandId(data.loadout.machines[0]?.brandId ?? null);
+    setHint("슬롯을 눌러 소환·판매·교체하세요");
     setStarting(false);
   }
 
@@ -517,10 +524,12 @@ export function DefenseClient() {
       <div className="yk-defense-top">
         <div className="yk-hud px-3 py-2">
           <p className="text-xs font-black text-[var(--yk-red)]">
-            YK건기 기지 방어
-            {loadout?.difficulty && isDefenseDifficulty(loadout.difficulty)
-              ? ` · ${difficultyMeta(loadout.difficulty).name}`
-              : ""}
+            YK건기 긴급 현장
+            {` · ${difficultyMeta(
+              loadout?.difficulty && isDefenseDifficulty(loadout.difficulty)
+                ? loadout.difficulty
+                : difficulty,
+            ).name}`}
           </p>
           <h1 className="text-base font-black leading-tight">
             웨이브 {battle?.wave ?? 1}/{DEFENSE_WAVES}
@@ -556,7 +565,7 @@ export function DefenseClient() {
         <div className="yk-defense-currency-item is-gold">
           <IconCount
             id="heavyCoin"
-            value={battle?.gold ?? loadout?.startGold ?? 0}
+            value={battle?.gold ?? loadout?.startGold ?? "—"}
             size={28}
             label={`중장비코인 ${battle?.gold ?? loadout?.startGold ?? 0}`}
           />
@@ -564,7 +573,7 @@ export function DefenseClient() {
         <div className="yk-defense-currency-item is-diamond">
           <IconCount
             id="part"
-            value={battle?.diamonds ?? loadout?.startDiamonds ?? 0}
+            value={battle?.diamonds ?? loadout?.startDiamonds ?? "—"}
             size={28}
             label={`강화부품 ${battle?.diamonds ?? loadout?.startDiamonds ?? 0}`}
           />
@@ -845,8 +854,9 @@ export function DefenseClient() {
         <div className="yk-defense-office">
           <div className="yk-defense-office-hp">
             <span className="yk-defense-office-hp-text">
-              {battle?.officeHp ?? loadout?.officeHp ?? 0}/
-              {battle?.officeMax ?? loadout?.officeHp ?? 0}
+              {battle || loadout
+                ? `${battle?.officeHp ?? loadout?.officeHp ?? 0}/${battle?.officeMax ?? loadout?.officeHp ?? 0}`
+                : "—/—"}
             </span>
             <span className="yk-defense-office-hp-bar" aria-hidden="true">
               <span
@@ -906,7 +916,13 @@ export function DefenseClient() {
           <button
             type="button"
             className="yk-btn text-xs"
-            onClick={() => setLeaveConfirm(true)}
+            onClick={() => {
+              if (!battle) {
+                router.push("/yard");
+                return;
+              }
+              setLeaveConfirm(true);
+            }}
           >
             나가기
           </button>
@@ -979,49 +995,26 @@ export function DefenseClient() {
         </div>
       ) : null}
 
-      {!battle && !result && lobby ? (
-        <div className="absolute inset-0 z-30 grid place-items-center bg-black/45 p-4">
-          <div className="yk-panel w-full px-5 py-5" role="dialog" aria-label="난이도 선택">
-            <p className="text-xs font-black text-[var(--yk-red)]">YK건기 기지 방어</p>
-            <h2 className="text-2xl font-black">난이도 선택</h2>
-            <p className="mt-1 text-sm">
-              80웨이브 클리어 시 다음 난이도 · <IconCount id="ticket" value={lobby.tickets} size={18} label={`티켓 ${lobby.tickets}`} />
+      {lobby && !battle && !result && !error ? (
+        <div className="yk-defense-start">
+          <div className="yk-panel yk-defense-start-panel">
+            <p className="text-xs font-black text-[var(--yk-red)]">
+              {difficultyMeta(difficulty).name} · {DEFENSE_WAVES}웨이브
             </p>
-            <p className="mt-1 text-xs font-bold text-slate-700">
-              출동하면 티켓 1장을 씁니다. 1웨이브를 막기 전에 나가면 티켓을 돌려주고, 그 뒤에는 막은 웨이브만큼 보상을 정산합니다.
-            </p>
-            <div className="yk-diff-grid mt-3">
-              {lobby.difficulties.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={`yk-diff-card${item.unlocked ? "" : " is-locked"}`}
-                  disabled={!item.unlocked || starting || lobby.tickets <= 0}
-                  onClick={() => void startBattle(item.id)}
-                >
-                  <span className="yk-diff-name">{item.name}</span>
-                  <span className="yk-diff-summary">{item.summary}</span>
-                  <span className="yk-diff-meta">
-                    {item.unlocked
-                      ? `${item.rewardHint}${item.cleared ? " · 클리어" : ""}`
-                      : item.lockHint}
-                  </span>
-                </button>
-              ))}
-            </div>
-            {lobby.tickets <= 0 ? <p className="mt-2 text-sm font-bold">출동 티켓이 부족합니다</p> : null}
-            {error ? <p className="mt-2 text-sm font-bold text-red-700">{error}</p> : null}
-            <Link href="/ranking" className="yk-btn mt-3 flex items-center justify-center">
-              랭킹 보기
-            </Link>
-            <Link href="/yard" className="yk-btn mt-2 flex items-center justify-center">
-              기지로 돌아가기
-            </Link>
+            <button
+              type="button"
+              className="yk-btn yk-btn-red yk-defense-start-btn"
+              disabled={starting}
+              onClick={() => void startBattle(difficulty)}
+            >
+              {starting ? "출동 중" : "시작하기"}
+            </button>
+            <p className="yk-defense-start-note">누르면 10초 뒤 웨이브가 시작됩니다</p>
           </div>
         </div>
       ) : null}
 
-      {error && !lobby ? (
+      {error && !battle && !result ? (
         <div className="absolute inset-0 z-30 grid place-items-center bg-black/45 p-4">
           <div className="yk-panel w-full px-5 py-5">
             <h2 className="text-2xl font-black">출동 실패</h2>
@@ -1036,7 +1029,7 @@ export function DefenseClient() {
       {leaveConfirm && !result ? (
         <div className="absolute inset-0 z-40 grid place-items-center bg-black/45 p-4">
           <div className="yk-panel w-full px-5 py-5" role="dialog" aria-modal="true" aria-labelledby="yk-leave-title">
-            <p className="text-xs font-black text-[var(--yk-red)]">YK건기 기지 방어</p>
+            <p className="text-xs font-black text-[var(--yk-red)]">YK건기 긴급 현장</p>
             <h2 id="yk-leave-title" className="text-xl font-black">
               게임을 포기하고 나가시겠습니까?
             </h2>
@@ -1067,7 +1060,7 @@ export function DefenseClient() {
       {result ? (
         <div className="absolute inset-0 z-30 grid place-items-center bg-black/45 p-4">
           <div className="yk-panel w-full px-5 py-5">
-            <p className="text-xs font-black text-[var(--yk-red)]">YK건기 기지 방어</p>
+            <p className="text-xs font-black text-[var(--yk-red)]">YK건기 긴급 현장</p>
             <h2 className="text-2xl font-black">{result.success ? "방어 성공" : "방어 종료"}</h2>
             <p className="mt-2 text-sm">
               {result.difficulty ? `${difficultyMeta(result.difficulty).name} · ` : ""}

@@ -1424,7 +1424,7 @@ export async function rushConstruction(userId: string, buildingIdRaw: string) {
   if (remain <= 0) return getYardState(userId);
   const need = rushDiamondCost(remain);
   if (yard.diamonds < need) {
-    throw new Error(`다이아가 ${need}개 필요합니다. 기지 방어를 마치면 들어옵니다.`);
+    throw new Error(`다이아가 ${need}개 필요합니다. 긴급 현장을 마치면 들어옵니다.`);
   }
   await prisma.yard.update({
     where: { id: yard.id },
@@ -1825,7 +1825,7 @@ export async function buyGearBox(userId: string, boxIdRaw: string, payWithRaw: s
   const field = boxField(boxIdRaw);
   if (payWith === "diamond") {
     if (box.diamondCost <= 0) throw new Error("이 상자는 다이아로 살 수 없습니다.");
-    if (yard.diamonds < box.diamondCost) throw new Error("다이아가 부족합니다. 기지 방어를 마치면 들어옵니다.");
+    if (yard.diamonds < box.diamondCost) throw new Error("다이아가 부족합니다. 긴급 현장을 마치면 들어옵니다.");
     await prisma.yard.update({
       where: { id: yard.id },
       data: {

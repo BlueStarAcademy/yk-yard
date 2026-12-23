@@ -19,7 +19,7 @@ import {
   type FenceSpec,
 } from "./Props";
 import { ToonMat } from "./ToonMat";
-import { YARD_RIM } from "./yardRim";
+import { YARD_RIM } from "./yardRimBounds";
 
 const TREE_SHADOW = new CircleGeometry(1, 12);
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { YardSprite, YARD_MAPS, YARD_TREE_KINDS, YARD_TREES, type YardTreeKind } from "../look/yardMaps";
-import { YARD_RIM } from "./yardRim";
+import { YARD_RIM } from "./yardRimBounds";
 
 const STRIP_ASPECT = 680 / 2560;
 const TILE = 58;

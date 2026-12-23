@@ -2,7 +2,7 @@
 
 import { GroundMat, YARD_MAPS, useYardMap } from "../look/yardMaps";
 import { Barrier, Bush, Cone, Drum, Rock } from "./Props";
-import { YARD_RIM } from "./yardRim";
+import { YARD_RIM } from "./yardRimBounds";
 
 const SKIP = () => null;
 

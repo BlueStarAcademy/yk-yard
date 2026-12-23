@@ -822,12 +822,12 @@ export function YardClient({
         buildingId: building.id,
       });
     }
-    if (state.upgrades?.excavator) {
+    if (state.yard.upgrades.excavator) {
       items.push({
         key: "excavator",
         title: "얀마 굴착기",
         detail: "업그레이드 중",
-        until: state.upgrades.excavator,
+        until: state.yard.upgrades.excavator,
         durationMs: state.excavator.durationMs,
         excavator: true,
       });
@@ -850,7 +850,7 @@ export function YardClient({
 
   const workBusy = Boolean(state?.buildings.some((building) => building.upgradingUntil));
   const equipmentBusy = Boolean(
-    state?.upgrades?.excavator ||
+    state?.yard.upgrades.excavator ||
       state?.machines.some((machine) => machine.parts.some((part) => part.upgradingUntil)),
   );
 

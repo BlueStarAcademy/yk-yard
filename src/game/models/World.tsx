@@ -1,8 +1,7 @@
 "use client";
 
-import { useMemo, useRef } from "react";
-import { useFrame } from "@react-three/fiber";
-import { CircleGeometry, Vector3, type DirectionalLight } from "three";
+import { useMemo } from "react";
+import { CircleGeometry } from "three";
 import { REGION_IDS, REGION_META, type RegionId } from "@/src/lib/layout";
 import { GroundMat, YARD_MAPS, YARD_TREE_KINDS, YARD_TREES, YardSprite, type YardTreeKind } from "../look/yardMaps";
 import { PALETTE } from "../look/palette";
@@ -23,7 +22,6 @@ import { ToonMat } from "./ToonMat";
 import { YARD_RIM } from "./yardRim";
 
 const TREE_SHADOW = new CircleGeometry(1, 12);
-const LIGHT_DIR = new Vector3();
 
 const SKY = "#20BBFB";
 
@@ -401,37 +399,23 @@ export function YardWorld({
 }
 
 export function Lights() {
-  const light = useRef<DirectionalLight>(null);
-  useFrame(({ camera, scene }) => {
-    const node = light.current;
-    if (!node) return;
-    if (node.target.parent !== scene) scene.add(node.target);
-    camera.getWorldDirection(LIGHT_DIR);
-    const reach = Math.abs(LIGHT_DIR.y) > 0.001 ? -camera.position.y / LIGHT_DIR.y : 48;
-    const fx = camera.position.x + LIGHT_DIR.x * reach;
-    const fz = camera.position.z + LIGHT_DIR.z * reach;
-    node.position.set(fx + 12, 20, fz + 7);
-    node.target.position.set(fx, 0, fz);
-    node.target.updateMatrixWorld();
-  });
   return (
     <>
       <color attach="background" args={[SKY]} />
       <fog attach="fog" args={["#8FDBFB", 240, 430]} />
       <hemisphereLight args={["#FFF6DE", "#5E8A45", 0.78]} />
       <directionalLight
-        ref={light}
         position={[12, 20, 7]}
         intensity={1.72}
         color="#FFF4D2"
         castShadow
         shadow-mapSize-width={1024}
         shadow-mapSize-height={1024}
-        shadow-camera-far={90}
-        shadow-camera-left={-42}
-        shadow-camera-right={42}
-        shadow-camera-top={42}
-        shadow-camera-bottom={-42}
+        shadow-camera-far={140}
+        shadow-camera-left={-64}
+        shadow-camera-right={64}
+        shadow-camera-top={64}
+        shadow-camera-bottom={-64}
         shadow-bias={-0.00025}
       />
       <ambientLight intensity={0.18} />

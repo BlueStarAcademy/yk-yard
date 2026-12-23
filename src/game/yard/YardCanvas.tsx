@@ -2,7 +2,6 @@
 
 import { Suspense, memo, useMemo, useRef, type MutableRefObject, type PointerEvent } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { ContactShadows } from "@react-three/drei";
 import type { Group } from "three";
 import { BUILDING_META, excavatorScale, type BuildingId } from "@/src/lib/balance";
 import type { CollectKind } from "@/src/lib/materials";
@@ -733,7 +732,6 @@ export const YardCanvas = memo(function YardCanvas({
           </group>
         </>
       ) : null}
-      <ContactShadows opacity={0.4} scale={72} blur={1.4} far={12} resolution={256} />
       <YardCamera limits={cameraLimits} cue={cameraCue} draggedRef={draggedRef} />
       </Suspense>
     </Canvas>

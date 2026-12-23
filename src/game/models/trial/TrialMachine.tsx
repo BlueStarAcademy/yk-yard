@@ -179,12 +179,28 @@ function spinNode(node: Object3D | null, dt: number, speed: number, axis: "x" | 
 function crawlTracks(root: Object3D, dt: number, speed: number) {
   if (speed === 0) return;
   root.traverse((node) => {
-    if (!/-g[BT]\d+$/.test(node.name)) return;
-    if (node.userData.restX == null) node.userData.restX = node.position.x;
-    node.position.x += dt * speed;
-    const restX = node.userData.restX as number;
-    if (node.position.x > restX + 0.62) node.position.x -= 1.24;
-    if (node.position.x < restX - 0.62) node.position.x += 1.24;
+    const grouser = /-g([BT])\d+$/.exec(node.name);
+    if (!grouser) return;
+    const track = node.parent;
+    if (!track) return;
+    if (track.userData.trackMin == null) {
+      let min = Infinity;
+      let max = -Infinity;
+      for (const child of track.children) {
+        if (!/-g[BT]\d+$/.test(child.name)) continue;
+        min = Math.min(min, child.position.x);
+        max = Math.max(max, child.position.x);
+      }
+      track.userData.trackMin = min;
+      track.userData.trackMax = max;
+    }
+    const min = track.userData.trackMin as number;
+    const max = track.userData.trackMax as number;
+    const span = Math.max(0.2, max - min);
+    const direction = grouser[1] === "B" ? -1 : 1;
+    node.position.x += dt * speed * direction;
+    if (node.position.x > max) node.position.x -= span;
+    if (node.position.x < min) node.position.x += span;
   });
 }
 
@@ -226,6 +242,7 @@ export function TrialMachine({
   const liveTurn = useRef(turning);
   const liveWork = useRef(working);
   const liveHeading = useRef(turn);
+  const armClock = useRef(0);
   const root = useRef<Group>(null);
 
   const prepared = useMemo(() => {
@@ -280,19 +297,26 @@ export function TrialMachine({
     const dirt = named(prepared, "workDirt");
 
     if (brandId === "yanmar" && boom && rest.boom) {
-      const cycle = (t * (busy ? 0.72 : 0.38)) % 1;
-      const dig = cycle < 0.38 ? cycle / 0.38 : cycle < 0.62 ? 1 : cycle < 0.82 ? 1 - (cycle - 0.62) / 0.2 : 0;
-      const lift = cycle < 0.38 ? 0 : cycle < 0.62 ? (cycle - 0.38) / 0.24 : cycle < 0.82 ? 1 : 1 - (cycle - 0.82) / 0.18;
-      const dump = cycle > 0.62 && cycle < 0.84 ? Math.sin(((cycle - 0.62) / 0.22) * Math.PI) : 0;
-      boom.rotation.z = rest.boom.z + (busy ? -0.18 + dig * 0.42 - lift * 0.28 : Math.sin(t * pace) * 0.06);
-      if (arm && rest.arm) arm.rotation.z = rest.arm.z + (busy ? 0.22 - dig * 0.38 + lift * 0.18 : Math.sin(t * pace + 0.5) * 0.05);
-      if (bucket && rest.bucket) {
-        bucket.rotation.z = rest.bucket.z + (busy ? dig * 0.42 - dump * 0.7 : Math.sin(t * pace + 0.9) * 0.05);
-      }
-      if (dirt) {
-        const load = busy ? Math.max(0, lift * (1 - dump)) : 0;
-        dirt.visible = load > 0.08;
-        dirt.scale.setScalar(0.55 + load * 0.55);
+      const traveling = moving || spinning;
+      if (traveling) {
+        boom.rotation.z = rest.boom.z;
+        if (arm && rest.arm) arm.rotation.z = rest.arm.z;
+        if (bucket && rest.bucket) bucket.rotation.z = rest.bucket.z;
+        if (dirt) dirt.visible = false;
+      } else {
+        armClock.current += dt;
+        const cycle = (armClock.current * 0.72) % 1;
+        const dig = cycle < 0.38 ? cycle / 0.38 : cycle < 0.62 ? 1 : cycle < 0.82 ? 1 - (cycle - 0.62) / 0.2 : 0;
+        const lift = cycle < 0.38 ? 0 : cycle < 0.62 ? (cycle - 0.38) / 0.24 : cycle < 0.82 ? 1 : 1 - (cycle - 0.82) / 0.18;
+        const dump = cycle > 0.62 && cycle < 0.84 ? Math.sin(((cycle - 0.62) / 0.22) * Math.PI) : 0;
+        boom.rotation.z = rest.boom.z - 0.18 + dig * 0.42 - lift * 0.28;
+        if (arm && rest.arm) arm.rotation.z = rest.arm.z + 0.22 - dig * 0.38 + lift * 0.18;
+        if (bucket && rest.bucket) bucket.rotation.z = rest.bucket.z + dig * 0.42 - dump * 0.7;
+        if (dirt) {
+          const load = Math.max(0, lift * (1 - dump));
+          dirt.visible = load > 0.08;
+          dirt.scale.setScalar(0.55 + load * 0.55);
+        }
       }
     }
 

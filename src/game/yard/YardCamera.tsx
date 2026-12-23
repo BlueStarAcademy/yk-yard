@@ -141,12 +141,11 @@ export function YardCamera({
   }, [gl, limits, draggedRef, cue?.freePan, cue]);
 
   useFrame((_, dt) => {
-    const k = 1 - Math.pow(0.001, dt);
+    const k = 1 - Math.exp(-16 * dt);
     target.current.lerp(desired.current, k);
     distance.current += (desiredDist.current - distance.current) * k;
     camera.position.copy(target.current).addScaledVector(ISO, distance.current);
     camera.lookAt(target.current.x, 0.4, target.current.z);
-    camera.updateProjectionMatrix();
   });
 
   return null;

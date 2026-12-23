@@ -1,0 +1,70 @@
+{
+  "note": "Target filenames for the next implementation. Do not wire these until the files exist and match the isometric yard camera.",
+  "terrain": [
+    "public/images/yard/terrain-grass.png",
+    "public/images/yard/terrain-grass-dark.png",
+    "public/images/yard/terrain-dirt.png",
+    "public/images/yard/terrain-dirt-packed.png",
+    "public/images/yard/terrain-concrete.png",
+    "public/images/yard/terrain-pave.png",
+    "public/images/yard/terrain-gravel.png",
+    "public/images/yard/decal-road.png",
+    "public/images/yard/decal-yard-edge.png"
+  ],
+  "backdrop": [
+    "public/images/yard/horizon-trees.png",
+    "public/images/yard/horizon-site.png",
+    "public/images/yard/cloud-a.png",
+    "public/images/yard/cloud-b.png"
+  ],
+  "buildings": [
+    "public/models/yard/office-t1.glb",
+    "public/models/yard/office-t2.glb",
+    "public/models/yard/office-t3.glb",
+    "public/models/yard/warehouse-t1.glb",
+    "public/models/yard/warehouse-t2.glb",
+    "public/models/yard/warehouse-t3.glb",
+    "public/models/yard/workshop-t1.glb",
+    "public/models/yard/workshop-t2.glb",
+    "public/models/yard/workshop-t3.glb",
+    "public/models/yard/hangar-t1.glb",
+    "public/models/yard/hangar-t2.glb",
+    "public/models/yard/hangar-t3.glb",
+    "public/models/yard/empty-lot.glb",
+    "public/models/yard/scaffolding.glb"
+  ],
+  "resources": [
+    "public/models/yard/dirt-pile.glb",
+    "public/models/yard/gravel-pile.glb",
+    "public/models/yard/steel-rack.glb",
+    "public/models/yard/salvage-crates.glb",
+    "public/models/yard/dump-truck.glb"
+  ],
+  "props": [
+    "public/models/yard/fence-post.glb",
+    "public/models/yard/fence-span.glb",
+    "public/models/yard/gate.glb",
+    "public/models/yard/wall-span.glb",
+    "public/models/yard/wall-corner.glb",
+    "public/models/yard/tree-a.glb",
+    "public/models/yard/tree-b.glb",
+    "public/models/yard/bush.glb",
+    "public/models/yard/rock-a.glb",
+    "public/models/yard/rock-b.glb",
+    "public/models/yard/cone.glb",
+    "public/models/yard/barrier.glb",
+    "public/models/yard/lamp.glb",
+    "public/models/yard/pallet.glb",
+    "public/models/yard/drum.glb",
+    "public/models/yard/cable-reel.glb",
+    "public/models/yard/sign-yk.glb",
+    "public/models/yard/flag.glb"
+  ],
+  "styleRefs": [
+    "public/images/play/keyart.png",
+    "public/images/cast/yanmar.png",
+    "public/images/play/plan/jpg-1.jpg",
+    "public/images/play/plan/scoop-truck.png",
+    "public/images/play/expo/play-bg.jpg"
+  ]
+}

@@ -1,9 +1,8 @@
 "use client";
 
-import { useMemo, useRef, type MutableRefObject, type PointerEvent } from "react";
+import { Suspense, memo, useMemo, useRef, type MutableRefObject, type PointerEvent } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { ContactShadows } from "@react-three/drei";
-import { CanvasHtml, CanvasOverlay } from "./CanvasHtml";
 import type { Group } from "three";
 import { BUILDING_META, excavatorScale, type BuildingId } from "@/src/lib/balance";
 import type { CollectKind } from "@/src/lib/materials";
@@ -13,13 +12,16 @@ import {
   GRAVEL_PAD,
   LOTS,
   OUTER_DISPLAY,
+  REGION_IDS,
   REGION_META,
   SALVAGE_PAD,
   STEEL_PAD,
   TRUCK_PAD,
   type RegionId,
 } from "@/src/lib/layout";
+import { preloadYardMaps } from "../look/yardMaps";
 import {
+  ExchangeBuilding,
   HangarBuilding,
   OfficeBuilding,
   WarehouseBuilding,
@@ -35,25 +37,33 @@ import {
   Scaffolding,
   SteelRack,
 } from "../models/Props";
+import { YardBackdrop } from "../models/YardBackdrop";
+import { YardRim } from "../models/YardRim";
 import { Lights, YardWorld } from "../models/World";
+import { CanvasHtml, CanvasOverlay } from "./CanvasHtml";
 import { YardCamera, type CameraCue, type CameraLimits } from "./YardCamera";
+
+preloadYardMaps();
 
 export type YardView = {
   officeLevel: number;
   hangarLevel: number;
   workshopLevel: number;
   warehouseLevel: number;
+  exchangeLevel: number;
   excavatorLevel: number;
   officeBuilt: boolean;
   hangarBuilt: boolean;
   workshopBuilt: boolean;
   warehouseBuilt: boolean;
+  exchangeBuilt: boolean;
   unlockedRegions: string[];
   upgrades: {
     office: string | null;
     hangar: string | null;
     workshop: string | null;
     warehouse: string | null;
+    exchange: string | null;
     excavator: string | null;
   };
 };
@@ -118,21 +128,26 @@ function HarvestBadge({
               className="yk-harvest-icon"
               src={
                 kind === "gravel"
-                  ? "/images/icons/gravel.svg"
+                  ? "/images/ui/icon-gravel.png"
                   : kind === "steel"
-                    ? "/images/icons/steel.svg"
+                    ? "/images/ui/icon-steel.png"
                     : kind === "truck"
-                      ? "/images/icons/truck.svg"
+                      ? "/images/ui/icon-truck.png"
                       : kind === "salvage"
-                        ? "/images/icons/part.svg"
-                        : "/images/icons/dirt.svg"
+                        ? "/images/ui/icon-part.png"
+                        : "/images/ui/icon-dirt.png"
               }
               alt=""
-              width={22}
-              height={22}
+              width={28}
+              height={28}
             />
-            <span className="yk-harvest-num">{shown}</span>
-            <span className="yk-harvest-cap">/{Math.max(1, cap)}</span>
+            <span className="yk-harvest-copy">
+              <span className="yk-harvest-num">{shown}</span>
+              <span className="yk-harvest-cap">/{Math.max(1, cap)}</span>
+            </span>
+            <span className="yk-harvest-meter" aria-hidden="true">
+              <i style={{ width: `${Math.round(ratio * 100)}%` }} />
+            </span>
           </button>
         ) : null}
       </div>
@@ -141,10 +156,11 @@ function HarvestBadge({
 }
 
 const UPGRADE_MARK: Record<BuildingId, { x: number; y: number; z: number }> = {
-  office: { x: 1.42, y: 1.42, z: 0.18 },
-  warehouse: { x: 1.48, y: 1.28, z: 0.12 },
-  workshop: { x: 1.42, y: 1.32, z: 0.1 },
-  hangar: { x: 1.62, y: 1.38, z: 0.08 },
+  office: { x: 0.16, y: 0.04, z: 2.46 },
+  warehouse: { x: 0.04, y: 0.08, z: 2.18 },
+  workshop: { x: 0.04, y: 0.08, z: 2.08 },
+  hangar: { x: 0.04, y: 0.08, z: 2.28 },
+  exchange: { x: 0.04, y: 0.08, z: 1.9 },
 };
 
 function UpgradeMark({
@@ -165,7 +181,7 @@ function UpgradeMark({
       {visible ? (
         <button
           type="button"
-          className="yk-upgrade-mark"
+          className="yk-upgrade-badge"
           aria-label={`${BUILDING_META[buildingId].name} 업그레이드 가능`}
           onPointerDown={(event) => event.stopPropagation()}
           onClick={(event) => {
@@ -174,10 +190,7 @@ function UpgradeMark({
             onSelect(buildingId);
           }}
         >
-          <span className="yk-upgrade-mark-rise" aria-hidden="true">
-            <span>^</span>
-            <span>^</span>
-          </span>
+          <img src="/images/ui/upgrade-arrows.png?v=arrows1" alt="" />
         </button>
       ) : null}
     </CanvasHtml>
@@ -188,14 +201,16 @@ function buildingBuilt(view: YardView, id: BuildingId) {
   if (id === "office") return view.officeBuilt;
   if (id === "hangar") return view.hangarBuilt;
   if (id === "workshop") return view.workshopBuilt;
+  if (id === "exchange") return view.exchangeBuilt;
   return view.warehouseBuilt;
 }
 
 const BLOCKS = [
-  { x: LOTS.office.x, z: LOTS.office.z, r: 1.85 },
-  { x: LOTS.warehouse.x, z: LOTS.warehouse.z, r: 1.7 },
-  { x: LOTS.workshop.x, z: LOTS.workshop.z, r: 1.8 },
-  { x: LOTS.hangar.x, z: LOTS.hangar.z, r: 1.9 },
+  { x: LOTS.office.x, z: LOTS.office.z, r: 2.02 },
+  { x: LOTS.warehouse.x, z: LOTS.warehouse.z, r: 1.86 },
+  { x: LOTS.workshop.x, z: LOTS.workshop.z, r: 1.96 },
+  { x: LOTS.hangar.x, z: LOTS.hangar.z, r: 2.06 },
+  { x: LOTS.exchange.x, z: LOTS.exchange.z, r: 1.7 },
   { x: COLLECTOR_PAD.x, z: COLLECTOR_PAD.z, r: 1.15 },
   { x: TRUCK_PAD.x, z: TRUCK_PAD.z, r: 1.2 },
 ];
@@ -205,17 +220,49 @@ function inRegion(x: number, z: number, region: RegionId, inset = 1.15) {
   return x > bounds.minX + inset && x < bounds.maxX - inset && z > bounds.minZ + inset && z < bounds.maxZ - inset;
 }
 
+function regionsTouch(a: RegionId, b: RegionId) {
+  const A = REGION_META[a].bounds;
+  const B = REGION_META[b].bounds;
+  const gap = 0.5;
+  const overlapX = Math.min(A.maxX, B.maxX) - Math.max(A.minX, B.minX);
+  const overlapZ = Math.min(A.maxZ, B.maxZ) - Math.max(A.minZ, B.minZ);
+  const adjacentX = Math.abs(A.maxX - B.minX) <= gap || Math.abs(B.maxX - A.minX) <= gap;
+  const adjacentZ = Math.abs(A.maxZ - B.minZ) <= gap || Math.abs(B.maxZ - A.minZ) <= gap;
+  return (adjacentX && overlapZ > 2) || (adjacentZ && overlapX > 2);
+}
+
 function inCorridor(x: number, z: number, unlocked: string[]) {
-  if (unlocked.includes("workshop") && Math.abs(x) < 2.2 && z > 6.6 && z < 10.2) return true;
-  if (unlocked.includes("hangar") && x > 7.8 && x < 11.2 && Math.abs(z - 0.4) < 2.1) return true;
-  if (unlocked.includes("outer") && x < -7.8 && x > -11.2 && Math.abs(z - 0.4) < 2.1) return true;
+  for (let i = 0; i < REGION_IDS.length; i += 1) {
+    const a = REGION_IDS[i];
+    if (!unlocked.includes(a)) continue;
+    for (let j = i + 1; j < REGION_IDS.length; j += 1) {
+      const b = REGION_IDS[j];
+      if (!unlocked.includes(b) || !regionsTouch(a, b)) continue;
+      const A = REGION_META[a].bounds;
+      const B = REGION_META[b].bounds;
+      const overlapX = Math.min(A.maxX, B.maxX) - Math.max(A.minX, B.minX);
+      const overlapZ = Math.min(A.maxZ, B.maxZ) - Math.max(A.minZ, B.minZ);
+      if (overlapX > 2) {
+        const z0 = Math.min(A.maxZ, B.maxZ) - 1.5;
+        const z1 = Math.max(A.minZ, B.minZ) + 1.5;
+        const x0 = Math.max(A.minX, B.minX) + 1.1;
+        const x1 = Math.min(A.maxX, B.maxX) - 1.1;
+        if (x > x0 && x < x1 && z > z0 && z < z1) return true;
+      }
+      if (overlapZ > 2) {
+        const x0 = Math.min(A.maxX, B.maxX) - 1.5;
+        const x1 = Math.max(A.minX, B.minX) + 1.5;
+        const z0 = Math.max(A.minZ, B.minZ) + 1.1;
+        const z1 = Math.min(A.maxZ, B.maxZ) - 1.1;
+        if (x > x0 && x < x1 && z > z0 && z < z1) return true;
+      }
+    }
+  }
   return false;
 }
 
 function walkable(x: number, z: number, unlocked: string[]) {
-  const open = (["starter", "workshop", "hangar", "outer"] as RegionId[]).some(
-    (region) => unlocked.includes(region) && inRegion(x, z, region),
-  );
+  const open = REGION_IDS.some((region) => unlocked.includes(region) && inRegion(x, z, region));
   if (!open && !inCorridor(x, z, unlocked)) return false;
   return BLOCKS.every((block) => Math.hypot(x - block.x, z - block.z) > block.r);
 }
@@ -229,7 +276,7 @@ function pathClear(ax: number, az: number, bx: number, bz: number, unlocked: str
 }
 
 function pickTarget(unlocked: string[], from: { x: number; z: number }, lane: number) {
-  const regions = (["starter", "workshop", "hangar", "outer"] as RegionId[]).filter((region) => unlocked.includes(region));
+  const regions = REGION_IDS.filter((region) => unlocked.includes(region));
   let fallback: { x: number; z: number } | null = null;
   for (let attempt = 0; attempt < 24; attempt += 1) {
     const region = regions[(lane + attempt) % Math.max(1, regions.length)] ?? "starter";
@@ -412,9 +459,12 @@ function LotBuilding({
         ? view.hangarLevel
         : id === "workshop"
           ? view.workshopLevel
-          : view.warehouseLevel;
+          : id === "exchange"
+            ? view.exchangeLevel
+            : view.warehouseLevel;
 
   if (!unlocked && id !== "office") return null;
+  if (id === "exchange" && view.officeLevel < 5 && !built && !constructing) return null;
 
   return (
     <group
@@ -433,11 +483,12 @@ function LotBuilding({
       {built && id === "hangar" ? <HangarBuilding level={level} /> : null}
       {built && id === "workshop" ? <WorkshopBuilding level={level} /> : null}
       {built && id === "warehouse" ? <WarehouseBuilding level={level} /> : null}
+      {built && id === "exchange" ? <ExchangeBuilding /> : null}
     </group>
   );
 }
 
-export function YardCanvas({
+export const YardCanvas = memo(function YardCanvas({
   yard,
   idleFill,
   truckFill = 0,
@@ -496,18 +547,23 @@ export function YardCanvas({
     <CanvasOverlay>
       <Canvas
         shadows
-        camera={{ position: [30, 35, 30], fov: 34, near: 0.1, far: 400 }}
+        dpr={[1, 1.25]}
+        gl={{ antialias: true, powerPreference: "high-performance", alpha: false }}
+        camera={{ position: [30, 35, 30], fov: 34, near: 0.1, far: 560 }}
         style={{ width: "100%", height: "100%", touchAction: "none" }}
       >
+      <Suspense fallback={null}>
       <Lights />
-      <YardWorld
-        officeLevel={yard.officeLevel}
-        unlockedRegions={yard.unlockedRegions}
-        unlockableRegions={unlockableRegions}
-        revealRegion={revealRegion}
-        emphasizeRegion={emphasizeRegion}
-      />
-      {(["office", "warehouse", "workshop", "hangar"] as BuildingId[]).map((id) => (
+        <YardBackdrop />
+        <YardRim />
+        <YardWorld
+          officeLevel={yard.officeLevel}
+          unlockedRegions={yard.unlockedRegions}
+          unlockableRegions={unlockableRegions}
+          revealRegion={revealRegion}
+          emphasizeRegion={emphasizeRegion}
+        />
+      {(["office", "warehouse", "workshop", "hangar", "exchange"] as BuildingId[]).map((id) => (
         <LotBuilding
           key={id}
           id={id}
@@ -518,7 +574,7 @@ export function YardCanvas({
           draggedRef={draggedRef}
         />
       ))}
-      {(["office", "warehouse", "workshop", "hangar"] as BuildingId[]).map((id) => {
+      {(["office", "warehouse", "workshop", "hangar", "exchange"] as BuildingId[]).map((id) => {
         const built = buildingBuilt(yard, id);
         const upgrading = Boolean(yard.upgrades[id]) && built;
         return (
@@ -564,9 +620,9 @@ export function YardCanvas({
             amount={harvest.dirt.amount}
             cap={harvest.dirt.cap}
             label="흙"
-            height={1.32}
-            offsetX={-0.72}
-            offsetZ={0.22}
+            height={5.55}
+            offsetX={0.55}
+            offsetZ={0.35}
             kind="dirt"
             draggedRef={draggedRef}
             onHarvest={onHarvest}
@@ -581,7 +637,7 @@ export function YardCanvas({
           onSelect("truck");
         }}
       >
-        <group rotation={[0, -0.42, 0]} scale={1.08}>
+        <group rotation={[0, -0.42, 0]} scale={1.22}>
           <DumpTruck fill={truckFill} lights />
         </group>
         {!worldUiHidden && harvest && onHarvest ? (
@@ -589,9 +645,9 @@ export function YardCanvas({
             amount={harvest.truck.amount}
             cap={harvest.truck.cap}
             label="트럭"
-            height={1.34}
-            offsetX={0.88}
-            offsetZ={0.12}
+            height={5.5}
+            offsetX={3.45}
+            offsetZ={0.05}
             kind="truck"
             draggedRef={draggedRef}
             onHarvest={onHarvest}
@@ -613,7 +669,9 @@ export function YardCanvas({
               amount={harvest.gravel.amount}
               cap={harvest.gravel.cap}
               label="골재"
-              height={1.85}
+              height={3.85}
+              offsetX={-2.35}
+              offsetZ={0.55}
               kind="gravel"
               draggedRef={draggedRef}
               onHarvest={onHarvest}
@@ -636,7 +694,9 @@ export function YardCanvas({
               amount={harvest.steel.amount}
               cap={harvest.steel.cap}
               label="철근"
-              height={1.7}
+              height={3.35}
+              offsetX={-1.55}
+              offsetZ={0.7}
               kind="steel"
               draggedRef={draggedRef}
               onHarvest={onHarvest}
@@ -663,7 +723,8 @@ export function YardCanvas({
                 amount={salvageReady ? harvest.salvage.amount : 0}
                 cap={harvest.salvage.cap}
                 label="부품"
-                height={1.65}
+                height={3.15}
+                offsetX={0.9}
                 kind="salvage"
                 draggedRef={draggedRef}
                 onHarvest={onHarvest}
@@ -672,12 +733,13 @@ export function YardCanvas({
           </group>
         </>
       ) : null}
-      <ContactShadows opacity={0.38} scale={48} blur={2.4} far={10} />
+      <ContactShadows opacity={0.4} scale={72} blur={1.4} far={12} resolution={256} />
       <YardCamera limits={cameraLimits} cue={cameraCue} draggedRef={draggedRef} />
+      </Suspense>
     </Canvas>
     </CanvasOverlay>
   );
-}
+});
 
 export function regionCenter(id: RegionId): [number, number] {
   return REGION_META[id].center;

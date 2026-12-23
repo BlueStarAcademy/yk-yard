@@ -20,6 +20,7 @@ import {
   sellRefund,
   strengthenCost,
   summonCost,
+  waveMatchupHint,
   WORK_META,
   applyDefenseAction,
   canMerge,
@@ -525,6 +526,9 @@ export function DefenseClient() {
             웨이브 {battle?.wave ?? 1}/{DEFENSE_WAVES}
             {battle?.waveThemeLabel ? ` · ${battle.waveThemeLabel}` : ""}
           </h1>
+          <p className="text-[11px] font-bold leading-snug text-slate-700">
+            {waveMatchupHint(battle?.wave ?? 1)}
+          </p>
           <p className="text-xs font-bold leading-snug">
             배치 {battle?.units.length ?? 0}/{SLOT_COUNT}
             {activeBuffs.length

@@ -7,6 +7,8 @@ import { JOBS, jobDispatch, type JobDispatch, type JobId } from "@/src/lib/balan
 import type { Cost } from "@/src/lib/materials";
 import { JOB_MAIN_ART, MODE_PLAY_ART } from "@/src/game/play/plan";
 import { PlanStage } from "./play/PlanChrome";
+import { PlayCastStage } from "./play/PlayCastStage";
+import { BrandJobGame } from "./play/BrandJobGame";
 import { PuzzleGame } from "./play/PuzzleGame";
 import { RunnerGame } from "./play/RunnerGame";
 import { ScoopGame } from "./play/ScoopGame";
@@ -23,6 +25,7 @@ type FinishResult = {
 type StartPayload = {
   sessionId: string;
   dispatch: JobDispatch;
+  jobLevel: number;
 };
 
 type Phase = "boot" | "count" | "play" | "result";
@@ -57,12 +60,17 @@ async function requestJobStart(jobId: JobId): Promise<StartPayload> {
     const start = (await startRes.json()) as {
       sessionId?: string;
       dispatch?: JobDispatch;
+      jobLevel?: number;
       error?: string;
     };
     if (!startRes.ok || !start.sessionId) {
       throw new Error(start.error ?? "현장을 시작할 수 없습니다.");
     }
-    const payload = { sessionId: start.sessionId, dispatch: start.dispatch ?? fallback };
+    const payload = {
+      sessionId: start.sessionId,
+      dispatch: start.dispatch ?? fallback,
+      jobLevel: start.jobLevel ?? 1,
+    };
     recentStart = { jobId, at: Date.now(), payload };
     return payload;
   })();
@@ -81,6 +89,8 @@ export function JobClient({ jobId }: { jobId: JobId }) {
   const [phase, setPhase] = useState<Phase>("boot");
   const [count, setCount] = useState(3);
   const [sessionId, setSessionId] = useState<string | null>(null);
+  const [jobLevel, setJobLevel] = useState(1);
+  const [brandId, setBrandId] = useState<string>(job.brandId);
   const [startError, setStartError] = useState("");
   const [result, setResult] = useState<(FinishResult & { label: string; score: number }) | null>(null);
   const timers = useRef<number[]>([]);
@@ -94,6 +104,8 @@ export function JobClient({ jobId }: { jobId: JobId }) {
         const start = await requestJobStart(jobId);
         if (cancelled) return;
         setSessionId(start.sessionId);
+        setJobLevel(start.jobLevel);
+        setBrandId(start.dispatch.dispatchedBrandId);
         setPhase("count");
         setCount(3);
         timers.current.forEach((timer) => window.clearTimeout(timer));
@@ -152,15 +164,23 @@ export function JobClient({ jobId }: { jobId: JobId }) {
               </Link>
             </div>
           ) : (
-            <div className="yk-play-count">
-              <strong>준비</strong>
-            </div>
+            <>
+              <div className="yk-plan-count-cast">
+                <PlayCastStage brandId={brandId} working driving={job.mode !== "scoop" && job.mode !== "puzzle"} />
+              </div>
+              <div className="yk-play-count">
+                <strong>준비</strong>
+              </div>
+            </>
           )}
         </PlanStage>
       ) : null}
 
       {phase === "count" ? (
         <PlanStage bg={MODE_PLAY_ART[job.mode]} className="yk-plan-count">
+          <div className="yk-plan-count-cast">
+            <PlayCastStage brandId={brandId} working driving={job.mode !== "scoop" && job.mode !== "puzzle"} />
+          </div>
           <div className="yk-play-count">
             <strong>{count}</strong>
           </div>
@@ -170,9 +190,23 @@ export function JobClient({ jobId }: { jobId: JobId }) {
       {phase === "play" && job.mode === "scoop" ? <ScoopGame onDone={(payload) => void finish(payload)} /> : null}
       {phase === "play" && job.mode === "puzzle" ? <PuzzleGame onDone={(payload) => void finish(payload)} /> : null}
       {phase === "play" && job.mode === "runner" ? <RunnerGame onDone={(payload) => void finish(payload)} /> : null}
+      {phase === "play" &&
+      job.mode !== "scoop" &&
+      job.mode !== "puzzle" &&
+      job.mode !== "runner" ? (
+        <BrandJobGame
+          mode={job.mode}
+          brandId={brandId}
+          level={jobLevel}
+          onDone={(payload) => void finish(payload)}
+        />
+      ) : null}
 
       {phase === "result" && result ? (
         <PlanStage bg={JOB_MAIN_ART[jobId]} className="yk-plan-main">
+          <div className="yk-plan-count-cast">
+            <PlayCastStage brandId={brandId} working driving={job.mode !== "scoop" && job.mode !== "puzzle"} />
+          </div>
           <div className="yk-plan-result">
             <p className="yk-play-kicker">결과</p>
             <h1>{result.label}</h1>

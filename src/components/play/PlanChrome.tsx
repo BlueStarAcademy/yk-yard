@@ -41,7 +41,9 @@ export function PlanPause({
           event.stopPropagation();
           onToggle();
         }}
-      />
+      >
+        {paused ? "계속" : "정지"}
+      </button>
       {paused ? (
         <div className="yk-plan-pause">
           <strong>일시정지</strong>

@@ -144,7 +144,9 @@ export function ScoopGame({
           setHolding(false);
           setLive(0);
         }}
-      />
+      >
+        흙 담기
+      </button>
       <PlanPause paused={paused} onToggle={() => setPaused((value) => !value)} />
       <span className="yk-sr-only">목표 {SCOOP_TARGET_KG}kg</span>
     </PlanStage>

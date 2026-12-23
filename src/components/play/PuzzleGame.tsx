@@ -181,7 +181,9 @@ export function PuzzleGame({
           setHintId(hint.id);
           apply(hint.id, hint.delta);
         }}
-      />
+      >
+        힌트
+      </button>
       <PlanPause paused={paused} onToggle={() => setPaused((value) => !value)} />
     </PlanStage>
   );

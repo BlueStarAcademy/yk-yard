@@ -7,13 +7,19 @@ export const PLAN_FARM = { w: 544, h: 966 } as const;
 
 export const PLAN_ART = {
   select: "/images/play/plan/jpg-0.jpg",
-  scoopPlay: "/images/play/plan/scoop-play.jpg",
+  scoopPlay: "/images/play/plan/scoop-field.jpg",
   scoopScreen: "/images/play/plan/jpg-1.jpg",
-  puzzlePlay: "/images/play/plan/puzzle-play.jpg",
-  farmPlay: "/images/play/plan/farm-play.jpg",
-  scoopMain: "/images/play/plan/jpg-2.jpg",
-  puzzleMain: "/images/play/plan/jpg-4.jpg",
-  farmMain: "/images/play/plan/jpg-6.jpg",
+  puzzlePlay: "/images/play/plan/puzzle-field.jpg",
+  farmPlay: "/images/play/plan/farm-field.jpg",
+  scoopMain: "/images/play/plan/scoop-field.jpg",
+  puzzleMain: "/images/play/plan/puzzle-field.jpg",
+  farmMain: "/images/play/plan/farm-field.jpg",
+  brandField: "/images/play/plan/compact-field.jpg",
+  compactField: "/images/play/plan/compact-field.jpg",
+  millField: "/images/play/plan/mill-field.jpg",
+  paveField: "/images/play/plan/pave-field.jpg",
+  haulField: "/images/play/plan/haul-field.jpg",
+  crushField: "/images/play/plan/crush-field.jpg",
   scoopExcavator: "/images/play/plan/scoop-excavator.png",
   scoopTruck: "/images/play/plan/scoop-truck.png",
   puzzleExcavator: "/images/play/plan/puzzle-excavator.png",
@@ -57,14 +63,24 @@ export const PUZZLE_GRID4 = {
 
 export const JOB_MAIN_ART: Record<JobId, string> = {
   "load-dirt": PLAN_ART.scoopMain,
+  "roll-grade": PLAN_ART.compactField,
   "crush-gravel": PLAN_ART.farmMain,
   "stack-steel": PLAN_ART.puzzleMain,
+  "mill-road": PLAN_ART.millField,
+  "pave-asphalt": PLAN_ART.paveField,
+  "haul-rubble": PLAN_ART.haulField,
+  "crush-rock": PLAN_ART.crushField,
 };
 
 export const MODE_PLAY_ART: Record<JobMode, string> = {
   scoop: PLAN_ART.scoopPlay,
   runner: PLAN_ART.farmPlay,
   puzzle: PLAN_ART.puzzlePlay,
+  compact: PLAN_ART.compactField,
+  mill: PLAN_ART.millField,
+  pave: PLAN_ART.paveField,
+  haul: PLAN_ART.haulField,
+  crush: PLAN_ART.crushField,
 };
 
 export function pct(value: number, total: number) {

@@ -102,6 +102,7 @@ export function RunnerGame({
     >
       <span className="yk-plan-cover is-farm-time">{Math.ceil(Math.max(0, RUNNER_LIMIT_MS - elapsed) / 1000)}초</span>
       <span className="yk-plan-cover is-farm-hay">건초 {hay}개</span>
+      <span className="yk-plan-cover is-farm-hint">좌우로 밀어 건초를 모아요</span>
       {restHay ? (
         <>
           <PlanSprite src={PLAN_ART.farmHay} style={boxStyle(FARM_LAYOUT.hay, PLAN_FARM)} />

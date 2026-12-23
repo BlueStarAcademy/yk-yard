@@ -35,6 +35,13 @@ export function partUpgradeCost(brandId: string, level: number): Cost {
   );
 }
 
+/** 모든 중장비 부품 강화에 골드가 든다. */
+export function partUpgradeGold(brandId: string, level: number) {
+  const index = brandIndex(brandId);
+  const step = Math.max(1, Math.floor(level) || 1);
+  return 8 + step * 4 + index * 2;
+}
+
 export function partUpgradeDurationMs(level: number) {
   return 6000 + level * 1500;
 }

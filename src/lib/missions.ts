@@ -1,5 +1,5 @@
 import { BRAND_LINEUP } from "./company";
-import type { BuildingId, JobId } from "./balance";
+import { JOB_IDS, JOBS, type BuildingId, type JobId } from "./balance";
 import type { PartId } from "./parts";
 import { PART_IDS } from "./parts";
 
@@ -30,7 +30,9 @@ export type MissionRequirement =
   | { type: "officeLevel"; level: number }
   | { type: "buildingLevel"; buildingId: BuildingId; level: number }
   | { type: "jobCleared"; jobId: JobId }
+  | { type: "jobLevel"; jobId: JobId; level: number }
   | { type: "allJobsCleared" }
+  | { type: "allJobsLevel"; level: number }
   | { type: "outerOpen" }
   | { type: "defenseWaves"; waves: number }
   | { type: "brandOwned"; brandId: string };
@@ -58,65 +60,70 @@ export const MISSIONS: MissionDef[] = [
   {
     id: "yanmar-engine",
     title: "얀마 엔진 정비",
-    summary: "얀마 엔진을 3레벨까지 올리고 햄 롤러를 들여오세요.",
+    summary: "신의 한 삽을 끝내고 얀마 엔진을 3레벨까지 올린 뒤 햄 롤러를 들여오세요.",
     unlockBrand: "hamm",
     requires: [
       { type: "brandOwned", brandId: "yanmar" },
+      { type: "jobCleared", jobId: "load-dirt" },
       { type: "partMin", brandId: "yanmar", part: "engine", level: 3 },
     ],
   },
   {
     id: "hamm-ready",
     title: "격납고와 햄",
-    summary: "사무소 2레벨과 격납고를 갖추고 햄 엔진을 3레벨로 올리세요.",
+    summary: "한 줄 다짐을 끝내고 사무소 2레벨·격납고와 햄 엔진 3레벨을 갖추세요.",
     unlockBrand: "manitou",
     requires: [
       { type: "officeLevel", level: 2 },
       { type: "hangarBuilt" },
       { type: "brandOwned", brandId: "hamm" },
+      { type: "jobCleared", jobId: "roll-grade" },
       { type: "partMin", brandId: "hamm", part: "engine", level: 3 },
     ],
   },
   {
     id: "manitou-gear",
     title: "마니또와 장비 수집",
-    summary: "장비를 2종 이상 수집하세요.",
+    summary: "출동 현장을 끝내고 장비를 2종 이상 수집하세요.",
     unlockBrand: "johndeere",
     requires: [
       { type: "brandOwned", brandId: "manitou" },
+      { type: "jobCleared", jobId: "stack-steel" },
       { type: "gearCollected", count: 2 },
     ],
   },
   {
     id: "johndeere-parts",
     title: "존디어 부품 평균",
-    summary: "사무소 3레벨을 찍고 존디어 네 부품 평균을 3 이상으로 만드세요.",
+    summary: "밭길 현장을 끝내고 사무소 3레벨과 존디어 부품 평균 3을 맞추세요.",
     unlockBrand: "wirtgen",
     requires: [
       { type: "officeLevel", level: 3 },
       { type: "brandOwned", brandId: "johndeere" },
+      { type: "jobCleared", jobId: "crush-gravel" },
       { type: "avgParts", brandId: "johndeere", level: 3 },
     ],
   },
   {
     id: "wirtgen-job",
-    title: "골재·철근 현장",
-    summary: "정비동 3레벨과 밭길 달리기·출동 퍼즐을 완료하세요.",
+    title: "노면 절삭 현장",
+    summary: "정비동 3레벨과 노면 한 켜를 끝내고 빌트겐 작업을 2레벨로 올리세요.",
     unlockBrand: "voegle",
     requires: [
       { type: "brandOwned", brandId: "wirtgen" },
       { type: "buildingLevel", buildingId: "workshop", level: 3 },
-      { type: "jobCleared", jobId: "crush-gravel" },
-      { type: "jobCleared", jobId: "stack-steel" },
+      { type: "jobCleared", jobId: "mill-road" },
+      { type: "jobLevel", jobId: "mill-road", level: 2 },
     ],
   },
   {
     id: "voegle-hangar",
     title: "격납고 확장",
-    summary: "사무소·창고를 받치고 브랜드 격납고를 5레벨까지 키우세요.",
+    summary: "곧은 포설을 끝내고 사무소·창고·격납고를 키우세요.",
     unlockBrand: "gehl",
     requires: [
       { type: "brandOwned", brandId: "voegle" },
+      { type: "jobCleared", jobId: "pave-asphalt" },
       { type: "officeLevel", level: 5 },
       { type: "buildingLevel", buildingId: "warehouse", level: 4 },
       { type: "hangarLevel", level: 5 },
@@ -125,10 +132,11 @@ export const MISSIONS: MissionDef[] = [
   {
     id: "gehl-equip",
     title: "겔과 장비 수집",
-    summary: "장비를 2종 수집하고 겔 부품 평균을 3 이상으로 올리세요.",
+    summary: "잔해 옮기기를 끝내고 장비 2종과 겔 부품 평균 3을 맞추세요.",
     unlockBrand: "kleemann",
     requires: [
       { type: "brandOwned", brandId: "gehl" },
+      { type: "jobCleared", jobId: "haul-rubble" },
       { type: "gearCollected", count: 2 },
       { type: "avgParts", brandId: "gehl", level: 3 },
     ],
@@ -136,10 +144,11 @@ export const MISSIONS: MissionDef[] = [
   {
     id: "kleemann-finish",
     title: "라인업 완성",
-    summary: "사무소·격납고 6레벨과 클래만 부품 평균 4로 YK건기 라인업을 완성하세요.",
+    summary: "암석 파쇄를 끝내고 사무소·격납고 6레벨과 클래만 부품 평균 4로 라인업을 완성하세요.",
     unlockBrand: null,
     requires: [
       { type: "brandOwned", brandId: "kleemann" },
+      { type: "jobCleared", jobId: "crush-rock" },
       { type: "officeLevel", level: 6 },
       { type: "hangarLevel", level: 6 },
       { type: "avgParts", brandId: "kleemann", level: 4 },
@@ -166,11 +175,12 @@ export const MISSIONS: MissionDef[] = [
   {
     id: "field-master",
     title: "현장·외곽 숙련",
-    summary: "세 현장을 모두 깨고 외곽 부지를 열어 부품을 회수하세요.",
+    summary: "여덟 장비 현장을 모두 깨고 작업을 2레벨까지 올린 뒤 외곽 부지를 여세요.",
     unlockBrand: null,
     requires: [
       { type: "jobCleared", jobId: "load-dirt" },
       { type: "allJobsCleared" },
+      { type: "allJobsLevel", level: 2 },
       { type: "outerOpen" },
     ],
   },
@@ -201,6 +211,7 @@ export type MissionEvalContext = {
   partsByBrand: Record<string, Record<PartId, number>>;
   collectedGearCount: number;
   clearedJobs: Set<string>;
+  jobLevels: Record<string, number>;
 };
 
 function avgOf(parts: Record<PartId, number> | undefined) {
@@ -241,8 +252,12 @@ export function requirementMet(req: MissionRequirement, ctx: MissionEvalContext)
       return ctx.collectedGearCount >= req.count;
     case "jobCleared":
       return ctx.clearedJobs.has(req.jobId);
+    case "jobLevel":
+      return (ctx.jobLevels[req.jobId] ?? 1) >= req.level;
     case "allJobsCleared":
-      return ["load-dirt", "crush-gravel", "stack-steel"].every((jobId) => ctx.clearedJobs.has(jobId));
+      return JOB_IDS.every((jobId) => ctx.clearedJobs.has(jobId));
+    case "allJobsLevel":
+      return JOB_IDS.every((jobId) => (ctx.jobLevels[jobId] ?? 1) >= req.level);
     case "outerOpen":
       return ctx.outerOpen;
     case "defenseWaves":
@@ -270,8 +285,10 @@ export function requirementJump(req: MissionRequirement): MissionJump {
     case "gearCollected":
       return { kind: "shop" };
     case "jobCleared":
+    case "jobLevel":
       return { kind: "job", jobId: req.jobId };
     case "allJobsCleared":
+    case "allJobsLevel":
       return { kind: "jobs" };
     case "outerOpen":
       return { kind: "salvage" };
@@ -326,15 +343,13 @@ export function requirementLabel(req: MissionRequirement): string {
     case "gearCollected":
       return `장비 ${req.count}종 수집`;
     case "jobCleared":
-      return req.jobId === "crush-gravel"
-        ? "밭길만 달리자 완료"
-        : req.jobId === "load-dirt"
-          ? "신의 한 삽 완료"
-          : req.jobId === "stack-steel"
-            ? "출동 좀 합시다 완료"
-            : "현장 완료";
+      return `${JOBS[req.jobId].name} 완료`;
+    case "jobLevel":
+      return `${JOBS[req.jobId].name} ${req.level}레벨`;
     case "allJobsCleared":
-      return "미니게임 현장 모두 완료";
+      return "여덟 장비 현장 모두 완료";
+    case "allJobsLevel":
+      return `여덟 현장 작업 ${req.level}레벨`;
     case "outerOpen":
       return "외곽 부지 개방";
     case "defenseWaves":

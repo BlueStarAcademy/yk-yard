@@ -17,7 +17,7 @@ export async function POST(request: Request) {
       return NextResponse.json(await openGearBox(session.user.id, body.boxId ?? "standard"));
     }
     return NextResponse.json(
-      await buyGearBox(session.user.id, body.boxId ?? "standard", body.payWith ?? "dirt"),
+      await buyGearBox(session.user.id, body.boxId ?? "standard", body.payWith ?? ""),
     );
   } catch (error) {
     return NextResponse.json(

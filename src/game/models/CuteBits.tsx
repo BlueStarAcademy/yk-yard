@@ -2,6 +2,7 @@
 
 import { RoundedBox } from "@react-three/drei";
 import { PALETTE } from "../look/palette";
+import { SurfaceMat } from "../look/yardMaps";
 import { ToonMat, WindowMat } from "./ToonMat";
 
 const SKIP_RAYCAST = () => null;
@@ -17,6 +18,8 @@ export function SoftBox({
   castShadow = true,
   receiveShadow = false,
   raycastSkip = false,
+  mapSrc,
+  mapRepeat = [1.4, 1.4],
 }: {
   args: [number, number, number];
   radius?: number;
@@ -28,6 +31,8 @@ export function SoftBox({
   castShadow?: boolean;
   receiveShadow?: boolean;
   raycastSkip?: boolean;
+  mapSrc?: string;
+  mapRepeat?: [number, number];
 }) {
   const maxR = Math.min(args[0], args[1], args[2]) / 2 - 0.002;
   return (
@@ -41,7 +46,11 @@ export function SoftBox({
       receiveShadow={receiveShadow}
       raycast={raycastSkip ? SKIP_RAYCAST : undefined}
     >
-      <ToonMat color={color} metalness={metalness} roughness={roughness} />
+      {mapSrc ? (
+        <SurfaceMat src={mapSrc} repeat={mapRepeat} color={color} metalness={metalness} roughness={roughness ?? 0.62} />
+      ) : (
+        <ToonMat color={color} metalness={metalness} roughness={roughness} />
+      )}
     </RoundedBox>
   );
 }
@@ -224,29 +233,40 @@ export function PitchRoof({
   y,
   color,
   rise = 0.36,
+  mapSrc,
 }: {
   w: number;
   d: number;
   y: number;
   color: string;
   rise?: number;
+  mapSrc?: string;
 }) {
   const half = w / 2 + 0.08;
   const len = Math.hypot(half, rise);
   const angle = Math.atan2(rise, half);
+  const roofMat = mapSrc ? (
+    <SurfaceMat src={mapSrc} repeat={[2.2, 1.6]} color={color} roughness={0.55} />
+  ) : (
+    <ToonMat color={color} />
+  );
   return (
     <group position={[0, y, 0]}>
       <mesh position={[-half / 2, rise / 2, 0]} rotation={[0, 0, angle]} castShadow>
-        <boxGeometry args={[len, 0.07, d + 0.18]} />
-        <ToonMat color={color} />
+        <boxGeometry args={[len, 0.1, d + 0.28]} />
+        {mapSrc ? <SurfaceMat src={mapSrc} repeat={[2.2, 1.6]} color={color} roughness={0.55} /> : <ToonMat color={color} />}
       </mesh>
       <mesh position={[half / 2, rise / 2, 0]} rotation={[0, 0, -angle]} castShadow>
-        <boxGeometry args={[len, 0.07, d + 0.18]} />
+        <boxGeometry args={[len, 0.1, d + 0.28]} />
+        {mapSrc ? <SurfaceMat src={mapSrc} repeat={[2.2, 1.6]} color={color} roughness={0.55} /> : <ToonMat color={color} />}
+      </mesh>
+      <mesh position={[0, rise + 0.02, 0]} castShadow>
+        <boxGeometry args={[0.12, 0.08, d + 0.3]} />
         <ToonMat color={color} />
       </mesh>
-      <mesh position={[0, rise * 0.42, d / 2 + 0.01]}>
-        <boxGeometry args={[w * 0.92, rise * 0.72, 0.05]} />
-        <ToonMat color={color} />
+      <mesh position={[0, rise * 0.42, d / 2 + 0.04]}>
+        <boxGeometry args={[w * 0.94, rise * 0.78, 0.06]} />
+        {roofMat}
       </mesh>
     </group>
   );
@@ -254,9 +274,52 @@ export function PitchRoof({
 
 export function Plinth({ w, d }: { w: number; d: number }) {
   return (
-    <mesh position={[0, 0.07, 0]} receiveShadow>
-      <boxGeometry args={[w, 0.14, d]} />
-      <ToonMat color={PALETTE.concrete} />
-    </mesh>
+    <group>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0.08, 0.025, 0.06]} raycast={() => null}>
+        <circleGeometry args={[Math.max(w, d) * 0.62, 22]} />
+        <meshBasicMaterial color="#1F2933" transparent opacity={0.28} depthWrite={false} />
+      </mesh>
+      <mesh position={[0, 0.07, 0]} receiveShadow>
+        <boxGeometry args={[w, 0.14, d]} />
+        <ToonMat color={PALETTE.concrete} />
+      </mesh>
+      <mesh position={[0, 0.145, 0]} receiveShadow>
+        <boxGeometry args={[w + 0.08, 0.03, d + 0.08]} />
+        <ToonMat color={PALETTE.concreteDark} />
+      </mesh>
+    </group>
+  );
+}
+
+export function SawtoothRoof({
+  w,
+  d,
+  y,
+  color,
+}: {
+  w: number;
+  d: number;
+  y: number;
+  color: string;
+}) {
+  return (
+    <group position={[0, y, 0]}>
+      {[-0.42, 0.42].map((x) => (
+        <group key={x} position={[x, 0, 0]}>
+          <mesh position={[0, 0.16, 0]} rotation={[0, 0, -0.55]} castShadow>
+            <boxGeometry args={[0.92, 0.07, d + 0.12]} />
+            <ToonMat color={color} />
+          </mesh>
+          <mesh position={[0.28, 0.12, 0]}>
+            <boxGeometry args={[0.06, 0.28, d]} />
+            <ToonMat color="#7C2D12" />
+          </mesh>
+        </group>
+      ))}
+      <mesh position={[0, 0.04, 0]} castShadow>
+        <boxGeometry args={[w, 0.06, d]} />
+        <ToonMat color="#92400E" />
+      </mesh>
+    </group>
   );
 }

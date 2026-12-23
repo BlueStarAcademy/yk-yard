@@ -16,6 +16,7 @@ import {
   machineUnlocked,
   partUpgradeCost,
   partUpgradeDurationMs,
+  partUpgradeGold,
   PART_IDS,
   PART_MAX,
   type PartId,
@@ -23,6 +24,7 @@ import {
 } from "./parts";
 import {
   BUILDING_IDS,
+  EXCHANGE_UNLOCK_OFFICE_LEVEL,
   JOB_IDS,
   JOBS,
   SALVAGE_COOLDOWN_MS,
@@ -41,9 +43,15 @@ import {
   gravelRatePerSec,
   idleRatePerSec,
   isJobId,
+  JOB_LEVEL_MAX,
   jobDispatch,
+  jobLevelRewardMul,
   jobPower,
   jobRewardAmounts,
+  jobRewardBounds,
+  jobUnlockedByBrand,
+  jobUpgradeCost,
+  jobUpgradeGold,
   regionPileCap,
   salvageReward,
   steelRatePerSec,
@@ -54,9 +62,11 @@ import {
   upgradeDurationMs,
   upgradePreview,
   upgradeReqsMet,
+  visualTier,
   warehouseCap,
   type BuildingLevelSnapshot,
 } from "./balance";
+import { buildDefenseMachine } from "./defense";
 import { BRAND_LINEUP } from "./company";
 import {
   CODEX_TOTAL,
@@ -112,7 +122,7 @@ import {
   type CollectKind,
   type Cost,
 } from "./materials";
-import { TRADE_OFFERS, isTradeSide, tradeOffer, type TradeSide } from "./trade";
+import { TRADE_FEE_RATE, TRADE_OFFERS, isTradeSide, tradeFeePercent, tradeOffer, type TradeSide } from "./trade";
 import {
   MISSIONS,
   brandsUnlockedByMissions,
@@ -137,6 +147,7 @@ const upgradeField = {
   hangar: "hangarUpgradeAt",
   workshop: "workshopUpgradeAt",
   warehouse: "warehouseUpgradeAt",
+  exchange: "exchangeUpgradeAt",
 } as const;
 
 const levelField = {
@@ -144,6 +155,7 @@ const levelField = {
   hangar: "hangarLevel",
   workshop: "workshopLevel",
   warehouse: "warehouseLevel",
+  exchange: "exchangeLevel",
 } as const;
 
 const builtField = {
@@ -151,6 +163,7 @@ const builtField = {
   hangar: "hangarBuilt",
   workshop: "workshopBuilt",
   warehouse: "warehouseBuilt",
+  exchange: "exchangeBuilt",
 } as const;
 
 function partsOf(machine: Machine | undefined, fallback: number): PartLevels {
@@ -163,7 +176,10 @@ function partsOf(machine: Machine | undefined, fallback: number): PartLevels {
 }
 
 function powerInput(yard: Yard, machine: Machine | undefined, gear: GearBonus = EMPTY_GEAR_BONUS): YardPowerInput {
-  const parts = partsOf(machine, yard.excavatorLevel);
+  return powerFromParts(yard, partsOf(machine, yard.excavatorLevel), gear);
+}
+
+function powerFromParts(yard: Yard, parts: PartLevels, gear: GearBonus = EMPTY_GEAR_BONUS): YardPowerInput {
   return {
     officeLevel: yard.officeLevel,
     hangarLevel: yard.hangarLevel,
@@ -185,6 +201,147 @@ function powerInput(yard: Yard, machine: Machine | undefined, gear: GearBonus = 
     gearCollect: gear.collect,
     gearIdle: gear.idle,
   };
+}
+
+function perMinLabel(rate: number) {
+  const value = rate * 60;
+  return `${value >= 10 ? Math.round(value) : value.toFixed(1)}/분`;
+}
+
+function pctLabel(window: number) {
+  return `${Math.round(window * 1000) / 10}%`;
+}
+
+function secLabel(ms: number) {
+  return `${(ms / 1000).toFixed(2)}초`;
+}
+
+function lookLabel(level: number) {
+  const tier = visualTier(level);
+  if (tier >= 3) return "프리미엄";
+  if (tier >= 2) return "성장형";
+  return "기본형";
+}
+
+type UpgradeEffect = { label: string; now: string; next: string };
+
+function partUpgradeEffects(
+  brandId: string,
+  part: PartId,
+  parts: PartLevels,
+  yard: Yard,
+  gear: GearBonus,
+): UpgradeEffect[] {
+  const nextParts = { ...parts, [part]: parts[part] + 1 };
+  const nowPower = powerFromParts(yard, parts, gear);
+  const nextPower = powerFromParts(yard, nextParts, gear);
+  const nowDefense = buildDefenseMachine(brandId, parts);
+  const nextDefense = buildDefenseMachine(brandId, nextParts);
+  const workshopOpen = yard.unlockedRegions.includes("workshop");
+  const hangarOpen = yard.unlockedRegions.includes("hangar");
+  const rows: UpgradeEffect[] = [];
+
+  if (part === "engine") {
+    if (brandId === "yanmar") {
+      rows.push({
+        label: "흙 자동 생산",
+        now: perMinLabel(idleRatePerSec(nowPower)),
+        next: perMinLabel(idleRatePerSec(nextPower)),
+      });
+      rows.push({
+        label: "트럭 수거",
+        now: perMinLabel(truckRatePerSec(nowPower)),
+        next: perMinLabel(truckRatePerSec(nextPower)),
+      });
+    } else if (brandId === "wirtgen") {
+      rows.push({
+        label: "골재 자동 생산",
+        now: perMinLabel(gravelRatePerSec(nowPower, workshopOpen)),
+        next: perMinLabel(gravelRatePerSec(nextPower, workshopOpen)),
+      });
+    } else if (brandId === "manitou") {
+      rows.push({
+        label: "철근 자동 생산",
+        now: perMinLabel(steelRatePerSec(nowPower, hangarOpen)),
+        next: perMinLabel(steelRatePerSec(nextPower, hangarOpen)),
+      });
+    }
+    rows.push({
+      label: "방어 공격력",
+      now: String(nowDefense.power),
+      next: String(nextDefense.power),
+    });
+  }
+
+  if (part === "hydraulics") {
+    const nowJob = jobPower(nowPower);
+    const nextJob = jobPower(nextPower);
+    rows.push({
+      label: "현장 성공 창",
+      now: pctLabel(nowJob.perfectWindow),
+      next: pctLabel(nextJob.perfectWindow),
+    });
+    rows.push({
+      label: "작업 주기",
+      now: secLabel(nowJob.cycleMs),
+      next: secLabel(nextJob.cycleMs),
+    });
+    rows.push({
+      label: "방어 공격 주기",
+      now: secLabel(nowDefense.intervalMs),
+      next: secLabel(nextDefense.intervalMs),
+    });
+  }
+
+  if (part === "attachment") {
+    if (brandId === "yanmar") {
+      rows.push({
+        label: "흙 더미 한도",
+        now: String(collectorCap(nowPower)),
+        next: String(collectorCap(nextPower)),
+      });
+      rows.push({
+        label: "트럭 한도",
+        now: String(truckCap(nowPower)),
+        next: String(truckCap(nextPower)),
+      });
+    } else if (brandId === "wirtgen" || brandId === "manitou") {
+      rows.push({
+        label: brandId === "wirtgen" ? "골재 야적 한도" : "철근 야적 한도",
+        now: String(regionPileCap(nowPower)),
+        next: String(regionPileCap(nextPower)),
+      });
+    }
+    rows.push({
+      label: "방어 사거리",
+      now: nowDefense.reach.toFixed(1),
+      next: nextDefense.reach.toFixed(1),
+    });
+  }
+
+  if (part === "drive") {
+    const nowAvg = PART_IDS.reduce((sum, id) => sum + parts[id], 0) / PART_IDS.length;
+    const nextAvg = PART_IDS.reduce((sum, id) => sum + nextParts[id], 0) / PART_IDS.length;
+    rows.push({
+      label: "장비 평균",
+      now: nowAvg.toFixed(1),
+      next: nextAvg.toFixed(1),
+    });
+    if (brandId === "yanmar" && lookLabel(averageParts(parts)) !== lookLabel(averageParts(nextParts))) {
+      rows.push({
+        label: "장비 외형",
+        now: lookLabel(averageParts(parts)),
+        next: lookLabel(averageParts(nextParts)),
+      });
+    }
+    rows.push({
+      label: "방어 재공격",
+      now: secLabel(nowDefense.intervalMs),
+      next: secLabel(nextDefense.intervalMs),
+    });
+  }
+
+  return rows;
 }
 
 async function loadMachines(yardId: string) {
@@ -330,10 +487,12 @@ function layoutOf(yard: Yard): LayoutSnapshot {
     hangarBuilt: yard.hangarBuilt,
     workshopBuilt: yard.workshopBuilt,
     warehouseBuilt: yard.warehouseBuilt,
+    exchangeBuilt: yard.exchangeBuilt,
     officeLevel: yard.officeLevel,
     hangarLevel: yard.hangarLevel,
     workshopLevel: yard.workshopLevel,
     warehouseLevel: yard.warehouseLevel,
+    exchangeLevel: yard.exchangeLevel,
     layoutMigrated: yard.layoutMigrated,
     unlockedRegions: yard.unlockedRegions,
   };
@@ -352,14 +511,12 @@ function gatedCost(need: Cost, yard: Yard): Cost {
   );
 }
 
-function busy(yard: Yard) {
-  return (
-    BUILDING_IDS.some((id) => yard[upgradeField[id]]) || Boolean(yard.excavatorUpgradeAt)
-  );
+function workBusy(yard: Yard) {
+  return BUILDING_IDS.some((id) => yard[upgradeField[id]]);
 }
 
-async function yardBusy(yard: Yard) {
-  if (busy(yard)) return true;
+async function equipmentBusy(yard: Yard) {
+  if (yard.excavatorUpgradeAt) return true;
   const machines = await loadMachines(yard.id);
   return machines.some((machine) => machine.upgradeAt);
 }
@@ -370,6 +527,7 @@ function buildingLevelSnapshot(yard: Yard): BuildingLevelSnapshot {
     hangar: { built: yard.hangarBuilt, level: yard.hangarLevel },
     workshop: { built: yard.workshopBuilt, level: yard.workshopLevel },
     warehouse: { built: yard.warehouseBuilt, level: yard.warehouseLevel },
+    exchange: { built: yard.exchangeBuilt, level: yard.exchangeLevel },
   };
 }
 
@@ -549,6 +707,7 @@ export async function ensureYard(userId: string) {
       hangarBuilt: false,
       workshopBuilt: false,
       warehouseBuilt: false,
+      exchangeBuilt: false,
       layoutMigrated: true,
       resourcesMigrated: true,
       gearMigrated: true,
@@ -730,6 +889,8 @@ export async function getYardState(userId: string) {
   const gearItems = await loadGear(yard.id);
   const bests = await prisma.jobBest.findMany({ where: { yardId: yard.id } });
   const bestByJob = new Map(bests.map((row) => [row.jobId, row.bestMs]));
+  const progressRows = await prisma.jobProgress.findMany({ where: { yardId: yard.id } });
+  const levelByJob = new Map(progressRows.map((row) => [row.jobId, row.level]));
   const gearBonus = bonusFromCollection(gearItems);
   const powerIn = powerInput(yard, yanmar, gearBonus);
   const power = jobPower(powerIn);
@@ -771,16 +932,39 @@ export async function getYardState(userId: string) {
   const ownedIds = machines.map((machine) => machine.brandId);
   const jobs = JOB_IDS.map((id) => {
     const job = JOBS[id];
-    const open = unlockedRegions.includes(job.region);
+    const open = jobUnlockedByBrand(id, ownedIds);
     const dispatch = jobDispatch(id, ownedIds);
     const machine = machineForBrand(machines, dispatch.dispatchedBrandId);
     const jobStats = jobPower(powerInput(yard, machine, gearBonus));
+    const level = Math.max(1, levelByJob.get(id) ?? 1);
+    const cleared = (bestByJob.get(id) ?? 0) > 0;
+    const upgradeNeed = level < JOB_LEVEL_MAX ? gatedCost(jobUpgradeCost(id, level), yard) : cost();
+    const upgradeGold = level < JOB_LEVEL_MAX ? jobUpgradeGold(level) : 0;
+    const brand = BRAND_LINEUP.find((item) => item.id === job.brandId);
+    const bounds = jobRewardBounds(id, jobStats.rewardBase, jobStats.loadSize, level);
+    const nextBounds =
+      level < JOB_LEVEL_MAX ? jobRewardBounds(id, jobStats.rewardBase, jobStats.loadSize, level + 1) : bounds;
     return {
       ...job,
       ...jobStats,
+      rewardMin: bounds.min,
+      rewardMax: bounds.max,
+      nextRewardMin: nextBounds.min,
+      nextRewardMax: nextBounds.max,
       unlocked: open,
       bestMs: bestByJob.get(id) ?? null,
       dispatch,
+      level,
+      maxLevel: JOB_LEVEL_MAX,
+      rewardMul: jobLevelRewardMul(level),
+      nextRewardMul: level < JOB_LEVEL_MAX ? jobLevelRewardMul(level + 1) : jobLevelRewardMul(level),
+      cleared,
+      canUpgrade: open && cleared && level < JOB_LEVEL_MAX,
+      upgradeCost: upgradeNeed,
+      upgradeGold,
+      upgradeCostLabel: formatCost(upgradeNeed),
+      upgradeAffordable: canAfford(stock, upgradeNeed) && yard.gold >= upgradeGold,
+      lockLabel: open ? "" : `${brand?.brandKo ?? job.brandId} 장비를 보유하면 열립니다`,
     };
   });
 
@@ -797,17 +981,20 @@ export async function getYardState(userId: string) {
       hangarLevel: yard.hangarLevel,
       workshopLevel: yard.workshopLevel,
       warehouseLevel: yard.warehouseLevel,
+      exchangeLevel: yard.exchangeLevel,
       excavatorLevel: yard.excavatorLevel,
       officeBuilt: yard.officeBuilt,
       hangarBuilt: yard.hangarBuilt,
       workshopBuilt: yard.workshopBuilt,
       warehouseBuilt: yard.warehouseBuilt,
+      exchangeBuilt: yard.exchangeBuilt,
       unlockedRegions,
       upgrades: {
         office: yard.officeUpgradeAt?.toISOString() ?? null,
         hangar: yard.hangarUpgradeAt?.toISOString() ?? null,
         workshop: yard.workshopUpgradeAt?.toISOString() ?? null,
         warehouse: yard.warehouseUpgradeAt?.toISOString() ?? null,
+        exchange: yard.exchangeUpgradeAt?.toISOString() ?? null,
         excavator: yard.excavatorUpgradeAt?.toISOString() ?? null,
       },
     },
@@ -880,7 +1067,7 @@ export async function getYardState(userId: string) {
           ? rushDiamondCost(yard[upgradeField[id]]!.getTime() - now.getTime())
           : 0,
         canRush: Boolean(yard[upgradeField[id]]) && yard.diamonds >= rushDiamondCost((yard[upgradeField[id]]?.getTime() ?? now.getTime()) - now.getTime()),
-        preview: built ? upgradePreview(powerIn, id) : null,
+        preview: built && id !== "exchange" ? upgradePreview(powerIn, id) : null,
       };
     }),
     energy: {
@@ -902,19 +1089,23 @@ export async function getYardState(userId: string) {
         brandEn: brand?.brandEn ?? machine.brandId,
         category: brand?.category ?? "장비",
         blurb: brand?.blurb ?? "",
+        level: averageParts(parts),
         parts: PART_IDS.map((part) => {
           const level = parts[part];
           const need = gatedCost(partUpgradeCost(machine.brandId, level), yard);
+          const goldCost = level >= PART_MAX ? 0 : partUpgradeGold(machine.brandId, level);
           return {
             id: part,
             level,
             max: level >= PART_MAX,
             cost: need,
+            goldCost,
             costLabel: formatCost(need),
-            affordable: canAfford(stock, need),
+            affordable: canAfford(stock, need) && yard.gold >= goldCost,
             durationMs: partUpgradeDurationMs(level),
             upgrading: machine.upgradePart === part,
             upgradingUntil: machine.upgradePart === part ? machine.upgradeAt?.toISOString() ?? null : null,
+            effects: level >= PART_MAX ? [] : partUpgradeEffects(machine.brandId, part, parts, yard, gearBonus),
           };
         }),
       };
@@ -922,8 +1113,6 @@ export async function getYardState(userId: string) {
     shop: GEAR_BOX_IDS.map((boxId) => {
       const box = GEAR_BOXES[boxId];
       const held = boxId === "premium" ? yard.premiumGearBoxes : yard.gearBoxes;
-      const dirtNeed = gatedCost(box.dirtCost, yard);
-      const canBuyDirt = dirtNeed.dirt > 0 && canAfford(stock, dirtNeed);
       const canBuyGold = box.goldCost > 0 && yard.gold >= box.goldCost;
       return {
         boxId,
@@ -931,11 +1120,8 @@ export async function getYardState(userId: string) {
         hint: box.hint,
         image: box.image,
         held,
-        dirtCost: dirtNeed,
-        dirtCostLabel: dirtNeed.dirt > 0 ? formatCost(dirtNeed) : "",
         goldCost: box.goldCost,
         diamondCost: box.diamondCost,
-        canBuyDirt,
         canBuyGold,
         canBuyDiamond: box.diamondCost > 0 && yard.diamonds >= box.diamondCost,
         canOpen: held > 0,
@@ -997,7 +1183,7 @@ export async function getYardState(userId: string) {
     },
     jobs,
     unlockedBrands: brands,
-    missions: buildMissionRows(yard, machines, gearItems, bestByJob, defenseWaves),
+    missions: buildMissionRows(yard, machines, gearItems, bestByJob, defenseWaves, levelByJob),
     repeatGoals: repeatGoalsOpen(yard.completedMissions ?? [], MISSIONS.length)
       ? buildRepeatGoals({
           collectCount: yard.collectCount,
@@ -1013,25 +1199,34 @@ export async function getYardState(userId: string) {
           waveClaimed: yard.repeatWaveClaimed,
         })
       : [],
+    exchange: {
+      unlocked: yard.officeBuilt && yard.officeLevel >= EXCHANGE_UNLOCK_OFFICE_LEVEL,
+      built: yard.exchangeBuilt,
+      feeRate: TRADE_FEE_RATE,
+      feePercent: tradeFeePercent(),
+    },
     market: TRADE_OFFERS.map((offer) => {
       const open =
-        offer.unlock === "always" ||
-        (offer.unlock === "workshop" && unlockedRegions.includes("workshop")) ||
-        (offer.unlock === "hangar" && unlockedRegions.includes("hangar"));
+        yard.exchangeBuilt &&
+        (offer.unlock === "always" ||
+          (offer.unlock === "workshop" && unlockedRegions.includes("workshop")) ||
+          (offer.unlock === "hangar" && unlockedRegions.includes("hangar")));
       const held = stock[offer.material];
       const room = Math.max(0, cap - held);
       return {
         material: offer.material,
         name: offer.name,
         amount: offer.amount,
+        baseGold: offer.baseGold,
         sellGold: offer.sellGold,
         buyGold: offer.buyGold,
         open,
         held,
         canSell: open && held >= offer.amount,
         canBuy: open && yard.gold >= offer.buyGold && room >= offer.amount,
-        lockHint:
-          offer.unlock === "workshop"
+        lockHint: !yard.exchangeBuilt
+          ? "교환소를 지으면 거래할 수 있습니다"
+          : offer.unlock === "workshop"
             ? "정비 마당을 열면 거래할 수 있습니다"
             : offer.unlock === "hangar"
               ? "브랜드 마당을 열면 거래할 수 있습니다"
@@ -1115,11 +1310,14 @@ export async function startUpgrade(userId: string, buildingId: BuildingId) {
   if (!yard[builtField[buildingId]]) {
     throw new Error("먼저 빈 기초에 건물을 올려 주세요.");
   }
+  if (buildingId === "exchange") {
+    throw new Error("교환소는 업그레이드하지 않습니다.");
+  }
   if (yard[upgradeField[buildingId]]) {
     throw new Error("이미 업그레이드 중입니다.");
   }
-  if (await yardBusy(yard)) {
-    throw new Error("다른 건설이 끝난 뒤 시작할 수 있습니다.");
+  if (workBusy(yard)) {
+    throw new Error("다른 작업이 끝난 뒤 시작할 수 있습니다.");
   }
   const level = yard[levelField[buildingId]];
   const unmet = formatUnmetUpgradeReqs(buildingId, level, buildingLevelSnapshot(yard));
@@ -1147,8 +1345,8 @@ export async function startBuild(userId: string, buildingId: BuildingId) {
   if (yard[upgradeField[buildingId]]) {
     throw new Error("이미 건설 중입니다.");
   }
-  if (await yardBusy(yard)) {
-    throw new Error("다른 건설이 끝난 뒤 시작할 수 있습니다.");
+  if (workBusy(yard)) {
+    throw new Error("다른 작업이 끝난 뒤 시작할 수 있습니다.");
   }
   const lotRegion = LOTS[buildingId].region;
   if (!yard.unlockedRegions.includes(lotRegion)) {
@@ -1156,6 +1354,9 @@ export async function startBuild(userId: string, buildingId: BuildingId) {
   }
   if (buildingId === "office" && yard.officeBuilt) {
     throw new Error("사무소는 이미 있습니다.");
+  }
+  if (buildingId === "exchange" && (!yard.officeBuilt || yard.officeLevel < EXCHANGE_UNLOCK_OFFICE_LEVEL)) {
+    throw new Error(`사무소 ${EXCHANGE_UNLOCK_OFFICE_LEVEL}레벨부터 교환소를 지을 수 있습니다.`);
   }
   const need = gatedCost(buildCost(buildingId), yard);
   assertAfford(yard, need);
@@ -1180,8 +1381,8 @@ export async function startPartUpgrade(userId: string, brandId: string, part: st
   ) {
     throw new Error("아직 해금되지 않은 장비입니다.");
   }
-  if (await yardBusy(yard)) {
-    throw new Error("다른 건설이 끝난 뒤 시작할 수 있습니다.");
+  if (await equipmentBusy(yard)) {
+    throw new Error("다른 장비 업그레이드가 끝난 뒤 시작할 수 있습니다.");
   }
   const machines = await ensureMachines(yard);
   const machine = machines.find((item) => item.brandId === brandId);
@@ -1189,12 +1390,14 @@ export async function startPartUpgrade(userId: string, brandId: string, part: st
   const level = machine[part as PartId];
   if (level >= PART_MAX) throw new Error("이 부품은 최대 레벨입니다.");
   const need = gatedCost(partUpgradeCost(brandId, level), yard);
+  const goldNeed = partUpgradeGold(brandId, level);
   assertAfford(yard, need);
+  if (yard.gold < goldNeed) throw new Error("골드가 부족합니다.");
   const ends = new Date(Date.now() + partUpgradeDurationMs(level));
   await prisma.$transaction([
     prisma.yard.update({
       where: { id: yard.id },
-      data: spend(yard, need),
+      data: { ...spend(yard, need), gold: yard.gold - goldNeed },
     }),
     prisma.machine.update({
       where: { id: machine.id },
@@ -1436,8 +1639,10 @@ export async function startJob(userId: string, jobId: string) {
   if (!isJobId(jobId)) throw new Error("아직 열리지 않은 현장입니다.");
   const yard = await ensureYard(userId);
   const job = JOBS[jobId];
-  if (!yard.unlockedRegions.includes(job.region)) {
-    throw new Error(`${REGION_META[job.region].name}을 먼저 여세요.`);
+  const owned = await prisma.machine.findMany({ where: { yardId: yard.id }, select: { brandId: true } });
+  if (!jobUnlockedByBrand(jobId as JobId, owned.map((item) => item.brandId))) {
+    const brand = BRAND_LINEUP.find((item) => item.id === job.brandId);
+    throw new Error(`${brand?.brandKo ?? job.brandId} 장비를 먼저 들이세요.`);
   }
   const now = new Date();
   await spendStamina(yard, STAMINA_JOB_COST, now);
@@ -1445,6 +1650,9 @@ export async function startJob(userId: string, jobId: string) {
   const gearItems = await loadGear(yard.id);
   const dispatch = jobDispatch(jobId, machines.map((item) => item.brandId));
   const machine = machineForBrand(machines, dispatch.dispatchedBrandId);
+  const progress = await prisma.jobProgress.findUnique({
+    where: { yardId_jobId: { yardId: yard.id, jobId } },
+  });
   const run = await prisma.jobRun.create({
     data: { yardId: yard.id, jobId },
   });
@@ -1453,6 +1661,7 @@ export async function startJob(userId: string, jobId: string) {
     startedAt: run.startedAt.toISOString(),
     job,
     dispatch,
+    jobLevel: Math.max(1, progress?.level ?? 1),
     power: jobPower(powerInput(yard, machine, bonusFromCollection(gearItems))),
     excavatorLevel: yard.excavatorLevel,
     hangarLevel: yard.hangarBuilt ? yard.hangarLevel : 1,
@@ -1482,7 +1691,8 @@ export async function finishJob(
   const dispatch = jobDispatch(run.jobId as JobId, machines.map((item) => item.brandId));
   const machine = machineForBrand(machines, dispatch.dispatchedBrandId);
   const power = jobPower(powerInput(yard, machine, bonusFromCollection(gearItems)));
-  const loadCap = job.mode === "runner" ? 47 : job.mode === "puzzle" ? 16 : job.targetLoads;
+  const loadCap =
+    job.mode === "runner" ? 47 : job.mode === "puzzle" ? 16 : job.mode === "pave" ? 40 : job.targetLoads;
   const safeLoads = Math.max(0, Math.min(loadCap, Math.floor(loads)));
   const rawMs = Math.max(0, Math.floor(clearedMs));
   const safeMs = Math.max(1000, Math.min(180000, rawMs));
@@ -1490,11 +1700,18 @@ export async function finishJob(
   const safeGoods = Math.max(0, Math.floor(goods));
   const tooFast = rawMs < job.minClearMs;
   const finishedRound =
-    job.mode === "scoop" ? safeLoads >= 1 || rawMs >= 29000 : job.mode === "runner" ? rawMs >= job.minClearMs : rawMs >= job.minClearMs;
+    job.mode === "scoop" ? safeLoads >= 1 || rawMs >= 29000 : rawMs >= job.minClearMs;
   const success = finishedRound && !tooFast;
   const skillBonus = safePerfects * 2 + safeGoods;
+  const progress = await prisma.jobProgress.findUnique({
+    where: { yardId_jobId: { yardId: yard.id, jobId: run.jobId } },
+  });
+  const jobLevel = Math.max(1, progress?.level ?? 1);
   const reward = success
-    ? power.rewardBase * power.loadSize + Math.max(0, 8 - Math.floor(safeMs / 10000)) + skillBonus
+    ? Math.round(
+        (power.rewardBase * power.loadSize + Math.max(0, 8 - Math.floor(safeMs / 10000)) + skillBonus) *
+          jobLevelRewardMul(jobLevel),
+      )
     : Math.max(4, Math.floor((power.rewardBase * power.loadSize) / 3));
   const wanted = jobRewardAmounts(run.jobId, reward);
   const cap = warehouseCap(yard.warehouseLevel, yard.warehouseBuilt);
@@ -1558,13 +1775,51 @@ export async function finishJob(
   };
 }
 
+export async function upgradeJob(userId: string, jobIdRaw: string) {
+  if (!isJobId(jobIdRaw)) throw new Error("알 수 없는 현장입니다.");
+  const yard = await ensureYard(userId);
+  const machines = await ensureMachines(yard);
+  if (!jobUnlockedByBrand(jobIdRaw, machines.map((item) => item.brandId))) {
+    const brand = BRAND_LINEUP.find((item) => item.id === JOBS[jobIdRaw].brandId);
+    throw new Error(`${brand?.brandKo ?? JOBS[jobIdRaw].brandId} 장비를 먼저 들이세요.`);
+  }
+  const best = await prisma.jobBest.findUnique({
+    where: { yardId_jobId: { yardId: yard.id, jobId: jobIdRaw } },
+  });
+  if (!best || best.bestMs <= 0) throw new Error("현장을 한 번 완료한 뒤 작업을 강화할 수 있습니다.");
+  const progress = await prisma.jobProgress.findUnique({
+    where: { yardId_jobId: { yardId: yard.id, jobId: jobIdRaw } },
+  });
+  const level = Math.max(1, progress?.level ?? 1);
+  if (level >= JOB_LEVEL_MAX) throw new Error("이 작업은 최대 레벨입니다.");
+  const need = gatedCost(jobUpgradeCost(jobIdRaw, level), yard);
+  const goldNeed = jobUpgradeGold(level);
+  assertAfford(yard, need);
+  if (yard.gold < goldNeed) throw new Error("골드가 부족합니다.");
+  await prisma.$transaction([
+    prisma.yard.update({
+      where: { id: yard.id },
+      data: { ...spend(yard, need), gold: yard.gold - goldNeed },
+    }),
+    prisma.jobProgress.upsert({
+      where: { yardId_jobId: { yardId: yard.id, jobId: jobIdRaw } },
+      create: { yardId: yard.id, jobId: jobIdRaw, level: level + 1 },
+      update: { level: level + 1 },
+    }),
+  ]);
+  return getYardState(userId);
+}
+
 function boxField(boxId: GearBoxId) {
   return boxId === "premium" ? "premiumGearBoxes" : "gearBoxes";
 }
 
 export async function buyGearBox(userId: string, boxIdRaw: string, payWithRaw: string) {
   if (!isGearBoxId(boxIdRaw)) throw new Error("상점에 없는 장비상자입니다.");
-  const payWith = payWithRaw === "gold" || payWithRaw === "diamond" ? payWithRaw : "dirt";
+  if (payWithRaw !== "gold" && payWithRaw !== "diamond") {
+    throw new Error("장비상자는 골드 또는 다이아로 살 수 있습니다.");
+  }
+  const payWith = payWithRaw;
   const yard = await ensureYard(userId);
   const box = GEAR_BOXES[boxIdRaw];
   const field = boxField(boxIdRaw);
@@ -1592,26 +1847,14 @@ export async function buyGearBox(userId: string, boxIdRaw: string, payWithRaw: s
     });
     return getYardState(userId);
   }
-  const need = gatedCost(box.dirtCost, yard);
-  if (need.dirt <= 0 && need.gravel <= 0 && need.steel <= 0) {
-    throw new Error("이 상자는 재료로 살 수 없습니다.");
-  }
-  assertAfford(yard, need);
-  await prisma.yard.update({
-    where: { id: yard.id },
-    data: {
-      ...spend(yard, need),
-      [field]: yard[field] + 1,
-    },
-  });
-  return getYardState(userId);
+  throw new Error("장비상자는 골드 또는 다이아로 살 수 있습니다.");
 }
 
 export async function openGearBox(userId: string, boxIdRaw: string) {
   if (!isGearBoxId(boxIdRaw)) throw new Error("열 수 없는 장비상자입니다.");
   const yard = await ensureYard(userId);
   const field = boxField(boxIdRaw);
-  if (yard[field] <= 0) throw new Error("보유한 장비상자가 없습니다. 장비 탭에서 상자를 사거나 방어 보상으로 받으세요.");
+  if (yard[field] <= 0) throw new Error("보유한 장비상자가 없습니다. 상점에서 사거나 방어 보상으로 받으세요.");
   const pull = rollGearBox(boxIdRaw);
   const before = await prisma.gearStock.findUnique({
     where: {
@@ -1655,6 +1898,7 @@ export async function tradeMaterial(
   const offer = tradeOffer(materialRaw);
   if (!offer) throw new Error("거래할 수 없는 재료입니다.");
   const yard = await ensureYard(userId);
+  if (!yard.exchangeBuilt) throw new Error("교환소를 지은 뒤 거래할 수 있습니다.");
   const unlocked = unlockedList(yard);
   if (offer.unlock === "workshop" && !unlocked.includes("workshop")) {
     throw new Error("정비 마당을 먼저 여세요.");
@@ -1705,7 +1949,7 @@ export async function upgradeGear(userId: string, gearId: string, gradeRaw = "no
   if (stock.copies < needCopies) {
     throw new Error(`같은 등급 중복이 ${needCopies}개 필요합니다. 장비상자를 더 여세요.`);
   }
-  if (yard.gold < needGold) throw new Error("골드가 부족합니다. 재료 상점에서 흙을 팔아 골드를 모으세요.");
+  if (yard.gold < needGold) throw new Error("골드가 부족합니다. 교환소에서 자원을 팔아 골드를 모으세요.");
   await prisma.$transaction([
     prisma.yard.update({
       where: { id: yard.id },
@@ -1728,6 +1972,7 @@ function buildMissionContext(
   gearItems: GearStockRow[],
   bestByJob: Map<string, number>,
   defenseWaves: number,
+  levelByJob: Map<string, number>,
 ): MissionEvalContext {
   const partsByBrand: MissionEvalContext["partsByBrand"] = {};
   for (const machine of machines) {
@@ -1749,6 +1994,9 @@ function buildMissionContext(
     clearedJobs: new Set(
       [...bestByJob.entries()].filter(([, ms]) => ms > 0).map(([jobId]) => jobId),
     ),
+    jobLevels: Object.fromEntries(
+      JOB_IDS.map((jobId) => [jobId, Math.max(1, levelByJob.get(jobId) ?? 1)]),
+    ),
   };
 }
 
@@ -1758,9 +2006,10 @@ function buildMissionRows(
   gearItems: GearStockRow[],
   bestByJob: Map<string, number>,
   defenseWaves: number,
+  levelByJob: Map<string, number>,
 ) {
   const completed = new Set(yard.completedMissions ?? []);
-  const ctx = buildMissionContext(yard, machines, gearItems, bestByJob, defenseWaves);
+  const ctx = buildMissionContext(yard, machines, gearItems, bestByJob, defenseWaves, levelByJob);
   const active = nextMission([...completed]);
   return MISSIONS.map((mission) => {
     const done = completed.has(mission.id);
@@ -1835,12 +2084,14 @@ export async function claimMission(userId: string, missionId: string) {
   const gearItems = await loadGear(yard.id);
   const bests = await prisma.jobBest.findMany({ where: { yardId: yard.id } });
   const bestByJob = new Map(bests.map((row) => [row.jobId, row.bestMs]));
+  const progressRows = await prisma.jobProgress.findMany({ where: { yardId: yard.id } });
+  const levelByJob = new Map(progressRows.map((row) => [row.jobId, row.level]));
   const defenseRuns = await prisma.defenseRun.findMany({
     where: { yardId: yard.id, finishedAt: { not: null } },
     select: { wavesCleared: true },
   });
   const defenseWaves = defenseRuns.reduce((best, run) => Math.max(best, run.wavesCleared), 0);
-  const ctx = buildMissionContext(yard, machines, gearItems, bestByJob, defenseWaves);
+  const ctx = buildMissionContext(yard, machines, gearItems, bestByJob, defenseWaves, levelByJob);
   const unmet = active.requires.find((req) => !requirementMet(req, ctx));
   if (unmet) {
     throw new Error(`아직 조건이 부족합니다 · ${requirementLabel(unmet)}`);

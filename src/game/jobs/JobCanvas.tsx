@@ -83,6 +83,11 @@ export function JobCanvas({
             ))}
           </>
         ) : null}
+        {mode !== "scoop" && mode !== "runner" && mode !== "puzzle" ? (
+          <group position={[-1.1, 0, 0.1]}>
+            <CastMachine brandId="yanmar" animate driving={working} />
+          </group>
+        ) : null}
       </Canvas>
       <div className={`yk-job-cast-ring is-${timingHot}`} />
       {flash ? <div className={`yk-job-cast-flash is-${flash}`} /> : null}

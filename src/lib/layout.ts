@@ -1,8 +1,51 @@
-import type { BuildingId } from "./balance";
+import { EXCHANGE_UNLOCK_OFFICE_LEVEL, type BuildingId } from "./balance";
 import { cost, type Cost } from "./materials";
 
 /** 기지 토지 구역. 사무소 진행에 맞춰 한 단계씩 열린다. */
-export const REGION_IDS = ["starter", "workshop", "hangar", "outer"] as const;
+export const REGION_IDS = [
+  "starter",
+  "workshop",
+  "hangar",
+  "outer",
+  "north",
+  "northWest",
+  "northEast",
+  "west",
+  "east",
+  "south",
+  "southWest",
+  "southEast",
+  "farNorth",
+  "farNorthWest",
+  "farNorthEast",
+  "farWest",
+  "farEast",
+  "farSouth",
+  "farSouthWest",
+  "farSouthEast",
+  "northFarWest",
+  "northFarEast",
+  "farNorthWestOuter",
+  "farNorthEastOuter",
+  "farNorthWestTip",
+  "farNorthEastTip",
+  "westNorth",
+  "eastNorth",
+  "westSouth",
+  "eastSouth",
+  "midWestSouth",
+  "midEastSouth",
+  "southWestOuter",
+  "southEastOuter",
+  "farSouthWestTip",
+  "farSouthEastTip",
+  "farSouthWestOuter",
+  "farSouthEastOuter",
+  "southFarWest",
+  "southFarEast",
+  "farSouthWestEdge",
+  "farSouthEastEdge",
+] as const;
 export type RegionId = (typeof REGION_IDS)[number];
 
 export type RegionStatus = "open" | "unlockable" | "locked";
@@ -63,7 +106,105 @@ export const REGION_META: Record<
     opens: ["외곽 브랜드 전시", "부품 회수"],
     foundation: null,
   },
+  north: expansion("북쪽 마당", [0, -14.6], { minX: -9.4, maxX: 9.4, minZ: -20.4, maxZ: -8.7 }, cost(22, 12, 6), "외곽 부지를 연 뒤 북쪽 마당을 열 수 있습니다."),
+  northWest: expansion("북서 부지", [-15.1, -14.5], { minX: -20.6, maxX: -9.6, minZ: -20.4, maxZ: -8.6 }, cost(24, 14, 8), "북쪽 마당을 연 뒤 북서 부지를 열 수 있습니다."),
+  northEast: expansion("북동 부지", [15, -14.4], { minX: 9.6, maxX: 20.4, minZ: -20.4, maxZ: -8.4 }, cost(24, 14, 8), "북쪽 마당을 연 뒤 북동 부지를 열 수 있습니다."),
+  west: expansion("서쪽 부지", [-26.6, 0], { minX: -32.4, maxX: -20.8, minZ: -8.4, maxZ: 8.4 }, cost(26, 16, 10), "북서 부지를 연 뒤 서쪽 부지를 열 수 있습니다."),
+  east: expansion("동쪽 부지", [26.5, 0.2], { minX: 20.6, maxX: 32.4, minZ: -8.2, maxZ: 8.6 }, cost(26, 16, 10), "북동 부지를 연 뒤 동쪽 부지를 열 수 있습니다."),
+  south: expansion("남쪽 마당", [0, 25], { minX: -9.2, maxX: 9.2, minZ: 19.4, maxZ: 30.6 }, cost(26, 16, 10), "외곽 부지를 연 뒤 남쪽 마당을 열 수 있습니다."),
+  southWest: expansion("남서 부지", [-15.1, 14], { minX: -20.6, maxX: -9.6, minZ: 8.6, maxZ: 19.2 }, cost(24, 14, 8), "서쪽 부지를 연 뒤 남서 부지를 열 수 있습니다."),
+  southEast: expansion("남동 부지", [15, 14], { minX: 9.6, maxX: 20.4, minZ: 8.8, maxZ: 19.2 }, cost(24, 14, 8), "동쪽 부지를 연 뒤 남동 부지를 열 수 있습니다."),
+  farNorth: expansion("먼 북쪽", [0, -27.8], { minX: -9.4, maxX: 9.4, minZ: -33.6, maxZ: -20.6 }, cost(32, 22, 14), "북쪽 마당을 연 뒤 먼 북쪽을 열 수 있습니다."),
+  farNorthWest: expansion("먼 북서", [-26.6, -14.5], { minX: -32.4, maxX: -20.8, minZ: -20.4, maxZ: -8.6 }, cost(30, 20, 12), "서쪽 부지를 연 뒤 먼 북서를 열 수 있습니다."),
+  farNorthEast: expansion("먼 북동", [26.5, -14.4], { minX: 20.6, maxX: 32.4, minZ: -20.4, maxZ: -8.4 }, cost(30, 20, 12), "동쪽 부지를 연 뒤 먼 북동을 열 수 있습니다."),
+  farWest: expansion("먼 서쪽", [-38.5, 0], { minX: -44.4, maxX: -32.6, minZ: -8.4, maxZ: 8.4 }, cost(34, 24, 16), "서쪽 부지를 연 뒤 먼 서쪽을 열 수 있습니다."),
+  farEast: expansion("먼 동쪽", [38.5, 0.2], { minX: 32.6, maxX: 44.4, minZ: -8.2, maxZ: 8.6 }, cost(34, 24, 16), "동쪽 부지를 연 뒤 먼 동쪽을 열 수 있습니다."),
+  farSouth: expansion("먼 남쪽", [0, 36.4], { minX: -9.2, maxX: 9.2, minZ: 30.8, maxZ: 42 }, cost(34, 24, 16), "남쪽 마당을 연 뒤 먼 남쪽을 열 수 있습니다."),
+  farSouthWest: expansion("먼 남서", [-26.6, 25], { minX: -32.4, maxX: -20.8, minZ: 19.4, maxZ: 30.6 }, cost(32, 22, 14), "남서 부지를 연 뒤 먼 남서를 열 수 있습니다."),
+  farSouthEast: expansion("먼 남동", [26.5, 25], { minX: 20.6, maxX: 32.4, minZ: 19.4, maxZ: 30.6 }, cost(32, 22, 14), "남동 부지를 연 뒤 먼 남동을 열 수 있습니다."),
+  northFarWest: expansion("북서 깊은 땅", [-15.1, -27.1], { minX: -20.6, maxX: -9.6, minZ: -33.6, maxZ: -20.6 }, cost(34, 22, 14), "먼 북쪽을 연 뒤 북서 깊은 땅을 열 수 있습니다."),
+  northFarEast: expansion("북동 깊은 땅", [15, -27.1], { minX: 9.6, maxX: 20.4, minZ: -33.6, maxZ: -20.6 }, cost(34, 22, 14), "먼 북쪽을 연 뒤 북동 깊은 땅을 열 수 있습니다."),
+  farNorthWestOuter: expansion("먼 북서 바깥", [-26.6, -27.1], { minX: -32.4, maxX: -20.8, minZ: -33.6, maxZ: -20.6 }, cost(36, 24, 16), "북서 깊은 땅을 연 뒤 먼 북서 바깥을 열 수 있습니다."),
+  farNorthEastOuter: expansion("먼 북동 바깥", [26.5, -27.1], { minX: 20.6, maxX: 32.4, minZ: -33.6, maxZ: -20.6 }, cost(36, 24, 16), "북동 깊은 땅을 연 뒤 먼 북동 바깥을 열 수 있습니다."),
+  farNorthWestTip: expansion("북서 끝 땅", [-38.5, -27.1], { minX: -44.4, maxX: -32.6, minZ: -33.6, maxZ: -20.6 }, cost(38, 26, 18), "먼 북서 바깥을 연 뒤 북서 끝 땅을 열 수 있습니다."),
+  farNorthEastTip: expansion("북동 끝 땅", [38.5, -27.1], { minX: 32.6, maxX: 44.4, minZ: -33.6, maxZ: -20.6 }, cost(38, 26, 18), "먼 북동 바깥을 연 뒤 북동 끝 땅을 열 수 있습니다."),
+  westNorth: expansion("서북 끝 땅", [-38.5, -14.5], { minX: -44.4, maxX: -32.6, minZ: -20.4, maxZ: -8.6 }, cost(36, 24, 16), "먼 서쪽을 연 뒤 서북 끝 땅을 열 수 있습니다."),
+  eastNorth: expansion("동북 끝 땅", [38.5, -14.4], { minX: 32.6, maxX: 44.4, minZ: -20.4, maxZ: -8.4 }, cost(36, 24, 16), "먼 동쪽을 연 뒤 동북 끝 땅을 열 수 있습니다."),
+  westSouth: expansion("서남 끝 땅", [-38.5, 13.9], { minX: -44.4, maxX: -32.6, minZ: 8.6, maxZ: 19.2 }, cost(36, 24, 16), "먼 서쪽을 연 뒤 서남 끝 땅을 열 수 있습니다."),
+  eastSouth: expansion("동남 끝 땅", [38.5, 14], { minX: 32.6, maxX: 44.4, minZ: 8.8, maxZ: 19.2 }, cost(36, 24, 16), "먼 동쪽을 연 뒤 동남 끝 땅을 열 수 있습니다."),
+  midWestSouth: expansion("서남 바깥", [-26.6, 13.9], { minX: -32.4, maxX: -20.8, minZ: 8.6, maxZ: 19.2 }, cost(30, 20, 12), "남서 부지를 연 뒤 서남 바깥을 열 수 있습니다."),
+  midEastSouth: expansion("동남 바깥", [26.5, 14], { minX: 20.6, maxX: 32.4, minZ: 8.8, maxZ: 19.2 }, cost(30, 20, 12), "남동 부지를 연 뒤 동남 바깥을 열 수 있습니다."),
+  southWestOuter: expansion("남서 깊은 땅", [-15.1, 25], { minX: -20.6, maxX: -9.6, minZ: 19.4, maxZ: 30.6 }, cost(30, 20, 12), "남쪽 마당을 연 뒤 남서 깊은 땅을 열 수 있습니다."),
+  southEastOuter: expansion("남동 깊은 땅", [15, 25], { minX: 9.6, maxX: 20.4, minZ: 19.4, maxZ: 30.6 }, cost(30, 20, 12), "남쪽 마당을 연 뒤 남동 깊은 땅을 열 수 있습니다."),
+  farSouthWestTip: expansion("남서 끝 땅", [-38.5, 25], { minX: -44.4, maxX: -32.6, minZ: 19.4, maxZ: 30.6 }, cost(38, 26, 18), "먼 남서를 연 뒤 남서 끝 땅을 열 수 있습니다."),
+  farSouthEastTip: expansion("남동 끝 땅", [38.5, 25], { minX: 32.6, maxX: 44.4, minZ: 19.4, maxZ: 30.6 }, cost(38, 26, 18), "먼 남동을 연 뒤 남동 끝 땅을 열 수 있습니다."),
+  farSouthWestOuter: expansion("먼 남서 바깥", [-26.6, 36.4], { minX: -32.4, maxX: -20.8, minZ: 30.8, maxZ: 42 }, cost(38, 26, 18), "먼 남쪽을 연 뒤 먼 남서 바깥을 열 수 있습니다."),
+  farSouthEastOuter: expansion("먼 남동 바깥", [26.5, 36.4], { minX: 20.6, maxX: 32.4, minZ: 30.8, maxZ: 42 }, cost(38, 26, 18), "먼 남쪽을 연 뒤 먼 남동 바깥을 열 수 있습니다."),
+  southFarWest: expansion("남서 깊은 바깥", [-15.1, 36.4], { minX: -20.6, maxX: -9.6, minZ: 30.8, maxZ: 42 }, cost(36, 24, 16), "먼 남쪽을 연 뒤 남서 깊은 바깥을 열 수 있습니다."),
+  southFarEast: expansion("남동 깊은 바깥", [15, 36.4], { minX: 9.6, maxX: 20.4, minZ: 30.8, maxZ: 42 }, cost(36, 24, 16), "먼 남쪽을 연 뒤 남동 깊은 바깥을 열 수 있습니다."),
+  farSouthWestEdge: expansion("남서 끝 바깥", [-38.5, 36.4], { minX: -44.4, maxX: -32.6, minZ: 30.8, maxZ: 42 }, cost(40, 28, 18), "먼 남서 바깥을 연 뒤 남서 끝 바깥을 열 수 있습니다."),
+  farSouthEastEdge: expansion("남동 끝 바깥", [38.5, 36.4], { minX: 32.6, maxX: 44.4, minZ: 30.8, maxZ: 42 }, cost(40, 28, 18), "먼 남동 바깥을 연 뒤 남동 끝 바깥을 열 수 있습니다."),
 };
+
+function expansion(
+  name: string,
+  center: [number, number],
+  bounds: { minX: number; maxX: number; minZ: number; maxZ: number },
+  unlockCost: Cost,
+  lockedHint: string,
+) {
+  return {
+    name,
+    unlockHint: `${name}가 열렸습니다. 기지 확장 공간입니다.`,
+    lockedHint,
+    center,
+    bounds,
+    unlockCost,
+    opens: ["확장 부지"],
+    foundation: null,
+  };
+}
+
+const EXPANSION_STEPS: { id: RegionId; need: RegionId; office: number }[] = [
+  { id: "north", need: "outer", office: 5 },
+  { id: "northWest", need: "north", office: 5 },
+  { id: "northEast", need: "north", office: 5 },
+  { id: "west", need: "northWest", office: 6 },
+  { id: "east", need: "northEast", office: 6 },
+  { id: "south", need: "outer", office: 6 },
+  { id: "southWest", need: "west", office: 6 },
+  { id: "southEast", need: "east", office: 6 },
+  { id: "farNorth", need: "north", office: 7 },
+  { id: "farNorthWest", need: "west", office: 7 },
+  { id: "farNorthEast", need: "east", office: 7 },
+  { id: "farWest", need: "west", office: 8 },
+  { id: "farEast", need: "east", office: 8 },
+  { id: "farSouth", need: "south", office: 8 },
+  { id: "farSouthWest", need: "southWest", office: 8 },
+  { id: "farSouthEast", need: "southEast", office: 8 },
+  { id: "northFarWest", need: "farNorth", office: 7 },
+  { id: "northFarEast", need: "farNorth", office: 7 },
+  { id: "farNorthWestOuter", need: "northFarWest", office: 8 },
+  { id: "farNorthEastOuter", need: "northFarEast", office: 8 },
+  { id: "farNorthWestTip", need: "farNorthWestOuter", office: 9 },
+  { id: "farNorthEastTip", need: "farNorthEastOuter", office: 9 },
+  { id: "westNorth", need: "farWest", office: 8 },
+  { id: "eastNorth", need: "farEast", office: 8 },
+  { id: "westSouth", need: "farWest", office: 8 },
+  { id: "eastSouth", need: "farEast", office: 8 },
+  { id: "midWestSouth", need: "southWest", office: 7 },
+  { id: "midEastSouth", need: "southEast", office: 7 },
+  { id: "southWestOuter", need: "south", office: 7 },
+  { id: "southEastOuter", need: "south", office: 7 },
+  { id: "farSouthWestTip", need: "farSouthWest", office: 9 },
+  { id: "farSouthEastTip", need: "farSouthEast", office: 9 },
+  { id: "southFarWest", need: "farSouth", office: 8 },
+  { id: "southFarEast", need: "farSouth", office: 8 },
+  { id: "farSouthWestOuter", need: "farSouth", office: 9 },
+  { id: "farSouthEastOuter", need: "farSouth", office: 9 },
+  { id: "farSouthWestEdge", need: "farSouthWestOuter", office: 9 },
+  { id: "farSouthEastEdge", need: "farSouthEastOuter", office: 9 },
+];
 
 /** 건물 기초 위치. 빈 땅에 순서대로 올린다. */
 export const LOTS: Record<
@@ -74,6 +215,7 @@ export const LOTS: Record<
   warehouse: { region: "starter", x: 3.8, z: 3.1 },
   workshop: { region: "workshop", x: 0.2, z: 13.2 },
   hangar: { region: "hangar", x: 14.4, z: 0.4 },
+  exchange: { region: "starter", x: -6.5, z: -0.8 },
 };
 
 export const EXCAVATOR_PAD = { x: 0.15, z: 0.35 };
@@ -112,10 +254,12 @@ export type LayoutSnapshot = {
   hangarBuilt: boolean;
   workshopBuilt: boolean;
   warehouseBuilt: boolean;
+  exchangeBuilt: boolean;
   officeLevel: number;
   hangarLevel: number;
   workshopLevel: number;
   warehouseLevel: number;
+  exchangeLevel: number;
   layoutMigrated: boolean;
   unlockedRegions: string[];
 };
@@ -134,6 +278,11 @@ export function eligibleRegions(yard: LayoutSnapshot): RegionId[] {
   if (yard.officeBuilt && yard.officeLevel >= 2) regions.push("workshop");
   if (yard.workshopBuilt) regions.push("hangar");
   if (yard.hangarBuilt && yard.officeLevel >= 5) regions.push("outer");
+  if (yard.unlockedRegions.includes("outer")) {
+    for (const step of EXPANSION_STEPS) {
+      if (yard.officeLevel >= step.office && yard.unlockedRegions.includes(step.need)) regions.push(step.id);
+    }
+  }
   return regions;
 }
 
@@ -174,6 +323,7 @@ export function nextBuildTarget(yard: LayoutSnapshot): BuildingId | null {
   if (!yard.workshopBuilt) return "workshop";
   if (!isRegionUnlocked(yard, "hangar")) return null;
   if (!yard.hangarBuilt) return "hangar";
+  if (yard.officeLevel >= EXCHANGE_UNLOCK_OFFICE_LEVEL && !yard.exchangeBuilt) return "exchange";
   return null;
 }
 
@@ -208,17 +358,18 @@ export const YARD_ZOOM = {
 
 export function cameraLimits(regions: readonly string[]) {
   const b = unlockedBounds(regions);
-  const span = Math.max(b.maxX - b.minX, b.maxZ - b.minZ);
+  const openSpan = Math.max(b.maxX - b.minX, b.maxZ - b.minZ);
   const peek = worldBounds();
+  const worldSpan = Math.max(peek.maxX - peek.minX, peek.maxZ - peek.minZ);
   return {
     minDistance: 9.5,
-    maxDistance: Math.min(156, 86 + span * 2.05),
-    defaultDistance: Math.min(98, 56 + span * 1.35),
+    maxDistance: Math.min(240, 110 + worldSpan * 1.2),
+    defaultDistance: Math.min(128, 56 + openSpan * 1.35),
     pan: {
-      minX: peek.minX - 1.4,
-      maxX: peek.maxX + 1.4,
-      minZ: peek.minZ - 1.4,
-      maxZ: peek.maxZ + 1.4,
+      minX: peek.minX - 2.2,
+      maxX: peek.maxX + 2.2,
+      minZ: peek.minZ - 2.2,
+      maxZ: peek.maxZ + 2.2,
     },
   };
 }

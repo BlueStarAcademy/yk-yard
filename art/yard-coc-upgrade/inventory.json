@@ -1,0 +1,96 @@
+{
+  "inspectedAt": "2026-12-23",
+  "gitHead": "64a8437",
+  "liveYard": {
+    "route": "/yard",
+    "requiresLogin": true,
+    "port": 3001,
+    "renderer": "src/game/yard/YardCanvas.tsx",
+    "shell": "src/components/YardClient.tsx",
+    "camera": "src/game/yard/YardCamera.tsx",
+    "world": "src/game/models/World.tsx",
+    "buildings": "src/game/models/Buildings.tsx procedural meshes",
+    "machines": "public/models/free-trial/cute-*.glb via TrialMachine",
+    "truck": "src/game/models/Props.tsx DumpTruck boxes",
+    "unused2dStage": "src/game/yard/YardStage2D.tsx",
+    "unused2dMap": "/images/play/yard.png"
+  },
+  "keepWorking": [
+    "login yard",
+    "zoom out",
+    "drag pan",
+    "collect badges",
+    "upgrade markers",
+    "building clicks",
+    "region unlock cinematic"
+  ],
+  "doNotChange": [
+    "public/images/gear catalog",
+    "minigame rules",
+    "defense slot count",
+    "event QR and operator flows"
+  ],
+  "reusableHighQuality": [
+    "public/models/free-trial/cute-yanmar-excavator.glb",
+    "public/models/free-trial/cute-johndeere-tractor.glb",
+    "public/models/free-trial/cute-hamm-roller.glb",
+    "public/models/free-trial/cute-manitou-telehandler.glb",
+    "public/models/free-trial/cute-voegle-paver.glb",
+    "public/models/free-trial/cute-gehl-skid.glb",
+    "public/models/free-trial/cute-wirtgen-planer.glb",
+    "public/models/free-trial/cute-kleemann-crusher.glb",
+    "public/images/cast/*.png",
+    "public/images/play/keyart.png",
+    "public/images/play/{yanmar,johndeere,manitou,wirtgen,voegle,gehl,hamm,kleemann}.png",
+    "public/images/play/plan/*.jpg",
+    "public/images/play/expo/*.jpg"
+  ],
+  "tooLowForCocYard": [
+    "public/images/play/yard.png",
+    "public/images/play/office.png",
+    "public/images/play/warehouse.png",
+    "public/images/play/workshop.png",
+    "public/images/play/hangar.png",
+    "public/images/play/truck.png",
+    "public/images/play/van.png",
+    "public/images/play/defense.png",
+    "public/images/play/scoop.png",
+    "public/models/office.glb",
+    "public/models/warehouse.glb",
+    "public/models/workshop.glb",
+    "public/models/hangar.glb",
+    "live Buildings.tsx boxes",
+    "live World.tsx flat planes",
+    "live DumpTruck boxes"
+  ],
+  "doNotCopyToPublic": [
+    "art/world/rebuild-*.png",
+    "art/world/yard-draft.png",
+    "art/world/yard.png",
+    "art/world/scoop.png",
+    "art/world/sprite-*.png"
+  ],
+  "unusedButNotReadyToApply": [
+    {
+      "path": "public/models/office.glb",
+      "reason": "12 meshes, 0 textures, same low-poly as office.png; GlbBuildingGate is unused"
+    },
+    {
+      "path": "public/models/free-trial/cute-dump-truck.glb",
+      "reason": "preview only; diffuse atlas has red blotches; do not drop onto live yard as-is"
+    },
+    {
+      "path": "src/game/yard/YardStage2D.tsx",
+      "reason": "not imported; yard.png background is empty gradient"
+    }
+  ],
+  "missingForCocPass": [
+    "tileable yard terrain",
+    "tiered high-detail buildings",
+    "yard dump truck",
+    "resource piles and racks",
+    "walls gates fences",
+    "trees rocks bushes site props",
+    "horizon and clouds"
+  ]
+}

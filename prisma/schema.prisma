@@ -32,16 +32,19 @@ model Yard {
   hangarLevel        Int        @default(1)
   workshopLevel      Int        @default(1)
   warehouseLevel     Int        @default(1)
+  exchangeLevel      Int        @default(1)
   excavatorLevel     Int        @default(1)
   officeUpgradeAt    DateTime?
   hangarUpgradeAt    DateTime?
   workshopUpgradeAt  DateTime?
   warehouseUpgradeAt DateTime?
+  exchangeUpgradeAt  DateTime?
   excavatorUpgradeAt DateTime?
   officeBuilt        Boolean    @default(true)
   hangarBuilt        Boolean    @default(false)
   workshopBuilt      Boolean    @default(false)
   warehouseBuilt     Boolean    @default(false)
+  exchangeBuilt      Boolean    @default(false)
   layoutMigrated     Boolean    @default(false)
   resourcesMigrated  Boolean    @default(false)
   partsMigrated      Boolean    @default(false)
@@ -72,6 +75,7 @@ model Yard {
   updatedAt          DateTime   @updatedAt
   jobRuns            JobRun[]
   jobBests           JobBest[]
+  jobProgress        JobProgress[]
   machines           Machine[]
   ownedGear          OwnedGear[]
   gearStock          GearStock[]
@@ -169,6 +173,18 @@ model JobBest {
   yard      Yard     @relation(fields: [yardId], references: [id], onDelete: Cascade)
   jobId     String
   bestMs    Int
+  updatedAt DateTime @updatedAt
+
+  @@unique([yardId, jobId])
+  @@schema("yk_base")
+}
+
+model JobProgress {
+  id        String   @id @default(cuid())
+  yardId    String
+  yard      Yard     @relation(fields: [yardId], references: [id], onDelete: Cascade)
+  jobId     String
+  level     Int      @default(1)
   updatedAt DateTime @updatedAt
 
   @@unique([yardId, jobId])

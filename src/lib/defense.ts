@@ -318,14 +318,14 @@ export const CALL_BOSSES = [
 ] as const;
 
 const AFFINITY: Record<string, Record<WorkKind, number>> = {
-  yanmar: { dirt: 1.7, rock: 1.15, steel: 0.7, pave: 0.65, rubble: 1.05 },
-  hamm: { dirt: 0.7, rock: 0.75, steel: 0.7, pave: 1.8, rubble: 0.85 },
-  manitou: { dirt: 0.75, rock: 0.8, steel: 1.8, pave: 0.7, rubble: 1.1 },
-  johndeere: { dirt: 1.55, rock: 0.9, steel: 0.75, pave: 0.7, rubble: 1.25 },
-  wirtgen: { dirt: 0.8, rock: 1.35, steel: 0.75, pave: 1.45, rubble: 1.0 },
-  voegle: { dirt: 0.65, rock: 0.7, steel: 0.7, pave: 1.7, rubble: 0.75 },
-  gehl: { dirt: 1.05, rock: 0.8, steel: 0.9, pave: 0.75, rubble: 1.7 },
-  kleemann: { dirt: 0.7, rock: 1.85, steel: 0.8, pave: 0.9, rubble: 1.15 },
+  yanmar: { dirt: 2.05, rock: 1.15, steel: 0.52, pave: 0.62, rubble: 1.05 },
+  hamm: { dirt: 0.48, rock: 0.55, steel: 0.5, pave: 2.2, rubble: 0.68 },
+  manitou: { dirt: 0.52, rock: 0.58, steel: 2.2, pave: 0.48, rubble: 1.12 },
+  johndeere: { dirt: 1.9, rock: 0.82, steel: 0.52, pave: 0.5, rubble: 1.38 },
+  wirtgen: { dirt: 0.68, rock: 1.5, steel: 0.52, pave: 1.75, rubble: 0.92 },
+  voegle: { dirt: 0.42, rock: 0.48, steel: 0.48, pave: 2.1, rubble: 0.5 },
+  gehl: { dirt: 1.18, rock: 0.55, steel: 0.82, pave: 0.52, rubble: 2.15 },
+  kleemann: { dirt: 0.48, rock: 2.25, steel: 0.68, pave: 0.82, rubble: 1.22 },
 };
 
 const SKILLS: Record<string, { name: string; kind: "bonus" | "slow" | "splash" | "gold" }> = {
@@ -455,6 +455,36 @@ export function strongWorkName(brandId: string) {
   return WORK_META[best].name;
 }
 
+export function waveKinds(wave: number): WorkKind[] {
+  const theme = waveThemeOf(wave);
+  if (theme === "dirt" || theme === "rock" || theme === "steel" || theme === "pave" || theme === "rubble") {
+    return [theme];
+  }
+  if (theme === "swarm") return ["rubble"];
+  if (theme === "dual") {
+    if (wave === 10) return ["dirt", "rubble"];
+    return [KIND_CYCLE[wave % KIND_CYCLE.length], KIND_CYCLE[(wave + 2) % KIND_CYCLE.length]];
+  }
+  if (theme === "boss") {
+    return [KIND_CYCLE[(wave / 20 - 1) % KIND_CYCLE.length]];
+  }
+  return [...WORK_KINDS];
+}
+
+export function waveMatchupHint(wave: number) {
+  const kinds = waveKinds(wave);
+  const names = kinds.map((kind) => WORK_META[kind].name).join("·");
+  const strong = BRAND_LINEUP.filter((brand) =>
+    kinds.some((kind) => affinityOf(brand.id, kind) >= 1.6),
+  ).map((brand) => brand.brandKo);
+  const weak = BRAND_LINEUP.filter((brand) =>
+    kinds.every((kind) => affinityOf(brand.id, kind) <= 0.7),
+  ).map((brand) => brand.brandKo);
+  const strongText = strong.length ? `${strong.join("·")}에 유리` : "혼합 대응";
+  const weakText = weak.length ? ` · 불리 ${weak.slice(0, 3).join("·")}` : "";
+  return `${names} 일거리 · ${strongText}${weakText}`;
+}
+
 export function skillOf(brandId: string) {
   return SKILLS[brandId] ?? SKILLS.yanmar;
 }
@@ -521,21 +551,52 @@ function materialName(kind: WorkKind) {
   return WORK_META[kind].name;
 }
 
+export function wavePressure(wave: number) {
+  const safe = Math.max(1, Math.floor(wave) || 1);
+  if (safe <= 10) {
+    return {
+      hpMul: 1.08 + safe * 0.042,
+      speedMul: 0.9 + safe * 0.012,
+      extra: safe >= 8 ? 1 : 0,
+    };
+  }
+  const over = safe - 10;
+  return {
+    hpMul: 2.28 + over * 0.26,
+    speedMul: 1.16 + over * 0.018,
+    extra: 4 + Math.floor(over / 2),
+  };
+}
+
 export function waveThemeOf(wave: number): WaveThemeId {
   if (isBossWave(wave)) return "boss";
-  const cycle: WaveThemeId[] = [
-    "dirt",
-    "rock",
-    "steel",
-    "pave",
+  if (wave <= 10) {
+    const early: WaveThemeId[] = [
+      "dirt",
+      "rock",
+      "steel",
+      "pave",
+      "rubble",
+      "dirt",
+      "rock",
+      "steel",
+      "pave",
+      "dual",
+    ];
+    return early[Math.max(0, wave - 1)] ?? "dirt";
+  }
+  const late: WaveThemeId[] = [
     "rubble",
     "swarm",
     "dual",
     "rush",
     "mixed",
     "dirt",
+    "rock",
+    "steel",
+    "pave",
   ];
-  return cycle[(Math.max(1, wave) - 1) % cycle.length];
+  return late[(wave - 11) % late.length] ?? "mixed";
 }
 
 export function waveThemeLabel(wave: number): string {
@@ -572,7 +633,11 @@ function entry(kind: WorkKind, boss = false, name?: string) {
 
 function waveQueue(wave: number, extraCount = 0) {
   const theme = waveThemeOf(wave);
-  const baseCount = 5 + Math.floor((wave - 1) / 10) + Math.max(0, extraCount);
+  const pressure = wavePressure(wave);
+  const baseCount =
+    (wave <= 10 ? 4 + Math.floor((wave - 1) / 3) : 6 + Math.floor((wave - 11) / 4)) +
+    pressure.extra +
+    Math.max(0, extraCount);
 
   if (theme === "boss") {
     const kind = KIND_CYCLE[(wave / 20 - 1) % KIND_CYCLE.length];
@@ -591,9 +656,11 @@ function waveQueue(wave: number, extraCount = 0) {
   }
 
   if (theme === "dual") {
-    const a = KIND_CYCLE[wave % KIND_CYCLE.length];
-    const b = KIND_CYCLE[(wave + 2) % KIND_CYCLE.length];
-    return Array.from({ length: baseCount + 2 }, (_, index) => entry(index % 2 === 0 ? a : b));
+    const pair =
+      wave === 10
+        ? (["dirt", "rubble"] as const)
+        : ([KIND_CYCLE[wave % KIND_CYCLE.length], KIND_CYCLE[(wave + 2) % KIND_CYCLE.length]] as const);
+    return Array.from({ length: baseCount + 1 }, (_, index) => entry(index % 2 === 0 ? pair[0] : pair[1]));
   }
 
   if (theme === "rush") {
@@ -666,14 +733,23 @@ export function createDefenseBattle(loadout: DefenseLoadout): DefenseBattle {
 function spawnWork(battle: DefenseBattle, entry: { kind: WorkKind; boss: boolean; name: string; called?: boolean }) {
   const wave = battle.wave;
   const diff = difficultyMeta(battle.difficulty);
-  const base = 10 + wave * 1.35 + (entry.kind === "rock" || entry.kind === "steel" ? 4 : 0);
+  const pressure = wavePressure(wave);
+  const base =
+    (wave <= 10 ? 15 + wave * 1.55 : 38 + (wave - 10) * 3.1) +
+    (entry.kind === "rock" || entry.kind === "steel" ? 3 : 0);
   const called = Boolean(entry.called);
   const rawHp = entry.boss
     ? base * (called ? 3.4 + battle.calledCount * 0.45 : 6 + wave / 25)
     : base;
-  const maxHp = Math.max(1, Math.round(rawHp * diff.hp));
-  const rawSpeed = called ? 3.1 + wave * 0.01 : entry.boss ? 3.4 + wave * 0.012 : 5.4 + wave * 0.018;
-  const rawHit = entry.boss ? (called ? 12 : 16) : entry.kind === "steel" ? 5 : 3;
+  const maxHp = Math.max(1, Math.round(rawHp * pressure.hpMul * diff.hp));
+  const rawSpeed = called
+    ? 3.1 + wave * 0.01
+    : entry.boss
+      ? 3.4 + wave * 0.012
+      : wave <= 10
+        ? 4.7 + wave * 0.05
+        : 5.3 + wave * 0.02;
+  const rawHit = entry.boss ? (called ? 12 : 16) : entry.kind === "steel" ? 5 : wave > 10 ? 5 : 3;
   battle.works.push({
     id: battle.nextWorkId++,
     wave,
@@ -684,7 +760,7 @@ function spawnWork(battle: DefenseBattle, entry: { kind: WorkKind; boss: boolean
     hp: maxHp,
     maxHp,
     progress: 0,
-    speed: rawSpeed * diff.speed,
+    speed: rawSpeed * pressure.speedMul * diff.speed,
     hit: Math.max(1, Math.round(rawHit * diff.hit)),
     slowUntil: 0,
   });

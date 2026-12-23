@@ -1,7 +1,9 @@
 import { BRAND_LINEUP } from "./company";
 import { cost, type Cost, type MaterialId } from "./materials";
 
-export const BUILDING_IDS = ["office", "hangar", "workshop", "warehouse"] as const;
+export const BUILDING_IDS = ["office", "hangar", "workshop", "warehouse", "exchange"] as const;
+
+export const EXCHANGE_UNLOCK_OFFICE_LEVEL = 5;
 export type BuildingId = (typeof BUILDING_IDS)[number];
 
 export const BUILDING_META: Record<
@@ -28,7 +30,14 @@ export const BUILDING_META: Record<
     role: "재료 보유 한도",
     promo: "순정 부품과 자재를 안전하게 보관합니다.",
   },
+  exchange: {
+    name: "교환소",
+    role: "자원과 골드 교환",
+    promo: "수수료를 내고 흙·골재·철근을 골드와 바꿉니다.",
+  },
 };
+
+export const JOB_LEVEL_MAX = 5;
 
 export const JOBS = {
   "load-dirt": {
@@ -46,6 +55,36 @@ export const JOBS = {
     hint: "흙 담기를 누른 시간으로 한 삽의 무게를 정합니다. 세 삽의 합계를 1,000kg에 가깝게 맞추세요.",
     minClearMs: 2500,
   },
+  "roll-grade": {
+    id: "roll-grade",
+    name: "한 줄 다짐",
+    region: "starter",
+    brandId: "hamm",
+    rivalName: "다짐 최기사",
+    rivalMs: 22000,
+    targetLoads: 8,
+    action: "다짐",
+    rewards: cost(0, 1, 0),
+    materialLabel: "골재",
+    mode: "compact",
+    hint: "롤러가 빛나는 구간을 지날 때 눌러 포장면을 고르게 다집니다.",
+    minClearMs: 8000,
+  },
+  "stack-steel": {
+    id: "stack-steel",
+    name: "출동 좀 합시다!",
+    region: "hangar",
+    brandId: "manitou",
+    rivalName: "격납 이팀장",
+    rivalMs: 45000,
+    targetLoads: 4,
+    action: "출동",
+    rewards: cost(0, 0, 1),
+    materialLabel: "철근",
+    mode: "puzzle",
+    hint: "텔레핸들러로 장비를 밀어 서비스 차량이 오른쪽 출구로 나가게 하세요.",
+    minClearMs: 800,
+  },
   "crush-gravel": {
     id: "crush-gravel",
     name: "밭길만 달리자!",
@@ -61,20 +100,65 @@ export const JOBS = {
     hint: "트랙터를 좌우로 밀어 건초를 모으고 바위와 차단기를 피하세요.",
     minClearMs: 40000,
   },
-  "stack-steel": {
-    id: "stack-steel",
-    name: "출동 좀 합시다!",
-    region: "hangar",
-    brandId: "yanmar",
-    rivalName: "격납 이팀장",
-    rivalMs: 45000,
+  "mill-road": {
+    id: "mill-road",
+    name: "노면 한 켜",
+    region: "workshop",
+    brandId: "wirtgen",
+    rivalName: "절삭 오반장",
+    rivalMs: 24000,
     targetLoads: 4,
-    action: "출동",
-    rewards: cost(0, 0, 1),
-    materialLabel: "철근",
-    mode: "puzzle",
-    hint: "장비를 밀어 서비스 차량이 오른쪽 출구로 나가게 하세요.",
-    minClearMs: 800,
+    action: "절삭",
+    rewards: cost(0.55, 0.45, 0),
+    materialLabel: "흙·골재",
+    mode: "mill",
+    hint: "누르고 있는 동안 절삭 깊이가 올라갑니다. 목표 깊이에서 손을 떼세요.",
+    minClearMs: 5000,
+  },
+  "pave-asphalt": {
+    id: "pave-asphalt",
+    name: "곧은 포설",
+    region: "hangar",
+    brandId: "voegle",
+    rivalName: "포설 한주임",
+    rivalMs: 20000,
+    targetLoads: 16,
+    action: "포설",
+    rewards: cost(0, 0.7, 0.3),
+    materialLabel: "골재·철근",
+    mode: "pave",
+    hint: "스크리드가 한쪽으로 기울면 반대로 밀어 곧게 포설하세요.",
+    minClearMs: 12000,
+  },
+  "haul-rubble": {
+    id: "haul-rubble",
+    name: "잔해 옮기기",
+    region: "workshop",
+    brandId: "gehl",
+    rivalName: "정리 윤기사",
+    rivalMs: 20000,
+    targetLoads: 10,
+    action: "운반",
+    rewards: cost(0.34, 0.33, 0.33),
+    materialLabel: "혼합",
+    mode: "haul",
+    hint: "빛나는 더미를 순서대로 눌러 스키드 로더가 잔해를 옮기게 하세요.",
+    minClearMs: 6000,
+  },
+  "crush-rock": {
+    id: "crush-rock",
+    name: "암석 파쇄",
+    region: "workshop",
+    brandId: "kleemann",
+    rivalName: "파쇄 정소장",
+    rivalMs: 22000,
+    targetLoads: 12,
+    action: "파쇄",
+    rewards: cost(0.15, 0.85, 0),
+    materialLabel: "골재",
+    mode: "crush",
+    hint: "들어온 암석 크기에 맞는 죠를 눌러 크러셔가 막히지 않게 하세요.",
+    minClearMs: 8000,
   },
 } as const;
 
@@ -87,6 +171,35 @@ export const JOB_IDS = Object.keys(JOBS) as JobId[];
 
 export function isJobId(value: string): value is JobId {
   return value in JOBS;
+}
+
+export function jobForBrand(brandId: string) {
+  return JOB_IDS.map((id) => JOBS[id]).find((job) => job.brandId === brandId) ?? null;
+}
+
+export function jobUnlockedByBrand(jobId: JobId, ownedBrandIds: readonly string[]) {
+  return ownedBrandIds.includes(JOBS[jobId].brandId);
+}
+
+export function jobLevelRewardMul(level: number) {
+  const safe = Math.max(1, Math.min(JOB_LEVEL_MAX, Math.floor(level) || 1));
+  return 1 + (safe - 1) * 0.22;
+}
+
+export function jobUpgradeCost(jobId: JobId, level: number): Cost {
+  const job = JOBS[jobId];
+  const step = Math.max(1, Math.floor(level) || 1);
+  return cost(
+    job.rewards.dirt > 0 ? 8 + step * 5 : 3 + step * 2,
+    job.rewards.gravel > 0 ? 5 + step * 3 : step >= 2 ? 2 + step : 0,
+    job.rewards.steel > 0 ? 4 + step * 3 : step >= 3 ? 2 + Math.floor(step / 2) : 0,
+  );
+}
+
+/** 작업 강화도 중장비 업그레이드라 골드가 든다. */
+export function jobUpgradeGold(level: number) {
+  const step = Math.max(1, Math.floor(level) || 1);
+  return 10 + step * 6;
 }
 
 export type JobDispatch = {
@@ -163,6 +276,7 @@ export function buildCost(buildingId: BuildingId): Cost {
   if (buildingId === "office") return cost(12);
   if (buildingId === "warehouse") return cost(18);
   if (buildingId === "workshop") return cost(16, 10);
+  if (buildingId === "exchange") return cost(24, 16, 10);
   return cost(18, 8, 8);
 }
 
@@ -170,6 +284,7 @@ export function buildDurationMs(buildingId: BuildingId) {
   if (buildingId === "office") return 8000;
   if (buildingId === "warehouse") return 12000;
   if (buildingId === "workshop") return 16000;
+  if (buildingId === "exchange") return 20000;
   return 18000;
 }
 
@@ -221,6 +336,7 @@ export type BuildingLevelSnapshot = Record<BuildingId, { built: boolean; level: 
  */
 export function buildingMaxLevel(buildingId: BuildingId, officeLevel: number) {
   if (buildingId === "office") return BUILDING_LEVEL_HARD_MAX;
+  if (buildingId === "exchange") return 1;
   return Math.min(BUILDING_LEVEL_HARD_MAX, Math.max(1, officeLevel));
 }
 
@@ -242,6 +358,7 @@ export function upgradeLevelReqs(buildingId: BuildingId, level: number): Buildin
   if (buildingId === "workshop") {
     return [{ buildingId: "warehouse", minLevel: Math.max(1, next - 1) }];
   }
+  if (buildingId === "exchange") return [];
   // hangar
   return [{ buildingId: "workshop", minLevel: Math.max(1, next - 1) }];
 }
@@ -379,6 +496,35 @@ export function jobRewardAmounts(jobId: JobId, reward: number): Cost {
   };
 }
 
+function jobLoadCap(jobId: JobId) {
+  const job = JOBS[jobId];
+  if (job.mode === "runner") return 47;
+  if (job.mode === "puzzle") return 16;
+  if (job.mode === "pave") return 40;
+  return job.targetLoads;
+}
+
+/** 성공 시 받을 수 있는 자원의 최소·최대. 느린 성공과 빠른 고득점을 기준으로 한다. */
+export function jobRewardBounds(
+  jobId: JobId,
+  rewardBase: number,
+  loadSize: number,
+  level: number,
+) {
+  const job = JOBS[jobId];
+  const base = rewardBase * loadSize;
+  const fastestMs = Math.max(1000, job.minClearMs);
+  const timeBonus = Math.max(0, 8 - Math.floor(fastestMs / 10000));
+  const skillBonus = Math.max(jobLoadCap(jobId), 1) * 2;
+  const mul = jobLevelRewardMul(level);
+  const minReward = Math.max(1, Math.round(base * mul));
+  const maxReward = Math.max(minReward, Math.round((base + timeBonus + skillBonus) * mul));
+  return {
+    min: jobRewardAmounts(jobId, minReward),
+    max: jobRewardAmounts(jobId, maxReward),
+  };
+}
+
 export function primaryMaterial(jobId: JobId): MaterialId | "mixed" {
   const rewards = JOBS[jobId].rewards;
   const filled = (["dirt", "gravel", "steel"] as MaterialId[]).filter((id) => rewards[id] > 0);
@@ -433,7 +579,7 @@ export function upgradePreview(yard: YardPowerInput, target: BuildingId | "excav
   else if (target === "office") next.officeLevel += 1;
   else if (target === "hangar") next.hangarLevel += 1;
   else if (target === "workshop") next.workshopLevel += 1;
-  else next.warehouseLevel += 1;
+  else if (target === "warehouse") next.warehouseLevel += 1;
 
   return {
     now: {
@@ -447,9 +593,11 @@ export function upgradePreview(yard: YardPowerInput, target: BuildingId | "excav
             ? yard.officeLevel
             : target === "hangar"
               ? yard.hangarLevel
-              : target === "workshop"
-                ? yard.workshopLevel
-                : yard.warehouseLevel,
+            : target === "workshop"
+              ? yard.workshopLevel
+              : target === "warehouse"
+                ? yard.warehouseLevel
+                : 1,
       ),
     },
     next: {
@@ -465,7 +613,9 @@ export function upgradePreview(yard: YardPowerInput, target: BuildingId | "excav
               ? next.hangarLevel
               : target === "workshop"
                 ? next.workshopLevel
-                : next.warehouseLevel,
+                : target === "warehouse"
+                  ? next.warehouseLevel
+                  : 1,
       ),
     },
   };

@@ -6,16 +6,42 @@ export type TradeOffer = {
   material: MaterialId;
   name: string;
   amount: number;
+  baseGold: number;
   sellGold: number;
   buyGold: number;
   unlock: "always" | "workshop" | "hangar";
 };
 
-/** 판매가는 구매가보다 낮게 두어 되팔기로 골드가 늘지 않게 한다. */
+/** 판매는 기준가에서 수수료를 빼고, 구매는 기준가에 수수료를 더한다. 되팔수록 골드가 줄어든다. */
+export const TRADE_FEE_RATE = 0.3;
+
+function priced(baseGold: number) {
+  return {
+    sellGold: Math.max(1, Math.floor(baseGold * (1 - TRADE_FEE_RATE))),
+    buyGold: Math.max(2, Math.ceil(baseGold * (1 + TRADE_FEE_RATE))),
+  };
+}
+
+function offer(
+  material: MaterialId,
+  amount: number,
+  baseGold: number,
+  unlock: TradeOffer["unlock"],
+): TradeOffer {
+  return {
+    material,
+    name: MATERIAL_META[material].name,
+    amount,
+    baseGold,
+    ...priced(baseGold),
+    unlock,
+  };
+}
+
 export const TRADE_OFFERS: TradeOffer[] = [
-  { material: "dirt", name: MATERIAL_META.dirt.name, amount: 10, sellGold: 3, buyGold: 8, unlock: "always" },
-  { material: "gravel", name: MATERIAL_META.gravel.name, amount: 5, sellGold: 4, buyGold: 12, unlock: "workshop" },
-  { material: "steel", name: MATERIAL_META.steel.name, amount: 4, sellGold: 5, buyGold: 16, unlock: "hangar" },
+  offer("dirt", 10, 6, "always"),
+  offer("gravel", 5, 8, "workshop"),
+  offer("steel", 4, 10, "hangar"),
 ];
 
 export function isTradeSide(value: string): value is TradeSide {
@@ -23,5 +49,9 @@ export function isTradeSide(value: string): value is TradeSide {
 }
 
 export function tradeOffer(material: string) {
-  return TRADE_OFFERS.find((offer) => offer.material === material) ?? null;
+  return TRADE_OFFERS.find((item) => item.material === material) ?? null;
+}
+
+export function tradeFeePercent() {
+  return Math.round(TRADE_FEE_RATE * 100);
 }

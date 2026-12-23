@@ -17,8 +17,8 @@ import { ProfileAvatar } from "./ProfileAvatar";
 import { RankingBoard } from "./RankingBoard";
 import { CostIcons, GameIcon, IconCount } from "./GameIcon";
 
-const YardStage2D = dynamic(
-  () => import("@/src/game/yard/YardStage2D").then((mod) => mod.YardStage2D),
+const YardCanvas = dynamic(
+  () => import("@/src/game/yard/YardCanvas").then((mod) => mod.YardCanvas),
   { ssr: false },
 );
 
@@ -1001,9 +1001,9 @@ export function YardClient({
   );
 
   return (
-    <main className="relative mx-auto h-dvh w-full max-w-md overflow-hidden bg-[#4ebaf5]">
+    <main className="relative mx-auto h-dvh w-full max-w-md overflow-hidden bg-[#8ed0f0]">
       <div className="absolute inset-0">
-        <YardStage2D
+        <YardCanvas
           yard={state.yard}
           idleFill={liveDirt / Math.max(1, state.idle.pileCap)}
           truckFill={liveTruck / Math.max(1, state.truck.pileCap)}

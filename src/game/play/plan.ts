@@ -6,7 +6,9 @@ export const PLAN_PUZZLE = { w: 544, h: 966 } as const;
 export const PLAN_FARM = { w: 544, h: 966 } as const;
 
 export const PLAN_ART = {
+  select: "/images/play/plan/jpg-0.jpg",
   scoopPlay: "/images/play/plan/scoop-play.jpg",
+  scoopScreen: "/images/play/plan/jpg-1.jpg",
   puzzlePlay: "/images/play/plan/puzzle-play.jpg",
   farmPlay: "/images/play/plan/farm-play.jpg",
   scoopMain: "/images/play/plan/jpg-2.jpg",

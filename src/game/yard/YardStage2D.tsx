@@ -308,7 +308,7 @@ export function YardStage2D({
         {yard.unlockedRegions.includes("workshop") ? building("workshop", yard.workshopBuilt) : null}
         {yard.unlockedRegions.includes("hangar") ? building("hangar", yard.hangarBuilt) : null}
         <button type="button" className="yk-yard-unit is-patrol" style={{ left: "42%", top: "52%" }} onClick={() => onSelect("excavator")}>
-          <PlayMachine brandId="yanmar" size={92} driving />
+          <PlayMachine brandId="yanmar" size={92} driving working />
         </button>
         {ownedBrandIds
           .filter((id) => id !== "yanmar")
@@ -320,7 +320,7 @@ export function YardStage2D({
               style={{ left: `${58 + (index % 3) * 10}%`, top: `${40 + Math.floor(index / 3) * 8}%` }}
               onClick={() => onSelect(`brand:${id}`)}
             >
-              <PlayMachine brandId={id} size={72} driving />
+              <PlayMachine brandId={id} size={72} driving working />
             </button>
           ))}
         <div className="yk-yard-pile" style={{ left: "46%", top: "64%" }}>

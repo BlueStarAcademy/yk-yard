@@ -405,7 +405,7 @@ export function CastMachine({
   const livePose: CastPose = animate && blinking ? "blink" : pose;
   return (
     <group scale={scale} rotation={[0, 0.38, 0]}>
-      <HeroMachine brandId={brandId} driving={driving || animate} />
+      <HeroMachine brandId={brandId} driving={driving || animate} working={animate || pose === "work"} />
     </group>
   );
 }

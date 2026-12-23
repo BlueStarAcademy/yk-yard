@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { RUNNER_LIMIT_MS, buildRunnerCourse, type RunnerItem } from "@/src/game/play/runner";
 import { FARM_LAYOUT, PLAN_ART, PLAN_FARM, boxStyle } from "@/src/game/play/plan";
 import { PlanPause, PlanSprite, PlanStage } from "./PlanChrome";
+import { PlayCastStage } from "./PlayCastStage";
 import { usePlayClock } from "./usePlayClock";
 
 const HAY_ART = [PLAN_ART.farmHay, PLAN_ART.farmHayB, PLAN_ART.farmHayC];
@@ -131,14 +132,15 @@ export function RunnerGame({
           />
         );
       })}
-      <PlanSprite
-        src={PLAN_ART.farmRig}
-        className="yk-farm-rig"
+      <div
+        className="yk-farm-rig yk-farm-cast"
         style={{
           ...boxStyle(FARM_LAYOUT.rig, PLAN_FARM),
           left: `${rigLeft}%`,
         }}
-      />
+      >
+        <PlayCastStage brandId="johndeere" driving working />
+      </div>
       <span className="yk-sr-only">충돌 {hits}</span>
       <PlanPause paused={paused} onToggle={() => setPaused((value) => !value)} />
     </PlanStage>

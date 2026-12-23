@@ -70,9 +70,9 @@ export function LoginForm() {
   return (
     <main className="yk-keyart mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center gap-4 px-4">
       <div className="yk-login-cast">
-        <BrandCast brandId="yanmar" size={86} driving />
-        <BrandCast brandId="hamm" size={80} delay={0.2} />
-        <BrandCast brandId="johndeere" size={84} driving delay={0.35} />
+        <BrandCast brandId="yanmar" size={86} driving working />
+        <BrandCast brandId="hamm" size={80} working delay={0.2} />
+        <BrandCast brandId="johndeere" size={84} driving working delay={0.35} />
       </div>
       <div className="yk-panel px-5 py-6">
         <BrandLogo className="h-9 w-auto" />

@@ -11,12 +11,15 @@ import {
 } from "@/src/game/play/scoop";
 import { PLAN_ART, PLAN_SCOOP, SCOOP_LAYOUT, boxStyle, scoopOrdinal } from "@/src/game/play/plan";
 import { PlanPause, PlanSprite, PlanStage } from "./PlanChrome";
+import { PlayCastStage } from "./PlayCastStage";
 import { usePlayClock } from "./usePlayClock";
 
 export function ScoopGame({
   onDone,
+  screen = "yard",
 }: {
   onDone: (result: { loads: number; score: number; clearedMs: number; label: string }) => void;
+  screen?: "yard" | "expo";
 }) {
   const [paused, setPaused] = useState(false);
   const { elapsed, elapsedRef, pausedRef } = usePlayClock(paused);
@@ -69,7 +72,11 @@ export function ScoopGame({
 
   function startHold(event: React.PointerEvent<HTMLButtonElement>) {
     if (pausedRef.current || busy.current || done.current || weightsRef.current.length >= SCOOP_COUNT) return;
-    event.currentTarget.setPointerCapture(event.pointerId);
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      /* capture is optional; hold still starts */
+    }
     holdAt.current = elapsedRef.current;
     holdElapsed.current = 0;
     setHolding(true);
@@ -95,20 +102,30 @@ export function ScoopGame({
   }
 
   return (
-    <PlanStage bg={PLAN_ART.scoopPlay} className="yk-plan-scoop">
-      <span className="yk-plan-cover is-scoop-load">적재 {total}kg</span>
+    <PlanStage
+      bg={screen === "expo" ? PLAN_ART.scoopScreen : PLAN_ART.scoopPlay}
+      className={`yk-plan-scoop${screen === "expo" ? " is-expo" : ""}`}
+    >
+      <span className="yk-plan-cover is-scoop-load">{screen === "expo" ? `${total}kg` : `적재 ${total}kg`}</span>
       <span className="yk-plan-cover is-scoop-step">{scoopOrdinal(scoopIndex)}</span>
-      <span className="yk-plan-cover is-scoop-time">{Math.ceil(Math.max(0, SCOOP_LIMIT_MS - elapsed) / 1000)}초</span>
-      <PlanSprite
-        src={PLAN_ART.scoopExcavator}
-        className={`yk-scoop-arm${holding ? " is-hold" : ""}${dumping ? " is-dump" : ""}`}
-        style={boxStyle(SCOOP_LAYOUT.excavator, PLAN_SCOOP)}
-      />
-      <PlanSprite
-        src={PLAN_ART.scoopTruck}
-        className={`yk-scoop-truck${dumping ? " is-dump" : ""}`}
-        style={boxStyle(SCOOP_LAYOUT.truck, PLAN_SCOOP)}
-      />
+      {screen === "yard" ? (
+        <span className="yk-plan-cover is-scoop-time">{Math.ceil(Math.max(0, SCOOP_LIMIT_MS - elapsed) / 1000)}초</span>
+      ) : null}
+      {screen === "yard" ? (
+        <>
+          <div
+            className={`yk-scoop-cast-live${holding ? " is-hold" : ""}${dumping ? " is-dump" : ""}`}
+            style={boxStyle(SCOOP_LAYOUT.excavator, PLAN_SCOOP)}
+          >
+            <PlayCastStage brandId="yanmar" working={holding || dumping} driving={!holding && !dumping} />
+          </div>
+          <PlanSprite
+            src={PLAN_ART.scoopTruck}
+            className={`yk-scoop-truck${dumping ? " is-dump" : ""}`}
+            style={boxStyle(SCOOP_LAYOUT.truck, PLAN_SCOOP)}
+          />
+        </>
+      ) : null}
       <div className="yk-plan-scoop-gauge" aria-hidden>
         <i style={{ width: `${(shownKg / 500) * 100}%` }} />
         <b>{shownKg}kg</b>
@@ -122,7 +139,11 @@ export function ScoopGame({
         aria-label="흙 담기"
         onPointerDown={startHold}
         onPointerUp={endHold}
-        onPointerCancel={endHold}
+        onPointerCancel={() => {
+          if (!holding || busy.current || done.current) return;
+          setHolding(false);
+          setLive(0);
+        }}
       />
       <PlanPause paused={paused} onToggle={() => setPaused((value) => !value)} />
       <span className="yk-sr-only">목표 {SCOOP_TARGET_KG}kg</span>

@@ -9,35 +9,39 @@ import { Glass, Gloss, Lamp, Rubber, Steel } from "../cast/CastMaterials";
 export function HeroFace({ scale = 1 }: { scale?: number }) {
   const left = useRef<Group>(null);
   const right = useRef<Group>(null);
+  const look = useRef<Group>(null);
   useFrame(({ clock }) => {
-    const lid = clock.getElapsedTime() % 3.6 > 3.46 ? 0.28 : 1;
+    const t = clock.getElapsedTime();
+    const phase = t % 3.6;
+    const lid = phase > 3.46 ? 0.12 : phase > 3.38 ? 0.42 : 1;
     if (left.current) left.current.scale.y = lid;
     if (right.current) right.current.scale.y = lid;
+    if (look.current) look.current.rotation.y = Math.sin(t * 0.7) * 0.08;
   });
   return (
-    <group scale={scale}>
+    <group ref={look} scale={scale} name="eyes">
       {([-1, 1] as const).map((side) => (
-        <group key={side} ref={side < 0 ? left : right} position={[side * 0.105, 0.015, 0]}>
-          <mesh scale={[1, 1.18, 0.42]}>
-            <sphereGeometry args={[0.086, 22, 16]} />
+        <group key={side} ref={side < 0 ? left : right} position={[side * 0.125, 0.02, 0]}>
+          <mesh scale={[1, 1.22, 0.46]}>
+            <sphereGeometry args={[0.112, 22, 16]} />
             <meshStandardMaterial color="#ffffff" roughness={0.28} />
           </mesh>
-          <mesh position={[0.008, -0.012, 0.028]} scale={[1, 1.08, 0.5]}>
-            <sphereGeometry args={[0.046, 18, 14]} />
+          <mesh position={[0.01, -0.014, 0.034]} scale={[1, 1.08, 0.5]}>
+            <sphereGeometry args={[0.058, 18, 14]} />
             <meshStandardMaterial color="#2f6fe0" roughness={0.24} />
           </mesh>
-          <mesh position={[0.012, -0.016, 0.046]} scale={[1, 1, 0.45]}>
-            <sphereGeometry args={[0.022, 14, 12]} />
+          <mesh position={[0.014, -0.018, 0.054]} scale={[1, 1, 0.45]}>
+            <sphereGeometry args={[0.028, 14, 12]} />
             <meshStandardMaterial color="#16315f" roughness={0.3} />
           </mesh>
-          <mesh position={[0.02, 0.02, 0.05]}>
-            <sphereGeometry args={[0.014, 10, 10]} />
+          <mesh position={[0.024, 0.024, 0.06]}>
+            <sphereGeometry args={[0.016, 10, 10]} />
             <meshStandardMaterial color="#ffffff" roughness={0.12} />
           </mesh>
         </group>
       ))}
-      <mesh position={[0, -0.078, 0.02]} rotation={[0.1, 0, Math.PI]}>
-        <torusGeometry args={[0.038, 0.007, 8, 16, Math.PI]} />
+      <mesh position={[0, -0.1, 0.024]} rotation={[0.1, 0, Math.PI]}>
+        <torusGeometry args={[0.05, 0.009, 8, 16, Math.PI]} />
         <meshStandardMaterial color="#243044" roughness={0.4} />
       </mesh>
     </group>
@@ -161,25 +165,46 @@ export function HeroTracks({
   length = 1.28,
   gap = 0.42,
   driving = false,
+  drivingRef,
+  turningRef,
+  turnRef,
 }: {
   length?: number;
   gap?: number;
   driving?: boolean;
+  drivingRef?: { current: boolean };
+  turningRef?: { current: boolean };
+  turnRef?: { current: number };
 }) {
   const left = useRef<Group>(null);
   const right = useRef<Group>(null);
+  const rollers = useRef<Group[]>([]);
   useFrame((_, dt) => {
-    const crawl = dt * (driving ? 1.15 : 0.35);
-    for (const belt of [left.current, right.current]) {
+    const moving = drivingRef?.current ?? driving;
+    const turning = turningRef?.current ?? false;
+    const turn = turnRef?.current ?? 0;
+    const base = moving ? 1.2 : turning ? 0.95 : 0.32;
+    const bias = turning ? Math.max(-1, Math.min(1, turn)) * 1.15 : 0;
+    const belts: Array<[Group | null, number]> = [
+      [left.current, 1],
+      [right.current, -1],
+    ];
+    for (const [belt, side] of belts) {
       if (!belt) continue;
+      const crawl = dt * (base - side * bias);
       for (const child of belt.children) {
         child.position.x += crawl;
         if (child.position.x > length * 0.46) child.position.x -= length * 0.92;
+        if (child.position.x < -length * 0.46) child.position.x += length * 0.92;
       }
+    }
+    const spin = dt * (moving ? 6.4 : turning ? 5.2 : 1.4);
+    for (const roller of rollers.current) {
+      if (roller) roller.rotation.z += spin;
     }
   });
   return (
-    <>
+    <group name="tracks">
       {([-gap, gap] as const).map((z, index) => (
         <group key={z} position={[0, 0.18, z]}>
           <RoundedBox args={[length, 0.3, 0.28]} radius={0.13} smoothness={4} castShadow>
@@ -189,7 +214,22 @@ export function HeroTracks({
             <boxGeometry args={[length * 0.72, 0.16, 0.04]} />
             <Steel color="#4b5563" />
           </mesh>
-          <group ref={index === 0 ? left : right}>
+          {([-length * 0.32, 0, length * 0.32] as const).map((x, rollerIndex) => (
+            <group
+              key={x}
+              ref={(node) => {
+                if (node) rollers.current[index * 3 + rollerIndex] = node;
+              }}
+              position={[x, -0.01, z > 0 ? 0.15 : -0.15]}
+              name="sprocket"
+            >
+              <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
+                <cylinderGeometry args={[0.075, 0.075, 0.05, 14]} />
+                <Steel color="#6b7280" />
+              </mesh>
+            </group>
+          ))}
+          <group ref={z > 0 ? left : right} name={z > 0 ? "trackL" : "trackR"}>
             {Array.from({ length: 10 }, (_, i) => {
               const x = -length * 0.42 + (i * length * 0.84) / 9;
               return (
@@ -202,7 +242,7 @@ export function HeroTracks({
           </group>
         </group>
       ))}
-    </>
+    </group>
   );
 }
 
@@ -212,27 +252,31 @@ export function HeroWheel({
   width = 0.16,
   rim = "#f5c518",
   spinRef,
+  steerRef,
 }: {
   position: [number, number, number];
   radius?: number;
   width?: number;
   rim?: string;
   spinRef?: (node: Group | null) => void;
+  steerRef?: (node: Group | null) => void;
 }) {
   return (
-    <group position={position} ref={spinRef}>
-      <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
-        <cylinderGeometry args={[radius, radius, width, 22]} />
-        <Rubber color="#1c2128" />
-      </mesh>
-      <mesh rotation={[Math.PI / 2, 0, 0]}>
-        <cylinderGeometry args={[radius * 0.58, radius * 0.58, width + 0.02, 18]} />
-        <Gloss color={rim} roughness={0.22} metalness={0.28} />
-      </mesh>
-      <mesh rotation={[Math.PI / 2, 0, 0]}>
-        <cylinderGeometry args={[radius * 0.16, radius * 0.16, width + 0.03, 12]} />
-        <Steel color="#6b7280" />
-      </mesh>
+    <group position={position} ref={steerRef} name="steer">
+      <group ref={spinRef} name="wheel">
+        <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
+          <cylinderGeometry args={[radius, radius, width, 22]} />
+          <Rubber color="#1c2128" />
+        </mesh>
+        <mesh rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[radius * 0.58, radius * 0.58, width + 0.02, 18]} />
+          <Gloss color={rim} roughness={0.22} metalness={0.28} />
+        </mesh>
+        <mesh rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[radius * 0.16, radius * 0.16, width + 0.03, 12]} />
+          <Steel color="#6b7280" />
+        </mesh>
+      </group>
     </group>
   );
 }

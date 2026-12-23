@@ -11,24 +11,22 @@ import {
   COLLECTOR_PAD,
   EXCAVATOR_PAD,
   GRAVEL_PAD,
-  HANGAR_LINEUP_SLOTS,
   LOTS,
   OUTER_DISPLAY,
-  OUTER_LINEUP_SLOTS,
   REGION_META,
   SALVAGE_PAD,
   STEEL_PAD,
   TRUCK_PAD,
   type RegionId,
 } from "@/src/lib/layout";
-import { CastMachine } from "@/src/game/models/cast/CastMachines";
-import { GlbBuildingGate } from "@/src/game/models/glb/GlbMachine";
 import {
   HangarBuilding,
   OfficeBuilding,
   WarehouseBuilding,
   WorkshopBuilding,
 } from "../models/Buildings";
+import { CastHit } from "../models/CastSprite";
+import { CuteMachine } from "../models/CuteMachines";
 import {
   DirtPile,
   DumpTruck,
@@ -193,61 +191,169 @@ function buildingBuilt(view: YardView, id: BuildingId) {
   return view.warehouseBuilt;
 }
 
-function patrolPoints(unlocked: string[]) {
-  const points = [
-    { x: EXCAVATOR_PAD.x, z: EXCAVATOR_PAD.z },
-    { x: COLLECTOR_PAD.x - 1.15, z: COLLECTOR_PAD.z + 0.85 },
-    { x: -1.8, z: 2.4 },
-  ];
-  if (unlocked.includes("workshop")) points.push({ x: 1.6, z: 11.4 });
-  if (unlocked.includes("hangar")) points.push({ x: 11.6, z: -1.4 });
-  if (unlocked.includes("outer")) points.push({ x: -11.4, z: -1.6 });
-  return points;
+const BLOCKS = [
+  { x: LOTS.office.x, z: LOTS.office.z, r: 1.85 },
+  { x: LOTS.warehouse.x, z: LOTS.warehouse.z, r: 1.7 },
+  { x: LOTS.workshop.x, z: LOTS.workshop.z, r: 1.8 },
+  { x: LOTS.hangar.x, z: LOTS.hangar.z, r: 1.9 },
+  { x: COLLECTOR_PAD.x, z: COLLECTOR_PAD.z, r: 1.15 },
+  { x: TRUCK_PAD.x, z: TRUCK_PAD.z, r: 1.2 },
+];
+
+function inRegion(x: number, z: number, region: RegionId, inset = 1.15) {
+  const bounds = REGION_META[region].bounds;
+  return x > bounds.minX + inset && x < bounds.maxX - inset && z > bounds.minZ + inset && z < bounds.maxZ - inset;
 }
 
-function MovingExcavator({
+function inCorridor(x: number, z: number, unlocked: string[]) {
+  if (unlocked.includes("workshop") && Math.abs(x) < 2.2 && z > 6.6 && z < 10.2) return true;
+  if (unlocked.includes("hangar") && x > 7.8 && x < 11.2 && Math.abs(z - 0.4) < 2.1) return true;
+  if (unlocked.includes("outer") && x < -7.8 && x > -11.2 && Math.abs(z - 0.4) < 2.1) return true;
+  return false;
+}
+
+function walkable(x: number, z: number, unlocked: string[]) {
+  const open = (["starter", "workshop", "hangar", "outer"] as RegionId[]).some(
+    (region) => unlocked.includes(region) && inRegion(x, z, region),
+  );
+  if (!open && !inCorridor(x, z, unlocked)) return false;
+  return BLOCKS.every((block) => Math.hypot(x - block.x, z - block.z) > block.r);
+}
+
+function pathClear(ax: number, az: number, bx: number, bz: number, unlocked: string[]) {
+  for (let i = 0; i <= 10; i += 1) {
+    const t = i / 10;
+    if (!walkable(ax + (bx - ax) * t, az + (bz - az) * t, unlocked)) return false;
+  }
+  return true;
+}
+
+function pickTarget(unlocked: string[], from: { x: number; z: number }, lane: number) {
+  const regions = (["starter", "workshop", "hangar", "outer"] as RegionId[]).filter((region) => unlocked.includes(region));
+  let fallback: { x: number; z: number } | null = null;
+  for (let attempt = 0; attempt < 24; attempt += 1) {
+    const region = regions[(lane + attempt) % Math.max(1, regions.length)] ?? "starter";
+    const bounds = REGION_META[region].bounds;
+    const x = bounds.minX + 1.4 + Math.random() * Math.max(0.4, bounds.maxX - bounds.minX - 2.8);
+    const z = bounds.minZ + 1.4 + Math.random() * Math.max(0.4, bounds.maxZ - bounds.minZ - 2.8);
+    if (!walkable(x, z, unlocked)) continue;
+    if (Math.hypot(x - from.x, z - from.z) < 1.6) continue;
+    if (pathClear(from.x, from.z, x, z, unlocked)) return { x, z };
+    fallback ??= { x, z };
+  }
+  return fallback ?? { x: from.x, z: from.z };
+}
+
+function steerStep(x: number, z: number, dx: number, dz: number, step: number, unlocked: string[]) {
+  const len = Math.hypot(dx, dz) || 1;
+  const fx = dx / len;
+  const fz = dz / len;
+  const dirs = [
+    [fx, fz],
+    [fx * 0.72 - fz * 0.7, fz * 0.72 + fx * 0.7],
+    [fx * 0.72 + fz * 0.7, fz * 0.72 - fx * 0.7],
+    [-fz, fx],
+    [fz, -fx],
+  ] as const;
+  for (const [sx, sz] of dirs) {
+    const nx = x + sx * step;
+    const nz = z + sz * step;
+    if (walkable(nx, nz, unlocked)) return { x: nx, z: nz, hx: sx, hz: sz };
+  }
+  return null;
+}
+
+function WalkingCast({
+  brandId,
+  lane,
   unlockedRegions,
   scale,
-  level,
   working,
+  selectId,
   onSelect,
   draggedRef,
 }: {
+  brandId: string;
+  lane: number;
   unlockedRegions: string[];
   scale: number;
-  level: number;
   working: boolean;
+  selectId: SelectTarget;
   onSelect: (id: SelectTarget) => void;
   draggedRef: MutableRefObject<boolean>;
 }) {
   const group = useRef<Group>(null);
-  const pos = useRef({ x: EXCAVATOR_PAD.x, z: EXCAVATOR_PAD.z });
-  const heading = useRef(0);
-  const index = useRef(0);
-  const wait = useRef(0);
-  const points = useMemo(() => patrolPoints(unlockedRegions), [unlockedRegions]);
+  const start = useMemo(() => {
+    const homes = [
+      { x: 0.2, z: 0.3 },
+      { x: -1.1, z: -4.8 },
+      { x: 5.8, z: -3.4 },
+      { x: -6.4, z: 1.6 },
+      { x: 1.2, z: 5.6 },
+      { x: -6.6, z: -5.2 },
+      { x: 6.6, z: 0.8 },
+      { x: -1.8, z: 6.1 },
+    ];
+    const home = homes[lane % homes.length] ?? EXCAVATOR_PAD;
+    return walkable(home.x, home.z, unlockedRegions) ? home : EXCAVATOR_PAD;
+  }, [unlockedRegions, lane]);
+  const pos = useRef({ x: start.x, z: start.z });
+  const target = useRef(pickTarget(unlockedRegions, start, lane));
+  const heading = useRef(lane * 0.7);
+  const wait = useRef(lane * 0.25);
+  const moving = useRef(false);
+  const turning = useRef(false);
+  const turnAmt = useRef(0);
+  const busy = useRef(working);
+  busy.current = working;
 
   useFrame((_, dt) => {
     const node = group.current;
     if (!node) return;
-    const target = points[index.current % points.length] ?? points[0];
-    const dx = target.x - pos.current.x;
-    const dz = target.z - pos.current.z;
+    const dx = target.current.x - pos.current.x;
+    const dz = target.current.z - pos.current.z;
     const dist = Math.hypot(dx, dz);
+    turning.current = false;
+    turnAmt.current = 0;
     if (wait.current > 0) {
       wait.current -= dt;
-    } else if (dist < 0.12) {
-      wait.current = 1.5;
-      index.current = (index.current + 1) % points.length;
+      moving.current = false;
+    } else if (dist < 0.16) {
+      wait.current = 0.7 + (lane % 3) * 0.2;
+      target.current = pickTarget(unlockedRegions, pos.current, lane + Math.floor(Math.random() * 4));
+      moving.current = false;
     } else {
-      const step = Math.min(dist, 1.15 * dt);
-      pos.current.x += (dx / dist) * step;
-      pos.current.z += (dz / dist) * step;
       const want = -Math.atan2(dz, dx);
       let diff = want - heading.current;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      heading.current += diff * Math.min(1, dt * 4);
+      heading.current += diff * Math.min(1, dt * 3.6);
+      const aligned = Math.abs(diff) < 0.95;
+      turnAmt.current = Math.max(-1, Math.min(1, diff / 0.95));
+      if (aligned) {
+        const speed = (brandId === "yanmar" ? 1.22 : 1.05) * (working ? 1.12 : 1);
+        const step = Math.min(dist, speed * dt);
+        const next = steerStep(pos.current.x, pos.current.z, dx, dz, step, unlockedRegions);
+        if (next) {
+          pos.current.x = next.x;
+          pos.current.z = next.z;
+          const travel = -Math.atan2(next.hz, next.hx);
+          let turn = travel - heading.current;
+          while (turn > Math.PI) turn -= Math.PI * 2;
+          while (turn < -Math.PI) turn += Math.PI * 2;
+          heading.current += turn * Math.min(1, dt * 4.2);
+          moving.current = true;
+          turning.current = Math.abs(turn) > 0.12;
+          if (turning.current) turnAmt.current = Math.max(-1, Math.min(1, turn / 0.6));
+        } else {
+          wait.current = 0.35;
+          target.current = pickTarget(unlockedRegions, pos.current, lane + 1);
+          moving.current = false;
+        }
+      } else {
+        moving.current = false;
+        turning.current = true;
+      }
     }
     node.position.set(pos.current.x, 0, pos.current.z);
     node.rotation.y = heading.current;
@@ -256,23 +362,24 @@ function MovingExcavator({
   return (
     <group
       ref={group}
-      position={[EXCAVATOR_PAD.x, 0, EXCAVATOR_PAD.z]}
+      position={[start.x, 0, start.z]}
       onClick={(event) => {
         event.stopPropagation();
         if (draggedRef.current) return;
-        onSelect("excavator");
+        onSelect(selectId);
       }}
     >
-      <mesh position={[0, 0.55, 0]}>
-        <boxGeometry args={[1.5, 1.1, 1.4]} />
-        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
-      </mesh>
-      <group scale={0.86 * scale} position={[0, 0.02, 0]}>
-        <CastMachine brandId="yanmar" animate driving={working || true} />
+      <group scale={(brandId === "yanmar" ? 1.72 : 1.58) * scale}>
+        <CastHit height={brandId === "manitou" || brandId === "yanmar" ? 2.3 : 1.9} />
       </group>
-      <CanvasHtml position={[0, 1.35, 0]} center pointerEvents="none">
-        <span className="yk-cast-label">{`얀마 Lv${level}`}</span>
-      </CanvasHtml>
+      <CuteMachine
+        brandId={brandId}
+        drivingRef={moving}
+        turningRef={turning}
+        turnRef={turnAmt}
+        workingRef={busy}
+        scale={(brandId === "yanmar" ? 1.72 : 1.58) * scale}
+      />
     </group>
   );
 }
@@ -322,30 +429,10 @@ function LotBuilding({
         <EmptyLot highlight={nextBuild === id || highlightLot === id} />
       ) : null}
       {constructing || upgrading ? <Scaffolding /> : null}
-      {built ? (
-        <>
-          <mesh position={[0, 0.7, 0]}>
-            <boxGeometry args={[2.2, 1.4, 2]} />
-            <meshBasicMaterial transparent opacity={0} depthWrite={false} />
-          </mesh>
-          <group scale={0.92 + Math.min(level, 6) * 0.012}>
-            <GlbBuildingGate
-              kind={id}
-              fallback={
-                id === "office" ? (
-                  <OfficeBuilding level={level} />
-                ) : id === "hangar" ? (
-                  <HangarBuilding level={level} />
-                ) : id === "workshop" ? (
-                  <WorkshopBuilding level={level} />
-                ) : (
-                  <WarehouseBuilding level={level} />
-                )
-              }
-            />
-          </group>
-        </>
-      ) : null}
+      {built && id === "office" ? <OfficeBuilding level={level} /> : null}
+      {built && id === "hangar" ? <HangarBuilding level={level} /> : null}
+      {built && id === "workshop" ? <WorkshopBuilding level={level} /> : null}
+      {built && id === "warehouse" ? <WarehouseBuilding level={level} /> : null}
     </group>
   );
 }
@@ -400,6 +487,10 @@ export function YardCanvas({
   const draggedRef = useRef(false);
   const hangarOk = yard.hangarBuilt;
   const scale = excavatorScale(yard.hangarLevel, yard.excavatorLevel, hangarOk);
+  const walkers = useMemo(() => {
+    const ids = ownedBrandIds.includes("yanmar") ? ownedBrandIds : ["yanmar", ...ownedBrandIds];
+    return [...ids].sort((a, b) => (a === "yanmar" ? -1 : b === "yanmar" ? 1 : 0));
+  }, [ownedBrandIds]);
 
   return (
     <CanvasOverlay>
@@ -440,14 +531,25 @@ export function YardCanvas({
           />
         );
       })}
-      <MovingExcavator
-        unlockedRegions={yard.unlockedRegions}
-        scale={scale}
-        level={yard.excavatorLevel}
-        working={Boolean(yard.upgrades.excavator) || idleFill > 0.08}
-        onSelect={onSelect}
-        draggedRef={draggedRef}
-      />
+      <>
+        {walkers.map((brandId, lane) => (
+          <WalkingCast
+            key={brandId}
+            brandId={brandId}
+            lane={lane}
+            unlockedRegions={yard.unlockedRegions}
+            scale={brandId === "yanmar" ? scale : 1}
+            working={
+              brandId === "yanmar"
+                ? Boolean(yard.upgrades.excavator) || idleFill > 0.02
+                : true
+            }
+            selectId={brandId === "yanmar" ? "excavator" : `brand:${brandId}`}
+            onSelect={onSelect}
+            draggedRef={draggedRef}
+          />
+        ))}
+      </>
       <group
         position={[COLLECTOR_PAD.x, 0, COLLECTOR_PAD.z]}
         onClick={(event) => {
@@ -542,87 +644,11 @@ export function YardCanvas({
           ) : null}
         </group>
       ) : null}
-      {!yard.unlockedRegions.includes("hangar")
-        ? ownedBrandIds
-            .filter((brandId) => brandId !== "yanmar")
-            .map((brandId, index) => {
-              const slot = { x: -1.6 + index * 1.7, z: 4.4 };
-              return (
-                <group
-                  key={`starter-${brandId}`}
-                  position={[slot.x, 0, slot.z]}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    if (draggedRef.current) return;
-                    onSelect(`brand:${brandId}`);
-                  }}
-                >
-                  <mesh position={[0, 0.5, 0]}>
-                    <boxGeometry args={[1.4, 1, 1.3]} />
-                    <meshBasicMaterial transparent opacity={0} depthWrite={false} />
-                  </mesh>
-                  <group scale={0.62} position={[0, 0.02, 0]}>
-                    <CastMachine brandId={brandId} animate driving />
-                  </group>
-                </group>
-              );
-            })
-        : null}
-      {yard.unlockedRegions.includes("hangar")
-        ? ownedBrandIds
-            .filter((brandId) => brandId !== "yanmar")
-            .map((brandId, index) => {
-              const slot = HANGAR_LINEUP_SLOTS[index];
-              if (!slot) return null;
-              return (
-                <group
-                  key={`hangar-${brandId}`}
-                  position={[slot.x, 0, slot.z]}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    if (draggedRef.current) return;
-                    onSelect(`brand:${brandId}`);
-                  }}
-                >
-                  <mesh position={[0, 0.5, 0]}>
-                    <boxGeometry args={[1.4, 1, 1.3]} />
-                    <meshBasicMaterial transparent opacity={0} depthWrite={false} />
-                  </mesh>
-                  <group scale={0.64} position={[0, 0.02, 0]}>
-                    <CastMachine brandId={brandId} animate driving />
-                  </group>
-                </group>
-              );
-            })
-        : null}
       {yard.unlockedRegions.includes("outer") ? (
         <>
-          <group position={[OUTER_DISPLAY.x, 0, OUTER_DISPLAY.z]} scale={0.88}>
-            <GlbBuildingGate kind="hangar" fallback={<HangarBuilding level={1} />} />
+          <group position={[OUTER_DISPLAY.x, 0, OUTER_DISPLAY.z]}>
+            <HangarBuilding level={Math.max(2, yard.hangarLevel)} />
           </group>
-          {ownedBrandIds.map((brandId, index) => {
-            const slot = OUTER_LINEUP_SLOTS[index];
-            if (!slot) return null;
-            return (
-              <group
-                key={`outer-${brandId}`}
-                position={[slot.x, 0, slot.z]}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  if (draggedRef.current) return;
-                  onSelect(`brand:${brandId}`);
-                }}
-              >
-                <mesh position={[0, 0.5, 0]}>
-                  <boxGeometry args={[1.4, 1, 1.3]} />
-                  <meshBasicMaterial transparent opacity={0} depthWrite={false} />
-                </mesh>
-                <group scale={0.64} position={[0, 0.02, 0]}>
-                  <CastMachine brandId={brandId} animate driving />
-                </group>
-              </group>
-            );
-          })}
           <group
             position={[SALVAGE_PAD.x, 0, SALVAGE_PAD.z]}
             onClick={(event) => {

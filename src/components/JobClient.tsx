@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { JOBS, jobDispatch, type JobDispatch, type JobId } from "@/src/lib/balance";
 import type { Cost } from "@/src/lib/materials";
 import { JOB_MAIN_ART, MODE_PLAY_ART } from "@/src/game/play/plan";
@@ -20,52 +20,109 @@ type FinishResult = {
   clearedMs?: number;
 };
 
-type Phase = "main" | "how" | "count" | "play" | "result";
+type StartPayload = {
+  sessionId: string;
+  dispatch: JobDispatch;
+};
 
-export function JobClient({ jobId }: { jobId: JobId }) {
-  const router = useRouter();
-  const job = JOBS[jobId];
-  const [phase, setPhase] = useState<Phase>("main");
-  const [count, setCount] = useState(3);
-  const [sessionId, setSessionId] = useState<string | null>(null);
-  const [, setDispatch] = useState<JobDispatch>(() => jobDispatch(jobId, ["yanmar"]));
-  const [startError, setStartError] = useState("");
-  const [result, setResult] = useState<(FinishResult & { label: string; score: number }) | null>(null);
+type Phase = "boot" | "count" | "play" | "result";
 
-  async function begin() {
-    setStartError("");
+let inflightStart: { jobId: JobId; promise: Promise<StartPayload> } | null = null;
+let recentStart: { jobId: JobId; at: number; payload: StartPayload } | null = null;
+
+async function requestJobStart(jobId: JobId): Promise<StartPayload> {
+  if (recentStart && recentStart.jobId === jobId && Date.now() - recentStart.at < 2000) {
+    return recentStart.payload;
+  }
+  if (inflightStart?.jobId === jobId) return inflightStart.promise;
+
+  const promise = (async () => {
     const yardRes = await fetch("/api/yard");
     if (yardRes.status === 401) {
-      router.push("/login");
-      return;
+      throw new Error("login");
     }
     const yard = (await yardRes.json()) as {
       jobs?: Array<{ id: JobId; dispatch?: JobDispatch }>;
       machines?: Array<{ brandId: string }>;
     };
     const owned = (yard.machines ?? []).map((machine) => machine.brandId);
-    setDispatch(yard.jobs?.find((item) => item.id === jobId)?.dispatch ?? jobDispatch(jobId, owned.length ? owned : ["yanmar"]));
+    const fallback =
+      yard.jobs?.find((item) => item.id === jobId)?.dispatch ??
+      jobDispatch(jobId, owned.length ? owned : ["yanmar"]);
     const startRes = await fetch("/api/jobs/start", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ jobId }),
     });
-    const start = (await startRes.json()) as { sessionId?: string; dispatch?: JobDispatch; error?: string };
+    const start = (await startRes.json()) as {
+      sessionId?: string;
+      dispatch?: JobDispatch;
+      error?: string;
+    };
     if (!startRes.ok || !start.sessionId) {
-      setStartError(start.error ?? "현장을 시작할 수 없습니다.");
-      return;
+      throw new Error(start.error ?? "현장을 시작할 수 없습니다.");
     }
-    if (start.dispatch) setDispatch(start.dispatch);
-    setSessionId(start.sessionId);
-    setPhase("count");
-    setCount(3);
-    window.setTimeout(() => setCount(2), 1000);
-    window.setTimeout(() => setCount(1), 2000);
-    window.setTimeout(() => setPhase("play"), 3000);
+    const payload = { sessionId: start.sessionId, dispatch: start.dispatch ?? fallback };
+    recentStart = { jobId, at: Date.now(), payload };
+    return payload;
+  })();
+
+  inflightStart = { jobId, promise };
+  try {
+    return await promise;
+  } finally {
+    if (inflightStart?.promise === promise) inflightStart = null;
   }
+}
+
+export function JobClient({ jobId }: { jobId: JobId }) {
+  const router = useRouter();
+  const job = JOBS[jobId];
+  const [phase, setPhase] = useState<Phase>("boot");
+  const [count, setCount] = useState(3);
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [startError, setStartError] = useState("");
+  const [result, setResult] = useState<(FinishResult & { label: string; score: number }) | null>(null);
+  const timers = useRef<number[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function begin() {
+      setStartError("");
+      try {
+        const start = await requestJobStart(jobId);
+        if (cancelled) return;
+        setSessionId(start.sessionId);
+        setPhase("count");
+        setCount(3);
+        timers.current.forEach((timer) => window.clearTimeout(timer));
+        timers.current = [
+          window.setTimeout(() => setCount(2), 1000),
+          window.setTimeout(() => setCount(1), 2000),
+          window.setTimeout(() => setPhase("play"), 3000),
+        ];
+      } catch (error) {
+        if (cancelled) return;
+        if (error instanceof Error && error.message === "login") {
+          router.push("/login");
+          return;
+        }
+        setStartError(error instanceof Error ? error.message : "현장을 시작할 수 없습니다.");
+      }
+    }
+
+    void begin();
+    return () => {
+      cancelled = true;
+      timers.current.forEach((timer) => window.clearTimeout(timer));
+      timers.current = [];
+    };
+  }, [jobId, router]);
 
   async function finish(payload: { loads: number; score: number; clearedMs: number; label: string }) {
     if (!sessionId) return;
+    recentStart = null;
     const res = await fetch("/api/jobs/finish", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -84,29 +141,22 @@ export function JobClient({ jobId }: { jobId: JobId }) {
 
   return (
     <main className="yk-play-shell yk-plan-shell mx-auto h-dvh w-full max-w-md overflow-hidden">
-      {phase === "main" || phase === "how" ? (
-        <PlanStage bg={JOB_MAIN_ART[jobId]} className="yk-plan-main">
-          <button type="button" className="yk-plan-hit is-main-start" aria-label="게임 시작" onClick={() => void begin()} />
-          <Link href="/ranking" className="yk-plan-hit is-main-rank" aria-label="랭킹" />
-          <button type="button" className="yk-plan-hit is-main-how" aria-label="게임 방법" onClick={() => setPhase("how")} />
-          <Link href="/yard" className="yk-plan-hit is-main-yard" aria-label="게임 선택" />
-          {startError ? <p className="yk-plan-cover is-main-error">{startError}</p> : null}
+      {phase === "boot" ? (
+        <PlanStage bg={MODE_PLAY_ART[job.mode]} className="yk-plan-count">
+          {startError ? (
+            <div className="yk-plan-result">
+              <p className="yk-play-kicker">현장</p>
+              <h1>{startError}</h1>
+              <Link href="/yard" className="yk-play-action is-sub">
+                게임 선택
+              </Link>
+            </div>
+          ) : (
+            <div className="yk-play-count">
+              <strong>준비</strong>
+            </div>
+          )}
         </PlanStage>
-      ) : null}
-
-      {phase === "how" ? (
-        <div className="yk-play-modal">
-          <div className="yk-panel px-4 py-4">
-            <h2 className="text-xl font-black">게임 방법</h2>
-            <p className="mt-2 text-sm font-bold">{job.hint}</p>
-            <button type="button" className="yk-play-action mt-3" onClick={() => void begin()}>
-              시작
-            </button>
-            <button type="button" className="yk-play-action is-sub mt-2" onClick={() => setPhase("main")}>
-              닫기
-            </button>
-          </div>
-        </div>
       ) : null}
 
       {phase === "count" ? (

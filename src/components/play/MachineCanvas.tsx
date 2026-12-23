@@ -2,6 +2,7 @@
 
 import { PerspectiveCamera, View } from "@react-three/drei";
 import { HeroMachine } from "@/src/game/models/hero/HeroMachines";
+import { trialYaw } from "@/src/game/models/trial/trialModels";
 import { MachineStageHost, useMachineStage } from "./MachineStage";
 
 export const MACHINE_SHOT = {
@@ -12,12 +13,12 @@ export const MACHINE_SHOT = {
 };
 
 export function machineYaw(brandId: string) {
-  return brandId === "johndeere" ? -0.92 : 0.55;
+  return trialYaw(brandId) + 1.52;
 }
 
-function ShotRig({ brandId, driving }: { brandId: string; driving: boolean }) {
+function ShotRig({ brandId, driving, working }: { brandId: string; driving: boolean; working: boolean }) {
   const wide = brandId === "manitou" || brandId === "wirtgen" || brandId === "kleemann" || brandId === "yanmar";
-  const pull = wide ? 1.18 : 1;
+  const pull = wide ? 1.28 : 1.12;
   const position: [number, number, number] = [
     MACHINE_SHOT.position[0] * pull,
     MACHINE_SHOT.position[1] * pull,
@@ -36,7 +37,7 @@ function ShotRig({ brandId, driving }: { brandId: string; driving: boolean }) {
       <directionalLight position={[-2.6, 2.2, -1.8]} intensity={0.42} color="#dbeafe" />
       <ambientLight intensity={0.4} />
       <group position={MACHINE_SHOT.group} rotation={[0, machineYaw(brandId), 0]}>
-        <HeroMachine brandId={brandId} driving={driving} />
+        <HeroMachine brandId={brandId} driving={driving} working={working} />
       </group>
     </>
   );
@@ -46,11 +47,13 @@ export function MachineCanvas({
   brandId,
   size,
   driving = false,
+  working = false,
   label,
 }: {
   brandId: string;
   size: number;
   driving?: boolean;
+  working?: boolean;
   label?: string;
 }) {
   useMachineStage();
@@ -59,10 +62,10 @@ export function MachineCanvas({
       <MachineStageHost />
       <div role="img" aria-label={label ?? brandId}>
         <View
-          className={`yk-play-machine yk-machine-canvas${driving ? " is-driving" : ""}`}
+          className={`yk-play-machine yk-machine-canvas${driving ? " is-driving" : ""}${working ? " is-working" : ""}`}
           style={{ width: size, height: size }}
         >
-          <ShotRig brandId={brandId} driving={driving} />
+          <ShotRig brandId={brandId} driving={driving} working={working || driving} />
         </View>
       </div>
     </>

@@ -1,17 +1,40 @@
-"use client";
+import QRCode from "qrcode";
 
-import Link from "next/link";
+const LANDING_LINKS = [
+  {
+    title: "행사용",
+    href: "https://ykyard.up.railway.app/play",
+  },
+  {
+    title: "YK타워디펜스",
+    href: "https://ykyard.up.railway.app/login",
+  },
+] as const;
 
-export function LandingHero() {
+export async function LandingHero() {
+  const cards = await Promise.all(
+    LANDING_LINKS.map(async (item) => ({
+      ...item,
+      qr: await QRCode.toDataURL(item.href, {
+        errorCorrectionLevel: "M",
+        margin: 1,
+        width: 320,
+        color: { dark: "#1f2937", light: "#ffffff" },
+      }),
+    })),
+  );
+
   return (
-    <main className="yk-keyart-live mx-auto min-h-dvh w-full max-w-md">
-      <img src="/images/play/keyart.png" alt="YK건기 브랜드 캐주얼 게임" />
-      <Link href="/login" className="yk-keyart-hit is-start" aria-label="게임 시작" />
-      <Link href="/ranking" className="yk-keyart-hit is-rank" aria-label="월간 랭킹" />
-      <a href="#event" className="yk-keyart-hit is-event" aria-label="이벤트 안내" />
-      <section className="yk-keyart-info" id="event">
-        <p>행사 안내는 기지 메뉴에서 확인할 수 있습니다. 미니게임은 로그인 뒤 현장에서 플레이합니다.</p>
-      </section>
+    <main className="yk-qr-landing">
+      {cards.map((card) => (
+        <section key={card.href} className="yk-qr-card">
+          <h1>{card.title}</h1>
+          <a href={card.href}>{card.href}</a>
+          <a href={card.href} className="yk-qr-code" aria-label={`${card.title} QR코드`}>
+            <img src={card.qr} alt={`${card.title} QR코드`} width={240} height={240} />
+          </a>
+        </section>
+      ))}
     </main>
   );
 }

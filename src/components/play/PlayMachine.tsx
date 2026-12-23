@@ -18,11 +18,13 @@ export function PlayMachine({
   brandId,
   size = 120,
   driving = false,
+  working = false,
   label,
 }: {
   brandId: string;
   size?: number;
   driving?: boolean;
+  working?: boolean;
   label?: string;
 }) {
   const flat = FLAT[brandId];
@@ -38,5 +40,5 @@ export function PlayMachine({
       />
     );
   }
-  return <MachineCanvas brandId={brandId} size={size} driving={driving} label={label} />;
+  return <MachineCanvas brandId={brandId} size={size} driving={driving} working={working} label={label} />;
 }

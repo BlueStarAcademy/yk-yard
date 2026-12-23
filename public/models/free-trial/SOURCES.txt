@@ -1,0 +1,48 @@
+Free-trial 3D models (CC0). Recolored locally toward cast-art colors while keeping the original shading. Cute eyes and mouth are baked into the GLB facing each machine's front. Yanmar, the tractor, Manitou, Vogele, Wirtgen, Kleemann, Hamm, and Gehl are rebuilt locally because the downloaded meshes could not match the original look.
+
+- cute-yanmar-excavator.glb
+  source: public/models/yanmar.glb, the project cute excavator built by scripts/build-models.mjs
+  note: compact project form kept; cab roof painted black, arm painted red, eyebrow lids removed
+  license: original project mesh
+
+- cute-johndeere-tractor.glb
+  source: rebuilt in scripts/build-free-trial-cast.mjs to match the original cab tractor
+  note: the mint.gg cartoon farm tractor has no glass cab and keeps a hood face, so it was not used
+  license: original project mesh
+
+- cute-dump-truck.glb
+  source: https://mint.gg/free-3d-models/cartoon-dump-truck
+  download: https://mint.gg/free-3d-models/download/cartoon-dump-truck.glb
+  license: CC0 1.0
+
+- cute-hamm-roller.glb
+  source: rebuilt in scripts/build-free-trial-cast.mjs to match the Hamm cast art
+  note: the mint.gg road roller kept painted opaque windows even after the deep orange repaint
+  license: original project mesh
+
+- cute-manitou-telehandler.glb
+  source: rebuilt in scripts/build-free-trial-cast.mjs to match the original telehandler
+  note: the mint.gg telescopic handler has a body-colored boom, gray forks, and a closed cab
+  license: original project mesh
+
+- cute-voegle-paver.glb
+  source: rebuilt in scripts/build-free-trial-cast.mjs from the earlier clean teal paver with a wide low hopper
+  note: later wrap passes warped the teal body, so the preview restores that earlier hopper version
+  license: original project mesh
+
+- cute-gehl-skid.glb
+  source: rebuilt in scripts/build-free-trial-cast.mjs to keep the compact skid-steer form with separate solid parts
+  note: the mint.gg skid-steer loader kept smeared cab-side and name decals, and yellow wheel paint would not stay on the rims
+  license: original project mesh
+
+- cute-wirtgen-planer.glb
+  source: rebuilt in scripts/build-free-trial-cast.mjs to match the original white milling machine
+  note: the kernelcad cold planer stayed a gray CAD miller without the original cab windshield eyes or conveyor look
+  license: original project mesh
+
+- cute-kleemann-crusher.glb
+  source: rebuilt in scripts/build-free-trial-cast.mjs to match the original blue tracked crusher
+  note: the downloaded jaw crusher had no hopper-and-conveyor silhouette of the original
+  license: original project mesh
+
+Original unmodified downloads are in ./original/.

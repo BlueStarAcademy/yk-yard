@@ -19,6 +19,7 @@ import {
   type PuzzlePiece,
 } from "@/src/game/play/puzzle";
 import { PlanPause, PlanStage } from "./PlanChrome";
+import { PlayCastStage } from "./PlayCastStage";
 import { usePlayClock } from "./usePlayClock";
 
 export function PuzzleGame({
@@ -156,12 +157,16 @@ export function PuzzleGame({
               apply(piece.id, delta === 0 ? (cell > 0 ? 1 : -1) : delta);
             }}
           >
-            <img
-              className={`yk-plan-sprite${rotate ? " is-rot" : ""}`}
-              src={sprite.src}
-              alt=""
-              draggable={false}
-            />
+            {piece.service || piece.brandId === "van" ? (
+              <img
+                className={`yk-plan-sprite${rotate ? " is-rot" : ""}`}
+                src={sprite.src}
+                alt=""
+                draggable={false}
+              />
+            ) : (
+              <PlayCastStage brandId={piece.brandId} working driving={piece.dir === "h"} className="yk-puzzle-cast" />
+            )}
           </button>
         );
       })}

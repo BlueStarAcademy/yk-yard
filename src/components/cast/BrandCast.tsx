@@ -19,14 +19,16 @@ export function BrandCast({
   brandId,
   size = 96,
   driving = false,
+  working = false,
   label,
 }: {
   brandId: string;
   size?: number;
   moving?: boolean;
   driving?: boolean;
+  working?: boolean;
   label?: string;
   delay?: number;
 }) {
-  return <PlayMachine brandId={brandId} size={size} driving={driving} label={label} />;
+  return <PlayMachine brandId={brandId} size={size} driving={driving} working={working} label={label} />;
 }

@@ -3,8 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "YK BASE | YK건기",
-  description:
-    "YK건기 브랜드 장비로 기지를 키우는 한손 캐주얼 게임. 얀마 굴착기부터 YK건기 라인업을 만나보세요.",
+  description: "행사용과 YK타워디펜스 바로가기",
 };
 
 export const viewport: Viewport = {

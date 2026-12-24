@@ -306,7 +306,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
     window.sessionStorage.removeItem("yk-defense-session");
     setResult(data);
     if (navigate && data.error) {
-      router.push("/yard");
+      router.replace("/yard");
     }
   }, [router]);
 
@@ -1106,7 +1106,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
             className="yk-btn text-xs"
             onClick={() => {
               if (!sessionId.current && !battle) {
-                router.push("/yard");
+                router.replace("/yard");
                 return;
               }
               setLeaveConfirm(true);
@@ -1282,7 +1282,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
           <div className="yk-panel w-full px-5 py-5">
             <h2 className="text-2xl font-black">출동 실패</h2>
             <p className="mt-2 text-sm">{error}</p>
-            <Link href="/yard" className="yk-btn mt-4 flex items-center justify-center">
+            <Link href="/yard" replace className="yk-btn mt-4 flex items-center justify-center">
               기지로 돌아가기
             </Link>
           </div>
@@ -1339,7 +1339,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
             <Link href="/ranking" className="yk-btn mt-3 flex items-center justify-center">
               랭킹 보기
             </Link>
-            <Link href="/yard" className="yk-btn mt-2 flex items-center justify-center">
+            <Link href="/yard" replace className="yk-btn mt-2 flex items-center justify-center">
               기지로 돌아가기
             </Link>
           </div>

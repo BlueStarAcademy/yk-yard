@@ -170,8 +170,8 @@ body {
   display: flex;
   align-items: center;
   gap: 4px;
-  min-width: 64px;
-  min-height: 36px;
+  min-width: 88px;
+  min-height: 48px;
   padding: 3px 8px 3px 4px;
   border: 2px solid #1f2937;
   border-radius: 999px;
@@ -183,6 +183,7 @@ body {
   pointer-events: auto;
   touch-action: manipulation;
   user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .yk-harvest:active {
@@ -6039,12 +6040,13 @@ body:has(.yk-login) {
 .yk-harvest {
   position: relative;
   display: grid;
-  grid-template-columns: 24px auto;
+  grid-template-columns: 28px auto;
   align-items: center;
-  column-gap: 4px;
-  min-width: 72px;
-  min-height: 34px;
-  padding: 3px 8px 8px 4px;
+  column-gap: 6px;
+  min-width: 96px;
+  min-height: 48px;
+  padding: 6px 12px 10px 8px;
+  touch-action: manipulation;
   border: 1px solid rgba(243, 212, 138, 0.72);
   border-radius: 12px;
   background: rgba(36, 24, 12, 0.36);
@@ -6090,10 +6092,11 @@ body:has(.yk-login) {
 
 .yk-harvest-icon {
   display: block;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   object-fit: contain;
   filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
+  pointer-events: none;
 }
 
 .yk-harvest-copy {

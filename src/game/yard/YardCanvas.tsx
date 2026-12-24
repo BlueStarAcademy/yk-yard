@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, memo, useMemo, useRef, type MutableRefObject, type PointerEvent } from "react";
+import { Suspense, memo, useMemo, useRef, type MutableRefObject } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import type { Group } from "three";
 import { BUILDING_IDS, BUILDING_META, excavatorScale, isWarehouseId, type BuildingId } from "@/src/lib/balance";
@@ -102,7 +102,6 @@ function HarvestBadge({
   offsetX = 0,
   offsetZ = 0,
   kind,
-  draggedRef,
   onHarvest,
 }: {
   amount: number;
@@ -112,29 +111,45 @@ function HarvestBadge({
   offsetX?: number;
   offsetZ?: number;
   kind: CollectKind;
-  draggedRef: MutableRefObject<boolean>;
   onHarvest: (kind: CollectKind) => void;
 }) {
   const shown = shownHarvest(amount, cap);
   const ratio = shown / Math.max(1, cap);
   const tone = ratio >= 1 ? " is-full" : ratio >= 0.7 ? " is-high" : "";
 
-  function collect(event: PointerEvent<HTMLButtonElement> | { stopPropagation: () => void }) {
-    event.stopPropagation();
-    if (draggedRef.current) return;
+  const pressRef = useRef<{ id: number; x: number; y: number } | null>(null);
+
+  function collect() {
     onHarvest(kind);
   }
 
   return (
-    <CanvasHtml position={[offsetX, height, offsetZ]} center pointerEvents="none">
+    <CanvasHtml position={[offsetX, height, offsetZ]} center>
       <div className="yk-harvest-anchor">
         {shown > 0 ? (
           <button
             type="button"
             className={`yk-harvest${tone}`}
             aria-label={`${label} 수거 ${shown}/${Math.max(1, cap)}`}
-            onPointerDown={(event) => event.stopPropagation()}
-            onClick={(event) => collect(event)}
+            onPointerDown={(event) => {
+              event.stopPropagation();
+              pressRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+            }}
+            onPointerUp={(event) => {
+              event.stopPropagation();
+              const press = pressRef.current;
+              pressRef.current = null;
+              if (!press || press.id !== event.pointerId) return;
+              if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 18) return;
+              collect();
+            }}
+            onPointerCancel={() => {
+              pressRef.current = null;
+            }}
+            onClick={(event) => {
+              event.stopPropagation();
+              if (event.detail === 0) collect();
+            }}
           >
             <img
               className="yk-harvest-icon"
@@ -166,6 +181,48 @@ function HarvestBadge({
         ) : null}
       </div>
     </CanvasHtml>
+  );
+}
+
+function TruckCueButton({
+  label,
+  away,
+  onSelect,
+}: {
+  label: string;
+  away: boolean;
+  onSelect: () => void;
+}) {
+  const pressRef = useRef<{ id: number; x: number; y: number } | null>(null);
+
+  return (
+    <button
+      type="button"
+      className={`yk-harvest yk-truck-cue${away ? " is-away" : ""}`}
+      aria-label={`트럭 ${label}`}
+      onPointerDown={(event) => {
+        event.stopPropagation();
+        pressRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+      }}
+      onPointerUp={(event) => {
+        event.stopPropagation();
+        const press = pressRef.current;
+        pressRef.current = null;
+        if (!press || press.id !== event.pointerId) return;
+        if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 18) return;
+        onSelect();
+      }}
+      onPointerCancel={() => {
+        pressRef.current = null;
+      }}
+      onClick={(event) => {
+        event.stopPropagation();
+        if (event.detail === 0) onSelect();
+      }}
+    >
+      <img className="yk-harvest-icon" src="/images/ui/icon-truck.webp" alt="" width={28} height={28} />
+      <strong>{label}</strong>
+    </button>
   );
 }
 
@@ -663,11 +720,10 @@ export const YardCanvas = memo(function YardCanvas({
             amount={harvest.dirt.amount}
             cap={harvest.dirt.cap}
             label="흙"
-            height={5.55}
-            offsetX={0.55}
-            offsetZ={0.35}
+            height={6.35}
+            offsetX={-1.15}
+            offsetZ={0.15}
             kind="dirt"
-            draggedRef={draggedRef}
             onHarvest={onHarvest}
           />
         ) : null}
@@ -686,22 +742,13 @@ export const YardCanvas = memo(function YardCanvas({
           </group>
         )}
         {!worldUiHidden && truckCue ? (
-          <CanvasHtml position={[3.45, 5.5, 0.05]} center pointerEvents="none">
+          <CanvasHtml position={[4.15, 4.7, 0.35]} center>
             <div className="yk-harvest-anchor">
-              <button
-                type="button"
-                className={`yk-harvest yk-truck-cue${truckAway ? " is-away" : ""}`}
-                aria-label={`트럭 ${truckCue}`}
-                onPointerDown={(event) => event.stopPropagation()}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  if (draggedRef.current) return;
-                  onSelect("truck");
-                }}
-              >
-                <img className="yk-harvest-icon" src="/images/ui/icon-truck.webp" alt="" width={28} height={28} />
-                <strong>{truckCue}</strong>
-              </button>
+              <TruckCueButton
+                label={truckCue}
+                away={truckAway}
+                onSelect={() => onSelect("truck")}
+              />
             </div>
           </CanvasHtml>
         ) : null}
@@ -725,7 +772,6 @@ export const YardCanvas = memo(function YardCanvas({
               offsetX={-2.35}
               offsetZ={0.55}
               kind="gravel"
-              draggedRef={draggedRef}
               onHarvest={onHarvest}
             />
           ) : null}
@@ -750,7 +796,6 @@ export const YardCanvas = memo(function YardCanvas({
               offsetX={-1.55}
               offsetZ={0.7}
               kind="steel"
-              draggedRef={draggedRef}
               onHarvest={onHarvest}
             />
           ) : null}
@@ -767,7 +812,6 @@ export const YardCanvas = memo(function YardCanvas({
               offsetX={1.7}
               offsetZ={0.4}
               kind="gold"
-              draggedRef={draggedRef}
               onHarvest={onHarvest}
             />
           ) : null}
@@ -784,7 +828,6 @@ export const YardCanvas = memo(function YardCanvas({
               offsetX={1.7}
               offsetZ={0.4}
               kind="diamond"
-              draggedRef={draggedRef}
               onHarvest={onHarvest}
             />
           ) : null}
@@ -812,7 +855,6 @@ export const YardCanvas = memo(function YardCanvas({
                 height={3.15}
                 offsetX={0.9}
                 kind="salvage"
-                draggedRef={draggedRef}
                 onHarvest={onHarvest}
               />
             ) : null}

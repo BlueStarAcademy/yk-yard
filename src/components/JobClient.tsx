@@ -7,6 +7,12 @@ import { JOBS, jobDispatch, type JobDispatch, type JobId } from "@/src/lib/balan
 import { STAMINA_JOB_COST } from "@/src/lib/energy";
 import type { Cost } from "@/src/lib/materials";
 import { JOB_MAIN_ART, MODE_PLAY_ART } from "@/src/game/play/plan";
+import {
+  markPlayRouteEntered,
+  markPlayRouteLeft,
+  playRouteBlockedByHistory,
+  watchPlayHistoryReturn,
+} from "@/src/lib/play-history";
 import type { PlayDonePayload } from "@/src/game/play/result";
 import { GameIcon } from "./GameIcon";
 import { PlanStage } from "./play/PlanChrome";
@@ -115,9 +121,26 @@ export function JobClient({ jobId }: { jobId: JobId }) {
   const timers = useRef<number[]>([]);
 
   useEffect(() => {
+    markPlayRouteEntered();
+    if (playRouteBlockedByHistory()) {
+      router.replace("/yard");
+      return () => markPlayRouteLeft();
+    }
+    const stop = watchPlayHistoryReturn(() => router.replace("/yard"));
+    return () => {
+      stop();
+      markPlayRouteLeft();
+    };
+  }, [router]);
+
+  useEffect(() => {
     let cancelled = false;
 
     async function begin() {
+      if (playRouteBlockedByHistory()) {
+        router.replace("/yard");
+        return;
+      }
       setStartError("");
       try {
         const start = await requestJobStart(jobId);
@@ -180,7 +203,7 @@ export function JobClient({ jobId }: { jobId: JobId }) {
             <div className="yk-plan-result yk-lux-result">
               <p className="yk-play-kicker">현장</p>
               <h1>{startError}</h1>
-              <Link href="/yard" className="yk-lux-cta is-sub">
+              <Link href="/yard" replace className="yk-lux-cta is-sub">
                 야드로
               </Link>
             </div>
@@ -278,7 +301,7 @@ export function JobClient({ jobId }: { jobId: JobId }) {
               >
                 재도전 · 행동력 {result.state?.energy?.jobCost ?? STAMINA_JOB_COST}
               </button>
-              <Link href="/yard" className="yk-lux-cta is-sub">
+              <Link href="/yard" replace className="yk-lux-cta is-sub">
                 기지로 이동
               </Link>
             </div>

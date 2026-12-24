@@ -10,6 +10,7 @@ import { GEAR_GRADES } from "@/src/lib/gear";
 import { BRAND_LINEUP, COMPANY } from "@/src/lib/company";
 import { LOTS, REGION_META, type RegionId, type RegionStatus } from "@/src/lib/layout";
 import { MATERIAL_META, canAfford, type CollectKind, type Cost } from "@/src/lib/materials";
+import { clearPlayHistoryBlock } from "@/src/lib/play-history";
 import type { CameraCue } from "@/src/game/yard/YardCamera";
 import type { SelectTarget } from "@/src/game/yard/YardCanvas";
 import Image from "next/image";
@@ -2237,7 +2238,12 @@ export function YardClient({
                   </>
                 );
                 return playable ? (
-                  <Link key={job.id} href={`/job/${job.id}`} className="yk-job-card">
+                  <Link
+                    key={job.id}
+                    href={`/job/${job.id}`}
+                    className="yk-job-card"
+                    onClick={() => clearPlayHistoryBlock()}
+                  >
                     {body}
                   </Link>
                 ) : (

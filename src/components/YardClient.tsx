@@ -242,6 +242,8 @@ type YardState = {
     gradeName: string;
     gradeColor: string;
     effect: string;
+    description: string;
+    effects: Array<{ key: string; label: string; value: string; delta: string | null }>;
     defenseEffect: string;
     image: string;
     level: number;
@@ -2348,35 +2350,43 @@ export function YardClient({
                   {selected ? (
                     <div
                       className={`yk-gear-detail${selected.locked ? " is-locked" : ""}`}
-                      style={{ borderColor: selected.gradeColor }}
+                      style={{ borderColor: selected.gradeColor, ["--gear-grade" as string]: selected.gradeColor }}
                     >
-                      <Image src={selected.image} alt={selected.name} width={96} height={64} />
+                      <div className="yk-gear-detail-art">
+                        <Image src={selected.image} alt={selected.name} width={220} height={220} />
+                      </div>
                       <div className="yk-gear-detail-body">
-                        <p className="text-xs font-black" style={{ color: selected.gradeColor }}>
-                          {selected.name} · {selected.locked ? "미수집" : `Lv.${selected.level}`}
+                        <p className="yk-gear-detail-kicker" style={{ color: selected.gradeColor }}>
+                          {selected.gradeName} · {selected.locked ? "미수집" : `Lv.${selected.level}`}
                         </p>
-                        <p className="text-[11px] font-bold text-slate-700">{selected.effect}</p>
+                        <h3 className="yk-gear-detail-name">{selected.partName}</h3>
+                        <p className="yk-gear-detail-desc">{selected.description || selected.effect}</p>
+                        <div className="yk-gear-markers" aria-label="부품 효과">
+                          {(selected.effects ?? []).map((marker) => (
+                            <span key={marker.key} className="yk-gear-marker">
+                              {marker.label} {marker.value}
+                              {marker.delta ? <em>{marker.delta}</em> : null}
+                            </span>
+                          ))}
+                        </div>
                         <div className="yk-gear-detail-progress">
                           <span>{selectedProgress?.label}</span>
                           <i>
                             <b style={{ width: `${Math.round((selectedProgress?.ratio ?? 0) * 100)}%` }} />
                           </i>
                         </div>
+                        {!selected.locked && !selected.maxed ? (
+                          <p className="yk-gear-detail-cost">
+                            중복 {selected.needCopies} · <GameIcon id="gold" size={14} /> {selected.needGold}
+                          </p>
+                        ) : null}
                         <button
                           type="button"
-                          className="yk-btn mt-1 w-full text-[11px]"
+                          className="yk-gear-upgrade"
                           disabled={!selected.canUpgrade}
                           onClick={() => void upgradeGear(selected.gearId, selected.grade)}
                         >
-                          {selected.locked
-                            ? "부품상자를 열어 수집"
-                            : selected.maxed
-                              ? "최대 레벨"
-                              : (
-                                <>
-                                  강화 · 중복 {selected.needCopies} · <GameIcon id="gold" size={14} /> {selected.needGold}
-                                </>
-                              )}
+                          {selected.locked ? "수집 필요" : selected.maxed ? "최대 강화" : "강화"}
                         </button>
                       </div>
                     </div>

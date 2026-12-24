@@ -381,6 +381,78 @@ export function jobXpBonusPct(stocks: GearStockRow[], brandId: string) {
   return pct / 100;
 }
 
+export type GearEffectMarker = {
+  key: string;
+  label: string;
+  value: string;
+  delta: string | null;
+};
+
+function trimNumber(value: number, digits: number) {
+  const rounded = Number(value.toFixed(digits));
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(digits).replace(/0+$/, "").replace(/\.$/, "");
+}
+
+function signedLabel(value: number, digits: number, suffix = "") {
+  const sign = value < 0 ? "-" : "+";
+  return `${sign}${trimNumber(Math.abs(value), digits)}${suffix}`;
+}
+
+function pushMarker(
+  markers: GearEffectMarker[],
+  key: string,
+  label: string,
+  now: number,
+  next: number | null,
+  digits: number,
+  suffix = "",
+) {
+  if (Math.abs(now) < 0.0005 && (next == null || Math.abs(next) < 0.0005)) return;
+  const delta = next == null ? null : next - now;
+  markers.push({
+    key,
+    label,
+    value: signedLabel(now, digits, suffix),
+    delta: delta != null && Math.abs(delta) >= 0.0005 ? signedLabel(delta, digits, suffix) : null,
+  });
+}
+
+function gearBonusOf(gearId: GearId, grade: GearGrade, level: number) {
+  return addGearBonus({ ...EMPTY_GEAR_BONUS }, gearId, level, grade);
+}
+
+function gearDefenseOf(gearId: GearId, grade: GearGrade, level: number) {
+  return defenseBonusFromCollection([{ gearId, grade, copies: 0, level }]);
+}
+
+/** 부품 모달용 효과 마커. 보유 중이면 다음 강화 증가분을 delta로 준다. */
+export function gearEffectMarkers(gearId: GearId, grade: GearGrade, level: number): GearEffectMarker[] {
+  const owned = level > 0;
+  const shown = owned ? level : 1;
+  const upcoming = owned && level < GEAR_MAX_LEVEL ? level + 1 : null;
+  const now = gearBonusOf(gearId, grade, shown);
+  const next = upcoming ? gearBonusOf(gearId, grade, upcoming) : null;
+  const nowDefense = gearDefenseOf(gearId, grade, shown);
+  const nextDefense = upcoming ? gearDefenseOf(gearId, grade, upcoming) : null;
+  const markers: GearEffectMarker[] = [];
+
+  pushMarker(markers, "xp", "경험치", gearJobXpPct(gearId, grade, shown), upcoming ? gearJobXpPct(gearId, grade, upcoming) : null, 1, "%");
+  pushMarker(markers, "window", "판정", now.window * 8, next ? next.window * 8 : null, 1, "%");
+  pushMarker(markers, "slow", "게이지", now.slow * 0.36, next ? next.slow * 0.36 : null, 2, "초");
+  pushMarker(markers, "load", "적재", now.load, next ? next.load : null, 1);
+  pushMarker(markers, "harvest", "수확", now.harvest * 5, next ? next.harvest * 5 : null, 1);
+  pushMarker(markers, "collect", "수거", now.collect * 6, next ? next.collect * 6 : null, 1);
+  pushMarker(markers, "idle", "자동생산", now.idle * 0.014 * 60, next ? next.idle * 0.014 * 60 : null, 2, "/분");
+  pushMarker(markers, "speed", "작업속도", now.speed * 4, next ? next.speed * 4 : null, 1, "%");
+  pushMarker(markers, "storage", "창고", now.storage, next ? next.storage : null, 1);
+  pushMarker(markers, "power", "공격력", (nowDefense.powerMul - 1) * 100, nextDefense ? (nextDefense.powerMul - 1) * 100 : null, 1, "%");
+  pushMarker(markers, "interval", "공격주기", (nowDefense.intervalMul - 1) * 100, nextDefense ? (nextDefense.intervalMul - 1) * 100 : null, 1, "%");
+  pushMarker(markers, "reach", "사거리", nowDefense.reachAdd, nextDefense ? nextDefense.reachAdd : null, 2);
+  pushMarker(markers, "boss", "보스피해", (nowDefense.bossMul - 1) * 100, nextDefense ? (nextDefense.bossMul - 1) * 100 : null, 1, "%");
+  pushMarker(markers, "fieldSlow", "둔화", nowDefense.slowAdd * 100, nextDefense ? nextDefense.slowAdd * 100 : null, 1, "%");
+  return markers;
+}
+
 export function gearEffectSummary(gearId: GearId, grade: GearGrade, level: number) {
   const item = GEAR_CATALOG[gearId];
   const scaled = Math.max(0, level) * GEAR_GRADE_META[grade].bonusMul;

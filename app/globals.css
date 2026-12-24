@@ -601,8 +601,13 @@ body {
 .yk-gear-panel {
   display: flex;
   flex-direction: column;
-  max-height: min(58dvh, 520px);
+  max-height: min(74dvh, 680px);
   overflow: hidden;
+  background:
+    radial-gradient(120% 80% at 0% 0%, rgba(245, 158, 11, 0.16), transparent 46%),
+    linear-gradient(180deg, #1c1914 0%, #111827 100%);
+  color: #fff7e8;
+  border-color: #f59e0b;
 }
 
 .yk-gear-head {
@@ -615,20 +620,31 @@ body {
 
 .yk-gear-detail {
   display: grid;
-  grid-template-columns: 72px minmax(0, 1fr);
-  gap: 8px;
-  align-items: center;
+  grid-template-columns: 118px minmax(0, 1fr);
+  gap: 10px;
+  align-items: stretch;
   flex: 0 0 auto;
   margin-top: 8px;
-  border: 2px solid #1f2937;
-  border-radius: 14px;
+  border: 2px solid var(--gear-grade, #f59e0b);
+  border-radius: 16px;
   padding: 8px;
-  background: rgba(255, 251, 235, 0.95);
+  background: linear-gradient(180deg, rgba(17, 24, 39, 0.96), rgba(3, 7, 18, 0.96));
+  box-shadow: inset 0 0 0 1px rgba(255, 247, 232, 0.08), 0 0 18px rgba(245, 158, 11, 0.12);
 }
 
+.yk-gear-detail-art {
+  display: grid;
+  place-items: center;
+  min-height: 118px;
+  border-radius: 12px;
+  background: #000;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.yk-gear-detail-art img,
 .yk-gear-detail > img {
-  width: 72px;
-  height: 48px;
+  width: 100%;
+  height: 112px;
   object-fit: contain;
 }
 
@@ -644,6 +660,87 @@ body {
 
 .yk-gear-detail-body {
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.yk-gear-detail-kicker {
+  margin: 0;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+}
+
+.yk-gear-detail-name {
+  margin: 1px 0 0;
+  font-size: 16px;
+  font-weight: 900;
+  line-height: 1.15;
+  color: #fff7e8;
+}
+
+.yk-gear-detail-desc {
+  margin: 4px 0 0;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #fde68a;
+}
+
+.yk-gear-markers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.yk-gear-marker {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  border: 1px solid rgba(253, 230, 138, 0.35);
+  border-radius: 999px;
+  padding: 2px 7px;
+  background: rgba(120, 53, 15, 0.45);
+  color: #fff7e8;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1.3;
+}
+
+.yk-gear-marker em {
+  color: #4ade80;
+  font-style: normal;
+  font-weight: 900;
+}
+
+.yk-gear-detail-cost {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 6px 0 0;
+  font-size: 11px;
+  font-weight: 800;
+  color: #fde68a;
+}
+
+.yk-gear-upgrade {
+  margin-top: 6px;
+  width: 100%;
+  border: 0;
+  border-radius: 10px;
+  padding: 7px 10px;
+  background: linear-gradient(180deg, #fbbf24, #d97706);
+  color: #1c1917;
+  font-size: 13px;
+  font-weight: 900;
+  box-shadow: 0 2px 0 #92400e;
+}
+
+.yk-gear-upgrade:disabled {
+  background: #4b5563;
+  color: #e5e7eb;
+  box-shadow: none;
 }
 
 .yk-gear-detail-progress {
@@ -651,12 +748,13 @@ body {
   grid-template-columns: auto minmax(0, 1fr);
   gap: 6px;
   align-items: center;
-  margin-top: 4px;
+  margin-top: 6px;
 }
 
 .yk-gear-detail-progress span {
   font-size: 11px;
   font-weight: 800;
+  color: #fde68a;
 }
 
 .yk-gear-detail-progress i,
@@ -679,7 +777,12 @@ body {
   margin-top: 8px;
   font-size: 11px;
   font-weight: 800;
-  color: #475569;
+  color: #fde68a;
+}
+
+.yk-gear-head h2,
+.yk-gear-head button {
+  color: #fff7e8;
 }
 
 .yk-gear-inventory {
@@ -719,7 +822,7 @@ body {
   display: block;
   width: auto;
   max-width: 100%;
-  height: 40px;
+  height: 52px;
   margin: 0 auto;
   object-fit: contain;
 }
@@ -4551,6 +4654,15 @@ body:has(.yk-login) {
   border: 1px solid rgba(90, 78, 58, 0.35);
   background: linear-gradient(180deg, #f7f1e4, #e8dcc4);
   box-shadow: 0 8px 18px rgba(28, 24, 18, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+
+.yk-panel.yk-gear-panel {
+  border-color: #f59e0b;
+  background:
+    radial-gradient(120% 80% at 0% 0%, rgba(245, 158, 11, 0.16), transparent 46%),
+    linear-gradient(180deg, #1c1914 0%, #111827 100%);
+  color: #fff7e8;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 247, 232, 0.08);
 }
 
 .yk-btn {

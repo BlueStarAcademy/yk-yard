@@ -1444,16 +1444,29 @@ body {
   color: #e8c878;
   font-size: 11px;
   font-weight: 900;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.16em;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.45);
+}
+
+.yk-diff-kicker::before,
+.yk-diff-kicker::after {
+  content: "◆";
+  margin: 0 6px;
+  color: #f0d48a;
+  font-size: 8px;
+  letter-spacing: 0;
 }
 
 .yk-diff-head h2 {
-  margin: 2px 0 0;
+  margin: 4px 0 0;
   color: #fff8ea;
-  font-size: 26px;
+  font-size: 28px;
   font-weight: 900;
-  line-height: 1.1;
-  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+  text-shadow:
+    0 1px 0 rgba(0, 0, 0, 0.45),
+    0 0 12px rgba(232, 196, 110, 0.28);
 }
 
 .yk-diff-head-actions {
@@ -1514,10 +1527,16 @@ body {
 }
 
 .yk-diff-status {
-  margin: 10px 0 0;
+  margin: 12px 0 0;
+  padding: 8px 12px;
+  border: 1px solid rgba(232, 201, 122, 0.35);
+  border-radius: 999px;
+  background: rgba(255, 236, 186, 0.08);
+  color: #f0ddb0;
   font-size: 13px;
-  font-weight: 800;
-  color: #d7c39a;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  text-align: center;
 }
 
 .yk-diff-status.is-error {
@@ -1593,17 +1612,26 @@ body {
 }
 
 .yk-diff-name {
-  font-size: 26px;
+  font-size: 28px;
   font-weight: 900;
-  letter-spacing: -0.03em;
+  letter-spacing: 0.04em;
   line-height: 1;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
 .yk-diff-card.is-hell .yk-diff-name,
+.yk-diff-card.is-hell .yk-diff-flavor,
 .yk-diff-card.is-hell .yk-diff-condition,
 .yk-diff-card.is-hell .yk-diff-reward-kicker {
   color: #ffe8df;
   text-shadow: 0 1px 0 rgba(20, 6, 4, 0.4);
+}
+
+.yk-diff-flavor {
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.4;
+  opacity: 0.88;
 }
 
 .yk-diff-lock {
@@ -1618,8 +1646,10 @@ body {
   letter-spacing: 0.04em;
 }
 
-.yk-diff-lock.is-open {
-  background: linear-gradient(180deg, #3d9a62, #1d6b3a);
+.yk-diff-lock.is-clear {
+  border-color: rgba(255, 236, 170, 0.7);
+  background: linear-gradient(180deg, #d7a12a, #8a5a10);
+  color: #fff8e4;
 }
 
 .yk-diff-reward {
@@ -1629,10 +1659,10 @@ body {
 
 .yk-diff-reward-kicker {
   color: inherit;
-  opacity: 0.82;
+  opacity: 0.9;
   font-size: 11px;
   font-weight: 900;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.1em;
 }
 
 .yk-diff-reward-row {
@@ -1677,11 +1707,19 @@ body {
 }
 
 .yk-diff-condition {
+  padding: 6px 8px;
+  border: 1px dashed rgba(40, 28, 16, 0.35);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.28);
   color: inherit;
-  opacity: 0.86;
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 900;
   line-height: 1.35;
+}
+
+.yk-diff-card.is-hell .yk-diff-condition {
+  border-color: rgba(255, 214, 176, 0.35);
+  background: rgba(18, 8, 6, 0.35);
 }
 
 .yk-diff-actions {

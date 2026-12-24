@@ -26,26 +26,6 @@ const YardCanvas = dynamic(
   { ssr: false },
 );
 
-const GUIDE_KEY = "yk-base-guide-v1";
-const GUIDE_STEPS = [
-  {
-    title: "재료 수거",
-    body: "더미 위의 수거 표시를 누르면 흙·골재·철근을 모읍니다. 트럭은 원하는 재료를 채우면 골드를 벌어 옵니다.",
-  },
-  {
-    title: "건설과 업그레이드",
-    body: "빈 기초를 눌러 건물을 올리고, 건물 옆 ^ ^ 표시로 업그레이드합니다. 재료가 부족해도 표시는 남습니다.",
-  },
-  {
-    title: "새 구역 개방",
-    body: "조건이 되면 잠긴 땅이 강조됩니다. 새 구역 개방을 눌러 직접 열고, 빈 기초에 다음 건물을 올리세요.",
-  },
-  {
-    title: "긴급현장 티켓",
-    body: "하단 긴급현장에서 출동 티켓을 써서 기지를 지킵니다. 티켓은 시간이 지나면 다시 차고, 미접속해도 줄지 않습니다.",
-  },
-] as const;
-
 function gearSlotProgress(item: { locked: boolean; maxed: boolean; copies: number; needCopies: number }) {
   if (item.maxed) return { label: "MAX", ratio: 1 };
   const need = Math.max(1, item.needCopies);
@@ -489,7 +469,6 @@ export function YardClient({
   const [missionHistoryOpen, setMissionHistoryOpen] = useState(false);
   const [selectedMachineId, setSelectedMachineId] = useState<string | null>(null);
   const [unlocking, setUnlocking] = useState(false);
-  const [guideStep, setGuideStep] = useState<number | null>(null);
   const [cameraCue, setCameraCue] = useState<CameraCue | null>(null);
   const [revealRegion, setRevealRegion] = useState<string | null>(null);
   const [emphasizeRegion, setEmphasizeRegion] = useState<string | null>(null);
@@ -684,14 +663,6 @@ export function YardClient({
   }, [applyState, router]);
 
   useEffect(() => {
-    try {
-      if (!window.localStorage.getItem(GUIDE_KEY)) setGuideStep(0);
-    } catch {
-      setGuideStep(0);
-    }
-  }, []);
-
-  useEffect(() => {
     if (!menuOpen) return;
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") setMenuOpen(false);
@@ -699,15 +670,6 @@ export function YardClient({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [menuOpen]);
-
-  function finishGuide() {
-    try {
-      window.localStorage.setItem(GUIDE_KEY, "done");
-    } catch {
-      /* ignore */
-    }
-    setGuideStep(null);
-  }
 
   useEffect(() => {
     const boot = window.setTimeout(() => {
@@ -1387,8 +1349,7 @@ export function YardClient({
               rankingOpen ||
               emergencyOpen ||
               menuOpen ||
-              sheetOpen ||
-              guideStep != null,
+              sheetOpen,
           )}
           onSelect={stableSelect}
         />
@@ -2933,31 +2894,6 @@ export function YardClient({
               onClick={() => setSheetOpen(false)}
             >
               나중에
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-      {guideStep != null ? (
-        <div className="yk-sheet-backdrop" role="presentation">
-          <div className="yk-sheet" role="dialog" aria-modal="true" aria-label="첫 방문 안내">
-            <p className="text-xs font-black text-[var(--yk-red)]">
-              첫 방문 안내 {guideStep + 1}/{GUIDE_STEPS.length}
-            </p>
-            <h2 className="mt-1 text-2xl font-black">{GUIDE_STEPS[guideStep].title}</h2>
-            <p className="mt-2 text-sm font-bold text-slate-700">{GUIDE_STEPS[guideStep].body}</p>
-            <button
-              type="button"
-              className="yk-btn yk-btn-red mt-4 w-full"
-              onClick={() => {
-                if (guideStep >= GUIDE_STEPS.length - 1) finishGuide();
-                else setGuideStep(guideStep + 1);
-              }}
-            >
-              {guideStep >= GUIDE_STEPS.length - 1 ? "기지로 가기" : "다음"}
-            </button>
-            <button type="button" className="mt-2 w-full py-2 text-sm font-black text-slate-600" onClick={finishGuide}>
-              건너뛰기
             </button>
           </div>
         </div>

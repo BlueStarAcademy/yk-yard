@@ -11,7 +11,7 @@ export async function GET() {
     return NextResponse.json(await defenseLobby(session.user.id));
   } catch (error) {
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "방어 정보를 불러오지 못했습니다." },
+      { error: error instanceof Error ? error.message : "긴급현장 정보를 불러오지 못했습니다." },
       { status: 400 },
     );
   }

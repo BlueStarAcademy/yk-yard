@@ -3,7 +3,7 @@
 import { Suspense, memo, useMemo, useRef, type MutableRefObject, type PointerEvent } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import type { Group } from "three";
-import { BUILDING_META, excavatorScale, type BuildingId } from "@/src/lib/balance";
+import { BUILDING_IDS, BUILDING_META, excavatorScale, isWarehouseId, type BuildingId } from "@/src/lib/balance";
 import type { CollectKind } from "@/src/lib/materials";
 import {
   COLLECTOR_PAD,
@@ -23,6 +23,7 @@ import {
   ExchangeBuilding,
   HangarBuilding,
   OfficeBuilding,
+  PlantBuilding,
   WarehouseBuilding,
   WorkshopBuilding,
 } from "../models/Buildings";
@@ -49,12 +50,20 @@ export type YardView = {
   hangarLevel: number;
   workshopLevel: number;
   warehouseLevel: number;
+  gravelWarehouseLevel: number;
+  steelWarehouseLevel: number;
+  goldPlantLevel: number;
+  diamondPlantLevel: number;
   exchangeLevel: number;
   excavatorLevel: number;
   officeBuilt: boolean;
   hangarBuilt: boolean;
   workshopBuilt: boolean;
   warehouseBuilt: boolean;
+  gravelWarehouseBuilt: boolean;
+  steelWarehouseBuilt: boolean;
+  goldPlantBuilt: boolean;
+  diamondPlantBuilt: boolean;
   exchangeBuilt: boolean;
   unlockedRegions: string[];
   upgrades: {
@@ -62,6 +71,10 @@ export type YardView = {
     hangar: string | null;
     workshop: string | null;
     warehouse: string | null;
+    gravelWarehouse: string | null;
+    steelWarehouse: string | null;
+    goldPlant: string | null;
+    diamondPlant: string | null;
     exchange: string | null;
     excavator: string | null;
   };
@@ -130,11 +143,13 @@ function HarvestBadge({
                   ? "/images/ui/icon-gravel.webp"
                   : kind === "steel"
                     ? "/images/ui/icon-steel.webp"
-                    : kind === "truck"
-                      ? "/images/ui/icon-truck.webp"
-                      : kind === "salvage"
+                    : kind === "salvage"
                         ? "/images/ui/icon-part.webp"
-                        : "/images/ui/icon-dirt.webp"
+                        : kind === "gold"
+                          ? "/images/icons/gold.svg"
+                          : kind === "diamond"
+                            ? "/images/icons/diamond.svg"
+                            : "/images/ui/icon-dirt.webp"
               }
               alt=""
               width={28}
@@ -157,6 +172,10 @@ function HarvestBadge({
 const UPGRADE_MARK: Record<BuildingId, { x: number; y: number; z: number }> = {
   office: { x: 0.16, y: 0.04, z: 2.46 },
   warehouse: { x: 0.04, y: 0.08, z: 2.18 },
+  gravelWarehouse: { x: 0.04, y: 0.08, z: 2.18 },
+  steelWarehouse: { x: 0.04, y: 0.08, z: 2.18 },
+  goldPlant: { x: 0.04, y: 0.08, z: 2.05 },
+  diamondPlant: { x: 0.04, y: 0.08, z: 2.05 },
   workshop: { x: 0.04, y: 0.08, z: 2.08 },
   hangar: { x: 0.04, y: 0.08, z: 2.28 },
   exchange: { x: 0.04, y: 0.08, z: 1.9 },
@@ -201,12 +220,32 @@ function buildingBuilt(view: YardView, id: BuildingId) {
   if (id === "hangar") return view.hangarBuilt;
   if (id === "workshop") return view.workshopBuilt;
   if (id === "exchange") return view.exchangeBuilt;
+  if (id === "gravelWarehouse") return view.gravelWarehouseBuilt;
+  if (id === "steelWarehouse") return view.steelWarehouseBuilt;
+  if (id === "goldPlant") return view.goldPlantBuilt;
+  if (id === "diamondPlant") return view.diamondPlantBuilt;
   return view.warehouseBuilt;
+}
+
+function buildingLevel(view: YardView, id: BuildingId) {
+  if (id === "office") return view.officeLevel;
+  if (id === "hangar") return view.hangarLevel;
+  if (id === "workshop") return view.workshopLevel;
+  if (id === "exchange") return view.exchangeLevel;
+  if (id === "gravelWarehouse") return view.gravelWarehouseLevel;
+  if (id === "steelWarehouse") return view.steelWarehouseLevel;
+  if (id === "goldPlant") return view.goldPlantLevel;
+  if (id === "diamondPlant") return view.diamondPlantLevel;
+  return view.warehouseLevel;
 }
 
 const BLOCKS = [
   { x: LOTS.office.x, z: LOTS.office.z, r: 2.02 },
   { x: LOTS.warehouse.x, z: LOTS.warehouse.z, r: 1.86 },
+  { x: LOTS.gravelWarehouse.x, z: LOTS.gravelWarehouse.z, r: 1.86 },
+  { x: LOTS.steelWarehouse.x, z: LOTS.steelWarehouse.z, r: 1.86 },
+  { x: LOTS.goldPlant.x, z: LOTS.goldPlant.z, r: 1.8 },
+  { x: LOTS.diamondPlant.x, z: LOTS.diamondPlant.z, r: 1.8 },
   { x: LOTS.workshop.x, z: LOTS.workshop.z, r: 1.96 },
   { x: LOTS.hangar.x, z: LOTS.hangar.z, r: 2.06 },
   { x: LOTS.exchange.x, z: LOTS.exchange.z, r: 1.7 },
@@ -451,19 +490,12 @@ function LotBuilding({
   const until = view.upgrades[id];
   const constructing = Boolean(until) && !built;
   const upgrading = Boolean(until) && built;
-  const level =
-    id === "office"
-      ? view.officeLevel
-      : id === "hangar"
-        ? view.hangarLevel
-        : id === "workshop"
-          ? view.workshopLevel
-          : id === "exchange"
-            ? view.exchangeLevel
-            : view.warehouseLevel;
+  const level = buildingLevel(view, id);
 
   if (!unlocked && id !== "office") return null;
   if (id === "exchange" && view.officeLevel < 5 && !built && !constructing) return null;
+  if (id === "goldPlant" && view.officeLevel < 5 && !built && !constructing) return null;
+  if (id === "diamondPlant" && view.officeLevel < 6 && !built && !constructing) return null;
 
   return (
     <group
@@ -481,7 +513,14 @@ function LotBuilding({
       {built && id === "office" ? <OfficeBuilding level={level} /> : null}
       {built && id === "hangar" ? <HangarBuilding level={level} /> : null}
       {built && id === "workshop" ? <WorkshopBuilding level={level} /> : null}
-      {built && id === "warehouse" ? <WarehouseBuilding level={level} /> : null}
+      {built && isWarehouseId(id) ? (
+        <WarehouseBuilding
+          level={level}
+          kind={id === "gravelWarehouse" ? "gravel" : id === "steelWarehouse" ? "steel" : "dirt"}
+        />
+      ) : null}
+      {built && id === "goldPlant" ? <PlantBuilding level={level} kind="gold" /> : null}
+      {built && id === "diamondPlant" ? <PlantBuilding level={level} kind="diamond" /> : null}
       {built && id === "exchange" ? <ExchangeBuilding /> : null}
     </group>
   );
@@ -491,6 +530,8 @@ export const YardCanvas = memo(function YardCanvas({
   yard,
   idleFill,
   truckFill = 0,
+  truckAway = false,
+  truckCue = "",
   gravelFill = 0,
   steelFill = 0,
   salvageReady = false,
@@ -511,16 +552,19 @@ export const YardCanvas = memo(function YardCanvas({
   yard: YardView;
   idleFill: number;
   truckFill?: number;
+  truckAway?: boolean;
+  truckCue?: string;
   gravelFill?: number;
   steelFill?: number;
   salvageReady?: boolean;
   ownedBrandIds?: string[];
   harvest?: {
     dirt: { amount: number; cap: number };
-    truck: { amount: number; cap: number };
     gravel: { amount: number; cap: number };
     steel: { amount: number; cap: number };
     salvage: { amount: number; cap: number };
+    gold: { amount: number; cap: number };
+    diamond: { amount: number; cap: number };
   };
   upgradeReady?: Partial<Record<BuildingId, boolean>>;
   nextBuild: BuildingId | null;
@@ -562,7 +606,7 @@ export const YardCanvas = memo(function YardCanvas({
           revealRegion={revealRegion}
           emphasizeRegion={emphasizeRegion}
         />
-      {(["office", "warehouse", "workshop", "hangar", "exchange"] as BuildingId[]).map((id) => (
+      {BUILDING_IDS.map((id) => (
         <LotBuilding
           key={id}
           id={id}
@@ -573,7 +617,7 @@ export const YardCanvas = memo(function YardCanvas({
           draggedRef={draggedRef}
         />
       ))}
-      {(["office", "warehouse", "workshop", "hangar", "exchange"] as BuildingId[]).map((id) => {
+      {BUILDING_IDS.map((id) => {
         const built = buildingBuilt(yard, id);
         const upgrading = Boolean(yard.upgrades[id]) && built;
         return (
@@ -636,21 +680,30 @@ export const YardCanvas = memo(function YardCanvas({
           onSelect("truck");
         }}
       >
-        <group rotation={[0, -0.42, 0]} scale={1.22}>
-          <DumpTruck fill={truckFill} lights />
-        </group>
-        {!worldUiHidden && harvest && onHarvest ? (
-          <HarvestBadge
-            amount={harvest.truck.amount}
-            cap={harvest.truck.cap}
-            label="트럭"
-            height={5.5}
-            offsetX={3.45}
-            offsetZ={0.05}
-            kind="truck"
-            draggedRef={draggedRef}
-            onHarvest={onHarvest}
-          />
+        {truckAway ? null : (
+          <group rotation={[0, -0.42, 0]} scale={1.22}>
+            <DumpTruck fill={truckFill} lights />
+          </group>
+        )}
+        {!worldUiHidden && truckCue ? (
+          <CanvasHtml position={[3.45, 5.5, 0.05]} center pointerEvents="none">
+            <div className="yk-harvest-anchor">
+              <button
+                type="button"
+                className={`yk-harvest yk-truck-cue${truckAway ? " is-away" : ""}`}
+                aria-label={`트럭 ${truckCue}`}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  if (draggedRef.current) return;
+                  onSelect("truck");
+                }}
+              >
+                <img className="yk-harvest-icon" src="/images/ui/icon-truck.webp" alt="" width={28} height={28} />
+                <strong>{truckCue}</strong>
+              </button>
+            </div>
+          </CanvasHtml>
         ) : null}
       </group>
       {yard.unlockedRegions.includes("workshop") ? (
@@ -697,6 +750,40 @@ export const YardCanvas = memo(function YardCanvas({
               offsetX={-1.55}
               offsetZ={0.7}
               kind="steel"
+              draggedRef={draggedRef}
+              onHarvest={onHarvest}
+            />
+          ) : null}
+        </group>
+      ) : null}
+      {yard.goldPlantBuilt ? (
+        <group position={[LOTS.goldPlant.x, 0, LOTS.goldPlant.z]}>
+          {!worldUiHidden && harvest && onHarvest ? (
+            <HarvestBadge
+              amount={harvest.gold.amount}
+              cap={Math.max(1, harvest.gold.cap)}
+              label="골드"
+              height={4.4}
+              offsetX={1.7}
+              offsetZ={0.4}
+              kind="gold"
+              draggedRef={draggedRef}
+              onHarvest={onHarvest}
+            />
+          ) : null}
+        </group>
+      ) : null}
+      {yard.diamondPlantBuilt ? (
+        <group position={[LOTS.diamondPlant.x, 0, LOTS.diamondPlant.z]}>
+          {!worldUiHidden && harvest && onHarvest ? (
+            <HarvestBadge
+              amount={harvest.diamond.amount}
+              cap={Math.max(1, harvest.diamond.cap)}
+              label="다이아"
+              height={4.4}
+              offsetX={1.7}
+              offsetZ={0.4}
+              kind="diamond"
               draggedRef={draggedRef}
               onHarvest={onHarvest}
             />

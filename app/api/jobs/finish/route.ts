@@ -13,6 +13,8 @@ export async function POST(request: Request) {
     clearedMs?: number;
     perfects?: number;
     goods?: number;
+    successes?: number;
+    misses?: number;
   };
   if (!body.sessionId) {
     return NextResponse.json({ error: "sessionId가 필요합니다." }, { status: 400 });
@@ -26,6 +28,8 @@ export async function POST(request: Request) {
         body.clearedMs ?? 0,
         body.perfects ?? 0,
         body.goods ?? 0,
+        body.successes,
+        body.misses,
       ),
     );
   } catch (error) {

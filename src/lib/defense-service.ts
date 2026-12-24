@@ -12,7 +12,7 @@ import {
   DEFENSE_MAX_MS,
   DEFENSE_MAX_SPEED,
   DEFENSE_MIN_WIN_MS,
-  DEFENSE_REFUND_BEFORE_WAVES,
+  BASE_PART_LEVELS,
   DEFENSE_WAVES,
   SLOT_COUNT,
   START_DIAMONDS,
@@ -25,17 +25,20 @@ import {
   isDefenseDifficulty,
   isFieldBuffId,
   officeMaxHp,
+  pickDefenseMap,
+  resolveDefenseMap,
   simulateDefense,
   type DefenseAction,
   type DefenseDifficulty,
   type DefenseLoadout,
 } from "./defense";
+import { BRAND_LINEUP } from "./company";
 import { gearLevelsOf, gearRewardLabel } from "./gear";
 import { type PartLevels } from "./parts";
 import { defenseScore } from "./ranking";
 import { addGearBoxes, ensureYard, getYardState } from "./yard-service";
 import { cost, formatCost } from "./materials";
-import { warehouseCap } from "./balance";
+import { materialWarehouseCaps } from "./balance";
 import { bonusFromCollection } from "./gear";
 
 function unskew(date: Date | null | undefined, now: Date) {
@@ -54,14 +57,19 @@ function addCapped(current: number, gain: number, cap: number) {
 
 function asLoadout(value: Prisma.JsonValue): DefenseLoadout {
   const loadout = value as unknown as DefenseLoadout;
+  const difficulty =
+    loadout.difficulty && isDefenseDifficulty(loadout.difficulty) ? loadout.difficulty : "normal";
+  const seed = loadout.seed ?? 1;
+  const map = resolveDefenseMap(difficulty, seed, loadout.backgroundId, loadout.roadId);
   return {
     ...loadout,
     startGold: loadout.startGold ?? START_GOLD,
     startDiamonds: loadout.startDiamonds ?? START_DIAMONDS,
-    seed: loadout.seed ?? 1,
+    seed,
     machines: loadout.machines ?? [],
-    difficulty:
-      loadout.difficulty && isDefenseDifficulty(loadout.difficulty) ? loadout.difficulty : "normal",
+    difficulty,
+    backgroundId: map.backgroundId,
+    roadId: map.roadId,
     gear: loadout.gear ?? {},
   };
 }
@@ -139,10 +147,26 @@ export async function defenseLobby(userId: string) {
   };
 }
 
-export async function startDefense(userId: string, difficultyRaw = "normal") {
+export async function startDefense(
+  userId: string,
+  difficultyRaw = "normal",
+  resumeSessionId?: string,
+) {
   if (!isDefenseDifficulty(difficultyRaw)) throw new Error("알 수 없는 난이도입니다.");
   const difficulty = difficultyRaw;
   const yard = await ensureYard(userId);
+
+  if (resumeSessionId) {
+    const resumed = await prisma.defenseRun.findUnique({ where: { id: resumeSessionId } });
+    if (resumed && resumed.yardId === yard.id && !resumed.finishedAt) {
+      return {
+        sessionId: resumed.id,
+        startedAt: resumed.startedAt.toISOString(),
+        loadout: asLoadout(resumed.loadout),
+      };
+    }
+  }
+
   const cleared = await clearedDifficulties(yard.id);
   if (!unlockedDifficulties(cleared).includes(difficulty)) {
     const need = difficultyMeta(difficulty).unlockAfter;
@@ -153,29 +177,18 @@ export async function startDefense(userId: string, difficultyRaw = "normal") {
     );
   }
 
-  const now = new Date();
-  let spent;
-  try {
-    spent = spendMeter(
-      yard.tickets,
-      unskew(yard.ticketsAt, now) ?? now,
-      TICKET_MAX,
-      TICKET_REGEN_MS,
-      TICKET_DEFENSE_COST,
-      now,
-    );
-  } catch {
-    throw new Error("출동 티켓이 부족합니다.");
-  }
-
   const machines = await prisma.machine.findMany({ where: { yardId: yard.id } });
   const stocks = await prisma.gearStock.findMany({ where: { yardId: yard.id } });
+  const seed = Math.floor(Math.random() * 1_000_000_000) + 1;
+  const map = pickDefenseMap(difficulty, seed);
   const loadout: DefenseLoadout = {
     officeHp: officeMaxHp(yard.officeLevel),
     startGold: START_GOLD,
     startDiamonds: START_DIAMONDS,
-    seed: Math.floor(Math.random() * 1_000_000_000) + 1,
+    seed,
     difficulty,
+    backgroundId: map.backgroundId,
+    roadId: map.roadId,
     gear: gearLevelsOf(
       stocks.map((row) => ({
         gearId: row.gearId,
@@ -184,20 +197,56 @@ export async function startDefense(userId: string, difficultyRaw = "normal") {
         level: row.level,
       })),
     ),
-    machines: machines.map((machine) =>
-      buildDefenseMachine(machine.brandId, {
-        engine: machine.engine,
-        hydraulics: machine.hydraulics,
-        attachment: machine.attachment,
-        drive: machine.drive,
-      } satisfies PartLevels),
-    ),
+    machines: BRAND_LINEUP.map((brand) => {
+      const owned = machines.find((machine) => machine.brandId === brand.id);
+      const parts: PartLevels = owned
+        ? {
+            engine: owned.engine,
+            hydraulics: owned.hydraulics,
+            attachment: owned.attachment,
+            drive: owned.drive,
+          }
+        : BASE_PART_LEVELS;
+      return buildDefenseMachine(brand.id, parts, Boolean(owned));
+    }),
   };
   if (loadout.machines.length === 0) {
     throw new Error("출동할 장비가 없습니다.");
   }
 
   const run = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM yk_base."Yard" WHERE id = ${yard.id} FOR UPDATE`;
+    if (resumeSessionId) {
+      const resumed = await tx.defenseRun.findUnique({ where: { id: resumeSessionId } });
+      if (resumed && resumed.yardId === yard.id && !resumed.finishedAt) return resumed;
+    }
+    const recent = await tx.defenseRun.findFirst({
+      where: {
+        yardId: yard.id,
+        finishedAt: null,
+        startedAt: { gte: new Date(Date.now() - 8000) },
+      },
+      orderBy: { startedAt: "desc" },
+    });
+    if (recent) return recent;
+
+    const fresh = await tx.yard.findUnique({ where: { id: yard.id } });
+    if (!fresh) throw new Error("기지를 찾을 수 없습니다.");
+    const now = new Date();
+    let spent;
+    try {
+      spent = spendMeter(
+        fresh.tickets,
+        unskew(fresh.ticketsAt, now) ?? now,
+        TICKET_MAX,
+        TICKET_REGEN_MS,
+        TICKET_DEFENSE_COST,
+        now,
+      );
+    } catch {
+      throw new Error("출동 티켓이 부족합니다.");
+    }
+
     await tx.yard.update({
       where: { id: yard.id },
       data: { tickets: spent.value, ticketsAt: spent.at },
@@ -214,7 +263,7 @@ export async function startDefense(userId: string, difficultyRaw = "normal") {
   return {
     sessionId: run.id,
     startedAt: run.startedAt.toISOString(),
-    loadout,
+    loadout: asLoadout(run.loadout),
   };
 }
 
@@ -227,7 +276,7 @@ export async function finishDefense(
 ) {
   const yard = await ensureYard(userId);
   const run = await prisma.defenseRun.findUnique({ where: { id: sessionId } });
-  if (!run || run.yardId !== yard.id) throw new Error("방어 기록을 찾을 수 없습니다.");
+  if (!run || run.yardId !== yard.id) throw new Error("긴급현장 기록을 찾을 수 없습니다.");
   if (run.finishedAt) {
     const gearNames = run.rewardGear
       .split(",")
@@ -270,8 +319,8 @@ export async function finishDefense(
       if (action.type === "summon" && typeof action.brandId === "string" && slotOk(action.slot)) {
         return [{ atMs, type: "summon", brandId: action.brandId, slot: action.slot }];
       }
-      if (action.type === "merge" && slotOk(action.from) && slotOk(action.to)) {
-        return [{ atMs, type: "merge", from: action.from, to: action.to }];
+      if (action.type === "upgrade" && slotOk(action.slot)) {
+        return [{ atMs, type: "upgrade", slot: action.slot }];
       }
       if (action.type === "move" && slotOk(action.from) && slotOk(action.to)) {
         return [{ atMs, type: "move", from: action.from, to: action.to }];
@@ -291,11 +340,8 @@ export async function finishDefense(
       return [];
     });
   const result = simulateDefense(loadout, safeActions, safeMs);
-  const refundTicket = abandon && result.wavesCleared < DEFENSE_REFUND_BEFORE_WAVES;
-  const success = !refundTicket && result.success && result.clearedMs >= DEFENSE_MIN_WIN_MS;
-  const wanted = refundTicket
-    ? { dirt: 0, gravel: 0, steel: 0, gold: 0, diamonds: 0 }
-    : defenseReward(
+  const success = !abandon && result.success && result.clearedMs >= DEFENSE_MIN_WIN_MS;
+  const wanted = defenseReward(
     success,
     result.officeHp,
     loadout.officeHp,
@@ -305,10 +351,14 @@ export async function finishDefense(
     difficulty,
   );
   const stocksForCap = await prisma.gearStock.findMany({ where: { yardId: yard.id } });
-  const cap = warehouseCap(
-    yard.warehouseLevel,
-    yard.warehouseBuilt,
-    bonusFromCollection(
+  const caps = materialWarehouseCaps({
+    warehouseLevel: yard.warehouseLevel,
+    warehouseBuilt: yard.warehouseBuilt,
+    gravelWarehouseLevel: yard.gravelWarehouseLevel,
+    gravelWarehouseBuilt: yard.gravelWarehouseBuilt,
+    steelWarehouseLevel: yard.steelWarehouseLevel,
+    steelWarehouseBuilt: yard.steelWarehouseBuilt,
+    gearStorage: bonusFromCollection(
       stocksForCap.map((row) => ({
         gearId: row.gearId,
         grade: row.grade,
@@ -316,10 +366,10 @@ export async function finishDefense(
         level: row.level,
       })),
     ).storage,
-  );
-  const dirt = addCapped(yard.materials, wanted.dirt, cap);
-  const gravel = addCapped(yard.gravel, wanted.gravel, cap);
-  const steel = addCapped(yard.steel, wanted.steel, cap);
+  });
+  const dirt = addCapped(yard.materials, wanted.dirt, caps.dirt);
+  const gravel = addCapped(yard.gravel, wanted.gravel, caps.gravel);
+  const steel = addCapped(yard.steel, wanted.steel, caps.steel);
   const added = cost(dirt.added, gravel.added, steel.added);
   const score = defenseScore({
     success,
@@ -328,11 +378,10 @@ export async function finishDefense(
     officeHp: result.officeHp,
     difficulty,
   });
-  const dropCount = refundTicket ? 0 : defenseGearDrops(success, result.wavesCleared, difficulty);
+  const dropCount = defenseGearDrops(success, result.wavesCleared, difficulty);
   const boxDrop = dropCount;
   const gearDrops = boxDrop > 0 ? [`box:${boxDrop}`] : [];
-  const settledScore = refundTicket ? 0 : score;
-  const refundedTickets = refundTicket ? Math.min(TICKET_MAX, yard.tickets + 1) : yard.tickets;
+  const settledScore = score;
 
   await prisma.$transaction([
     prisma.defenseRun.update({
@@ -361,7 +410,6 @@ export async function finishDefense(
         steel: steel.next,
         gold: yard.gold + wanted.gold,
         diamonds: yard.diamonds + wanted.diamonds,
-        tickets: refundedTickets,
       },
     }),
   ]);
@@ -386,23 +434,21 @@ export async function finishDefense(
     difficulty,
     score: settledScore,
     unlockedNext,
-    refundedTicket: refundTicket,
+    refundedTicket: false,
     rewards: {
       ...added,
       gold: wanted.gold,
       diamonds: wanted.diamonds,
       gear: gearDrops.map((token) => gearRewardLabel(token)).filter(Boolean),
     },
-    rewardLabel: refundTicket
-      ? "티켓 반환 · 보상 없음"
-      : rewardLabel({
-          dirt: added.dirt,
-          gravel: added.gravel,
-          steel: added.steel,
-          gold: wanted.gold,
-          diamonds: wanted.diamonds,
-          gearNames: gearDrops.map((token) => gearRewardLabel(token)).filter(Boolean),
-        }),
+    rewardLabel: rewardLabel({
+      dirt: added.dirt,
+      gravel: added.gravel,
+      steel: added.steel,
+      gold: wanted.gold,
+      diamonds: wanted.diamonds,
+      gearNames: gearDrops.map((token) => gearRewardLabel(token)).filter(Boolean),
+    }),
     state: await getYardState(userId),
   };
 }

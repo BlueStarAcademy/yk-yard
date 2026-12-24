@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 export function usePlayClock(paused: boolean) {
   const elapsedRef = useRef(0);
   const lastRef = useRef(Date.now());
+  const paintedRef = useRef(0);
   const pausedRef = useRef(paused);
   const [elapsed, setElapsed] = useState(0);
   pausedRef.current = paused;
@@ -18,7 +19,10 @@ export function usePlayClock(paused: boolean) {
       lastRef.current = now;
       if (!pausedRef.current) {
         elapsedRef.current += delta;
-        setElapsed(elapsedRef.current);
+        if (elapsedRef.current - paintedRef.current >= 50) {
+          paintedRef.current = elapsedRef.current;
+          setElapsed(elapsedRef.current);
+        }
       }
       raf = requestAnimationFrame(tick);
     };

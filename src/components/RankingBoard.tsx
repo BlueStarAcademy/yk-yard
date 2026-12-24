@@ -54,7 +54,7 @@ export function RankingBoard({ compact = false }: { compact?: boolean }) {
         </section>
       ) : state ? (
         <section className={compact ? "yk-rank-me" : "yk-panel px-4 py-3"}>
-          <p className="text-sm font-bold">아직 방어 기록이 없습니다. 방어를 마치면 순위가 생깁니다.</p>
+          <p className="text-sm font-bold">아직 긴급현장 기록이 없습니다. 긴급현장을 마치면 순위가 생깁니다.</p>
         </section>
       ) : null}
 
@@ -62,7 +62,7 @@ export function RankingBoard({ compact = false }: { compact?: boolean }) {
         {error ? <p className="text-sm font-bold text-red-700">{error}</p> : null}
         {!state && !error ? <p className="text-sm font-bold">랭킹 불러오는 중...</p> : null}
         {state && !state.rows.length ? (
-          <p className="text-sm font-bold text-slate-700">아직 등록된 방어 기록이 없습니다.</p>
+          <p className="text-sm font-bold text-slate-700">아직 등록된 긴급현장 기록이 없습니다.</p>
         ) : null}
         <ol className="yk-rank-list">
           {(state?.rows ?? []).map((row) => (

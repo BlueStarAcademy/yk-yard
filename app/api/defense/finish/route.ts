@@ -29,7 +29,7 @@ export async function POST(request: Request) {
     );
   } catch (error) {
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "방어 결과 실패" },
+      { error: error instanceof Error ? error.message : "긴급현장 결과 실패" },
       { status: 400 },
     );
   }

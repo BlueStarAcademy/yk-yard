@@ -4,8 +4,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { JOBS, jobDispatch, type JobDispatch, type JobId } from "@/src/lib/balance";
+import { STAMINA_JOB_COST } from "@/src/lib/energy";
 import type { Cost } from "@/src/lib/materials";
 import { JOB_MAIN_ART, MODE_PLAY_ART } from "@/src/game/play/plan";
+import type { PlayDonePayload } from "@/src/game/play/result";
+import { GameIcon } from "./GameIcon";
 import { PlanStage } from "./play/PlanChrome";
 import { PlayCastStage } from "./play/PlayCastStage";
 import { BrandJobGame } from "./play/BrandJobGame";
@@ -20,6 +23,22 @@ type FinishResult = {
   rewards?: Cost;
   error?: string;
   clearedMs?: number;
+  xpGained?: number;
+  xpBase?: number;
+  xpBonus?: number;
+  xpSuccesses?: number;
+  xpFails?: number;
+  jobLevel?: number;
+  jobXp?: number;
+  jobXpNeed?: number;
+  leveledUp?: boolean;
+  state?: {
+    energy?: {
+      stamina: number;
+      staminaMax: number;
+      jobCost: number;
+    };
+  };
 };
 
 type StartPayload = {
@@ -132,7 +151,7 @@ export function JobClient({ jobId }: { jobId: JobId }) {
     };
   }, [jobId, router]);
 
-  async function finish(payload: { loads: number; score: number; clearedMs: number; label: string }) {
+  async function finish(payload: PlayDonePayload) {
     if (!sessionId) return;
     recentStart = null;
     const res = await fetch("/api/jobs/finish", {
@@ -144,6 +163,8 @@ export function JobClient({ jobId }: { jobId: JobId }) {
         perfects: payload.score,
         goods: 0,
         clearedMs: payload.clearedMs,
+        successes: payload.successes ?? payload.loads,
+        misses: payload.misses ?? 0,
       }),
     });
     const next = (await res.json()) as FinishResult;
@@ -192,7 +213,9 @@ export function JobClient({ jobId }: { jobId: JobId }) {
       ) : null}
 
       {phase === "play" && job.mode === "scoop" ? <ScoopGame onDone={(payload) => void finish(payload)} /> : null}
-      {phase === "play" && job.mode === "puzzle" ? <PuzzleGame onDone={(payload) => void finish(payload)} /> : null}
+      {phase === "play" && job.mode === "puzzle" ? (
+        <PuzzleGame brandId={brandId} onDone={(payload) => void finish(payload)} />
+      ) : null}
       {phase === "play" && job.mode === "runner" ? <RunnerGame onDone={(payload) => void finish(payload)} /> : null}
       {phase === "play" &&
       job.mode !== "scoop" &&
@@ -211,17 +234,54 @@ export function JobClient({ jobId }: { jobId: JobId }) {
           <div className="yk-plan-count-cast">
             <PlayCastStage brandId={brandId} working driving={job.mode !== "scoop" && job.mode !== "puzzle"} />
           </div>
-          <div className="yk-plan-result yk-lux-result">
+          <div className="yk-plan-result yk-lux-result yk-job-result">
+            <div
+              className="yk-job-result-stamina"
+              aria-label={`현재 행동력 ${result.state?.energy?.stamina ?? 0}/${result.state?.energy?.staminaMax ?? 24}`}
+            >
+              <GameIcon id="stamina" size={16} />
+              <b>
+                {result.state?.energy?.stamina ?? 0}/{result.state?.energy?.staminaMax ?? 24}
+              </b>
+            </div>
             <p className="yk-play-kicker">{result.success ? "현장 완료" : "기록 부족"}</p>
             <h1>{result.label}</h1>
-            <p>{result.rewardLabel ?? `재료 +${result.reward}`}</p>
+            <p className="yk-job-result-reward">{result.rewardLabel ?? `재료 +${result.reward}`}</p>
+            <div className="yk-job-result-xp">
+              <span>
+                성공 <b>{result.xpSuccesses ?? 0}</b>
+              </span>
+              <span>
+                실패 <b>{result.xpFails ?? 0}</b>
+              </span>
+              <span>
+                보너스 <b>+{result.xpBonus ?? 0}</b>
+              </span>
+              <span className="is-total">
+                합계 <b>+{result.xpGained ?? 0}</b>
+              </span>
+            </div>
+            <p className="yk-job-result-level">
+              Lv.{result.jobLevel ?? jobLevel}
+              {result.leveledUp ? " 레벨업" : ""}
+              {(result.jobXpNeed ?? 0) > 0
+                ? ` · XP ${result.jobXp ?? 0}/${result.jobXpNeed}`
+                : " · XP 최대"}
+            </p>
             {result.error ? <p className="yk-play-error">{result.error}</p> : null}
-            <button type="button" className="yk-lux-cta" onClick={() => window.location.reload()}>
-              다시 도전
-            </button>
-            <Link href="/yard" className="yk-lux-cta is-sub">
-              야드로
-            </Link>
+            <div className="yk-job-result-actions">
+              <button
+                type="button"
+                className="yk-lux-cta"
+                disabled={(result.state?.energy?.stamina ?? 0) < (result.state?.energy?.jobCost ?? STAMINA_JOB_COST)}
+                onClick={() => window.location.reload()}
+              >
+                재도전 · 행동력 {result.state?.energy?.jobCost ?? STAMINA_JOB_COST}
+              </button>
+              <Link href="/yard" className="yk-lux-cta is-sub">
+                기지로 이동
+              </Link>
+            </div>
           </div>
         </PlanStage>
       ) : null}

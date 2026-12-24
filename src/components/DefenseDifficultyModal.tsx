@@ -4,12 +4,14 @@ import { useEffect, useMemo, useState } from "react";
 import {
   DEFENSE_DIFFICULTY_META,
   DEFENSE_WAVES,
+  defenseMaxClearReward,
   type DefenseDifficulty,
 } from "@/src/lib/defense";
-import { IconCount } from "@/src/components/GameIcon";
+import { GameIcon, IconCount } from "@/src/components/GameIcon";
 
 type DefenseLobby = {
   tickets: number;
+  ticketMax?: number;
   difficulties: Array<{
     id: DefenseDifficulty;
     name: string;
@@ -22,6 +24,14 @@ type DefenseLobby = {
   }>;
   error?: string;
 };
+
+const REWARD_ROWS = [
+  { key: "dirt", icon: "dirt", label: "흙" },
+  { key: "gravel", icon: "gravel", label: "골재" },
+  { key: "steel", icon: "steel", label: "철근" },
+  { key: "gold", icon: "gold", label: "골드" },
+  { key: "diamonds", icon: "diamond", label: "다이아" },
+] as const;
 
 function unlockCondition(id: DefenseDifficulty) {
   const after = DEFENSE_DIFFICULTY_META[id].unlockAfter;
@@ -66,6 +76,11 @@ export function DefenseDifficultyModal({
     [lobby, selected],
   );
   const canEnter = Boolean(chosen?.unlocked && (lobby?.tickets ?? 0) > 0);
+  const ticketLabel = lobby
+    ? lobby.ticketMax != null
+      ? `보유 티켓 ${lobby.tickets}/${lobby.ticketMax}`
+      : `보유 티켓 ${lobby.tickets}`
+    : "보유 티켓";
 
   return (
     <div className="yk-sheet-backdrop yk-diff-backdrop" role="presentation" onClick={onClose}>
@@ -81,15 +96,22 @@ export function DefenseDifficultyModal({
             <p className="yk-diff-kicker">YK건기 긴급 현장</p>
             <h2>난이도 선택</h2>
           </div>
-          <button type="button" className="yk-diff-close" onClick={onClose}>
-            닫기
-          </button>
+          <div className="yk-diff-head-actions">
+            {lobby ? (
+              <p className="yk-diff-tickets" aria-label={ticketLabel}>
+                <GameIcon id="ticket" size={18} label="" />
+                <span>보유</span>
+                <strong>
+                  {lobby.tickets}
+                  {lobby.ticketMax != null ? `/${lobby.ticketMax}` : ""}
+                </strong>
+              </p>
+            ) : null}
+            <button type="button" className="yk-diff-close" onClick={onClose}>
+              닫기
+            </button>
+          </div>
         </div>
-        {lobby ? (
-          <p className="yk-diff-tickets">
-            <IconCount id="ticket" value={lobby.tickets} size={18} label={`티켓 ${lobby.tickets}`} />
-          </p>
-        ) : null}
         {!lobby && !error ? <p className="yk-diff-status">난이도를 불러오는 중...</p> : null}
         {lobby ? (
           <div className="yk-diff-grid">
@@ -100,6 +122,7 @@ export function DefenseDifficultyModal({
                   ? `${unlockCondition(item.id)} · 클리어`
                   : unlockCondition(item.id)
                 : item.lockHint || unlockCondition(item.id);
+              const rewards = defenseMaxClearReward(item.id);
               return (
                 <button
                   key={item.id}
@@ -109,9 +132,26 @@ export function DefenseDifficultyModal({
                   aria-pressed={active}
                   onClick={() => setSelected(item.id)}
                 >
-                  <span className="yk-diff-name">{item.name}</span>
-                  <span className={`yk-diff-lock${item.unlocked ? " is-open" : ""}`}>
-                    {item.unlocked ? "해금" : "잠금"}
+                  <span className="yk-diff-card-top">
+                    <span className="yk-diff-name">{item.name}</span>
+                    <span className={`yk-diff-lock${item.unlocked ? " is-open" : ""}`}>
+                      {item.unlocked ? "해금" : "잠금"}
+                    </span>
+                  </span>
+                  <span className="yk-diff-reward">
+                    <span className="yk-diff-reward-kicker">{DEFENSE_WAVES}웨이브 최대</span>
+                    <span className="yk-diff-reward-row">
+                      {REWARD_ROWS.map((row) => (
+                        <span key={row.key} className="yk-diff-reward-chip" title={row.label}>
+                          <IconCount
+                            id={row.icon}
+                            value={rewards[row.key]}
+                            size={16}
+                            label={`${row.label} ${rewards[row.key]}`}
+                          />
+                        </span>
+                      ))}
+                    </span>
                   </span>
                   <span className="yk-diff-condition">{condition}</span>
                 </button>
@@ -120,6 +160,9 @@ export function DefenseDifficultyModal({
           </div>
         ) : null}
         {lobby && lobby.tickets <= 0 ? <p className="yk-diff-status">출동 티켓이 부족합니다</p> : null}
+        {lobby && lobby.tickets > 0 ? (
+          <p className="yk-diff-status">긴급 현장에 입장하면 출동 티켓 1장을 사용합니다</p>
+        ) : null}
         {error ? <p className="yk-diff-status is-error">{error}</p> : null}
         <div className="yk-diff-actions">
           <button type="button" className="yk-btn" onClick={onRanking}>

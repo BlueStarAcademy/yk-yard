@@ -119,7 +119,7 @@ export const MISSIONS: MissionDef[] = [
   {
     id: "voegle-hangar",
     title: "격납고 확장",
-    summary: "곧은 포설을 끝내고 사무소·창고·격납고를 키우세요.",
+    summary: "곧은 포설을 끝내고 사무소·재료 창고·격납고를 키우세요.",
     unlockBrand: "gehl",
     requires: [
       { type: "brandOwned", brandId: "voegle" },
@@ -157,7 +157,7 @@ export const MISSIONS: MissionDef[] = [
   {
     id: "office-spine",
     title: "기지 골격 강화",
-    summary: "사무소 7레벨, 창고·정비동 6레벨로 기지 골격을 맞추세요.",
+    summary: "사무소 7레벨, 재료 창고·정비동 6레벨로 기지 골격을 맞추세요.",
     unlockBrand: null,
     requires: [
       { type: "officeLevel", level: 7 },
@@ -203,6 +203,10 @@ export type MissionEvalContext = {
   officeLevel: number;
   warehouseBuilt: boolean;
   warehouseLevel: number;
+  gravelWarehouseBuilt: boolean;
+  gravelWarehouseLevel: number;
+  steelWarehouseBuilt: boolean;
+  steelWarehouseLevel: number;
   workshopBuilt: boolean;
   workshopLevel: number;
   outerOpen: boolean;
@@ -231,8 +235,23 @@ export function requirementMet(req: MissionRequirement, ctx: MissionEvalContext)
       if (req.buildingId === "office") return ctx.officeLevel >= req.level;
       if (req.buildingId === "hangar") return ctx.hangarBuilt && ctx.hangarLevel >= req.level;
       if (req.buildingId === "warehouse") {
-        return ctx.warehouseBuilt && ctx.warehouseLevel >= req.level;
+        return (
+          ctx.warehouseBuilt &&
+          ctx.warehouseLevel >= req.level &&
+          ctx.gravelWarehouseBuilt &&
+          ctx.gravelWarehouseLevel >= req.level &&
+          ctx.steelWarehouseBuilt &&
+          ctx.steelWarehouseLevel >= req.level
+        );
       }
+      if (req.buildingId === "gravelWarehouse") {
+        return ctx.gravelWarehouseBuilt && ctx.gravelWarehouseLevel >= req.level;
+      }
+      if (req.buildingId === "steelWarehouse") {
+        return ctx.steelWarehouseBuilt && ctx.steelWarehouseLevel >= req.level;
+      }
+      if (req.buildingId === "goldPlant" || req.buildingId === "diamondPlant") return false;
+      if (req.buildingId === "exchange") return false;
       return ctx.workshopBuilt && ctx.workshopLevel >= req.level;
     }
     case "brandOwned":
@@ -275,6 +294,7 @@ export function requirementJump(req: MissionRequirement): MissionJump {
     case "officeLevel":
       return { kind: "building", buildingId: "office" };
     case "buildingLevel":
+      if (req.buildingId === "warehouse") return { kind: "building", buildingId: "warehouse" };
       return { kind: "building", buildingId: req.buildingId };
     case "brandOwned":
     case "partMin":
@@ -314,8 +334,18 @@ export function requirementLabel(req: MissionRequirement): string {
           : req.buildingId === "hangar"
             ? "격납고"
             : req.buildingId === "warehouse"
-              ? "창고"
-              : "정비동";
+              ? "흙·골재·철근 창고"
+              : req.buildingId === "gravelWarehouse"
+                ? "골재 창고"
+                : req.buildingId === "steelWarehouse"
+                  ? "철근 창고"
+                  : req.buildingId === "goldPlant"
+                    ? "골드 생산소"
+                    : req.buildingId === "diamondPlant"
+                      ? "다이아 생산소"
+                      : req.buildingId === "exchange"
+                        ? "교환소"
+                        : "정비동";
       return `${name} ${req.level}레벨`;
     }
     case "brandOwned": {

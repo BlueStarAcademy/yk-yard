@@ -270,8 +270,16 @@ export function WorkshopBuilding({ level }: { level: number }) {
   );
 }
 
-export function WarehouseBuilding({ level }: { level: number }) {
+export function WarehouseBuilding({
+  level,
+  kind = "dirt",
+}: {
+  level: number;
+  kind?: "dirt" | "gravel" | "steel";
+}) {
   const tier = visualTier(level);
+  const wall = kind === "gravel" ? (tier >= 3 ? "#E7D3A1" : "#F3E2B8") : kind === "steel" ? (tier >= 3 ? "#CBD5E1" : "#E2E8F0") : tier >= 3 ? "#93C5FD" : "#BFDBFE";
+  const rib = kind === "gravel" ? "#92400E" : kind === "steel" ? "#334155" : "#1E40AF";
   return (
     <group scale={1.24}>
       <Plinth w={2.6} d={2.25} />
@@ -281,9 +289,9 @@ export function WarehouseBuilding({ level }: { level: number }) {
       </mesh>
       <mesh position={[0, 0.86, 0]} castShadow>
         <boxGeometry args={[2.18, 1.42, 1.72]} />
-        <SurfaceMat src={YARD_MAPS.corrugatedBlue} repeat={[2.6, 1.7]} color={tier >= 3 ? "#93C5FD" : "#BFDBFE"} metalness={0.16} roughness={0.42} />
+        <SurfaceMat src={YARD_MAPS.corrugatedBlue} repeat={[2.6, 1.7]} color={wall} metalness={0.16} roughness={0.42} />
       </mesh>
-      <Ribs count={7} span={2.0} y={0.86} z={0.88} h={1.28} color="#1E40AF" />
+      <Ribs count={7} span={2.0} y={0.86} z={0.88} h={1.28} color={rib} />
       <mesh position={[0, 1.64, 0]} castShadow>
         <boxGeometry args={[2.36, 0.12, 1.9]} />
         <ToonMat color={PALETTE.ykRed} />
@@ -317,6 +325,57 @@ export function WarehouseBuilding({ level }: { level: number }) {
             <ToonMat color="#93C5FD" />
           </mesh>
         </>
+      ) : null}
+    </group>
+  );
+}
+
+export function PlantBuilding({
+  level,
+  kind,
+}: {
+  level: number;
+  kind: "gold" | "diamond";
+}) {
+  const tier = visualTier(level);
+  const wall = kind === "gold" ? (tier >= 3 ? "#FDE68A" : "#FEF3C7") : tier >= 3 ? "#BAE6FD" : "#E0F2FE";
+  const accent = kind === "gold" ? "#B45309" : "#0369A1";
+  const gem = kind === "gold" ? "#F59E0B" : "#38BDF8";
+  return (
+    <group scale={1.18}>
+      <Plinth w={2.45} d={2.1} />
+      <mesh position={[0, 0.78, 0]} castShadow>
+        <boxGeometry args={[1.95, 1.22, 1.55]} />
+        <ToonMat color={wall} />
+      </mesh>
+      <mesh position={[0, 1.46, 0]} castShadow>
+        <boxGeometry args={[2.18, 0.12, 1.76]} />
+        <ToonMat color={accent} />
+      </mesh>
+      <PitchRoof w={2.22} d={1.8} y={1.5} color={accent} rise={0.24} />
+      <mesh position={[0, 0.7, 0.8]}>
+        <boxGeometry args={[0.72, 0.86, 0.05]} />
+        <ToonMat color="#0F172A" />
+      </mesh>
+      <mesh position={[0.72, 0.42, 0.95]} castShadow>
+        <cylinderGeometry args={[0.2, 0.24, 0.42, 10]} />
+        <ToonMat color={gem} />
+      </mesh>
+      <mesh position={[-0.7, 0.36, 0.98]} castShadow>
+        <cylinderGeometry args={[0.16, 0.18, 0.3, 10]} />
+        <ToonMat color={accent} />
+      </mesh>
+      {tier >= 2 ? (
+        <mesh position={[0, 1.92, 0]} castShadow>
+          <boxGeometry args={[0.42, 0.42, 0.42]} />
+          <ToonMat color={gem} />
+        </mesh>
+      ) : null}
+      {tier >= 3 ? (
+        <mesh position={[0.86, 0.62, -0.2]} castShadow>
+          <cylinderGeometry args={[0.12, 0.14, 0.7, 8]} />
+          <ToonMat color={accent} />
+        </mesh>
       ) : null}
     </group>
   );

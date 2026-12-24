@@ -1,4 +1,8 @@
+import { jobForBrand } from "./balance";
 import { cost, type Cost } from "./materials";
+
+/** 해당 장비 계열 현장 경험치. 스케일 레벨 1당 5%. */
+export const GEAR_JOB_XP_PCT_PER_LEVEL = 5;
 
 export const GEAR_IDS = [
   "boom",
@@ -30,7 +34,7 @@ export const GEAR_FAMILIES: Array<{ id: string; name: string; gearIds: GearId[] 
   { id: "gehl", name: "겔 스키드 로더", gearIds: ["loader"] },
 ];
 
-/** 방어 합성 테두리와 같은 회색→초록→파랑→보라→빨강→금 순서. */
+/** 긴급현장 등급 테두리와 같은 회색→초록→파랑→보라→빨강→금 순서. */
 export const GEAR_GRADES = [
   "normal",
   "advanced",
@@ -159,6 +163,7 @@ export type GearPull = {
   grade: GearGrade;
   name: string;
   gradeName: string;
+  gradeColor: string;
   image: string;
   duplicate: boolean;
   copies: number;
@@ -356,10 +361,36 @@ export function gearGradeRank(grade: GearGrade) {
   return GEAR_GRADES.indexOf(grade);
 }
 
+export function gearFamilyJobName(gearId: GearId) {
+  const family = GEAR_FAMILIES.find((row) => row.gearIds.includes(gearId));
+  return (family ? jobForBrand(family.id)?.name : null) ?? "자원수집";
+}
+
+export function gearJobXpPct(gearId: GearId, grade: GearGrade, level: number) {
+  if (!isGearId(gearId) || level <= 0) return 0;
+  return Math.max(0, level) * GEAR_GRADE_META[grade].bonusMul * GEAR_JOB_XP_PCT_PER_LEVEL;
+}
+
+export function jobXpBonusPct(stocks: GearStockRow[], brandId: string) {
+  const family = GEAR_FAMILIES.find((row) => row.id === brandId);
+  if (!family) return 0;
+  const pct = stocks.reduce((sum, item) => {
+    if (!isGearId(item.gearId) || !family.gearIds.includes(item.gearId)) return sum;
+    return sum + gearJobXpPct(item.gearId, stockGrade(item), item.level);
+  }, 0);
+  return pct / 100;
+}
+
 export function gearEffectSummary(gearId: GearId, grade: GearGrade, level: number) {
   const item = GEAR_CATALOG[gearId];
   const scaled = Math.max(0, level) * GEAR_GRADE_META[grade].bonusMul;
+  const jobName = gearFamilyJobName(gearId);
   const bits = [item.effect];
+  bits.push(
+    level > 0
+      ? `${jobName} 경험치 +${gearJobXpPct(gearId, grade, level).toFixed(0)}%`
+      : `${jobName} 경험치 증가`,
+  );
   if (gearGradeRank(grade) >= gearGradeRank("rare")) bits.push("자원수집 보너스");
   if (gearGradeRank(grade) >= gearGradeRank("epic")) bits.push(item.defenseEffect);
   if (gearGradeRank(grade) >= gearGradeRank("legendary")) bits.push("창고·생산 강화");

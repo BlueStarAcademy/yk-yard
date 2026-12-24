@@ -1,11 +1,21 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { BrandLogo } from "./BrandLogo";
 import { COMPANY } from "@/src/lib/company";
 import { BrandCast } from "@/src/components/cast/BrandCast";
+
+const SAVED_ID_KEY = "yk-base.saved-login-id";
+const REMEMBER_ID_KEY = "yk-base.remember-id";
+const AUTO_LOGIN_KEY = "yk-base.auto-login";
+
+function readFlag(key: string, fallback: boolean) {
+  const raw = window.localStorage.getItem(key);
+  if (raw == null) return fallback;
+  return raw === "1";
+}
 
 export function LoginForm() {
   const router = useRouter();
@@ -13,8 +23,29 @@ export function LoginForm() {
   const [loginId, setLoginId] = useState("");
   const [password, setPassword] = useState("");
   const [nickname, setNickname] = useState("");
+  const [rememberId, setRememberId] = useState(true);
+  const [autoLogin, setAutoLogin] = useState(true);
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    const savedRemember = readFlag(REMEMBER_ID_KEY, true);
+    const savedAuto = readFlag(AUTO_LOGIN_KEY, true);
+    const savedId = window.localStorage.getItem(SAVED_ID_KEY) ?? "";
+    setRememberId(savedRemember || savedAuto);
+    setAutoLogin(savedAuto);
+    if ((savedRemember || savedAuto) && savedId) setLoginId(savedId);
+    setReady(true);
+  }, []);
+
+  function persistPrefs(id: string, nextRemember: boolean, nextAuto: boolean) {
+    window.localStorage.setItem(REMEMBER_ID_KEY, nextRemember ? "1" : "0");
+    window.localStorage.setItem(AUTO_LOGIN_KEY, nextAuto ? "1" : "0");
+    if (nextRemember) window.localStorage.setItem(SAVED_ID_KEY, id);
+    else window.localStorage.removeItem(SAVED_ID_KEY);
+  }
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -46,6 +77,7 @@ export function LoginForm() {
       const result = await signIn("credentials", {
         loginId: id,
         password,
+        remember: autoLogin ? "1" : "0",
         redirect: false,
         callbackUrl: "/yard",
       });
@@ -58,6 +90,7 @@ export function LoginForm() {
           "아이디 또는 비밀번호를 확인해 주세요. 처음이면 아래 ‘기지 만들기’를 눌러 주세요.",
         );
       }
+      persistPrefs(id, rememberId || autoLogin, autoLogin);
       router.push("/yard");
       router.refresh();
     } catch (err) {
@@ -68,54 +101,104 @@ export function LoginForm() {
   }
 
   return (
-    <main className="yk-keyart mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center gap-4 px-4">
+    <main className="yk-login">
+      <div className="yk-login-sky" aria-hidden="true" />
       <div className="yk-login-cast">
-        <BrandCast brandId="yanmar" size={86} driving working />
-        <BrandCast brandId="hamm" size={80} working delay={0.2} />
-        <BrandCast brandId="johndeere" size={84} driving working delay={0.35} />
+        <BrandCast brandId="yanmar" size={92} driving working />
+        <BrandCast brandId="hamm" size={84} working delay={0.2} />
+        <BrandCast brandId="johndeere" size={90} driving working delay={0.35} />
       </div>
-      <div className="yk-panel px-5 py-6">
-        <BrandLogo className="h-9 w-auto" />
-        <h1 className="mt-3 text-2xl font-black">YK BASE 입장</h1>
-        <p className="mt-1 text-sm text-slate-700">{COMPANY.tagline}</p>
-        <form className="mt-4 grid gap-3" onSubmit={onSubmit}>
-          <input
-            className="min-h-12 rounded-xl border-2 border-slate-800 px-3"
-            placeholder="아이디 (3자 이상)"
-            autoComplete="username"
-            value={loginId}
-            onChange={(e) => setLoginId(e.target.value)}
-          />
-          {mode === "signup" ? (
+      <section className="yk-login-card">
+        <p className="yk-login-kicker">YK건기 공식 기지</p>
+        <BrandLogo className="yk-login-logo" />
+        <h1>{mode === "login" ? "YK BASE 입장" : "새 기지 만들기"}</h1>
+        <p className="yk-login-lead">{COMPANY.tagline}</p>
+        <form className="yk-login-form" onSubmit={onSubmit}>
+          <label className="yk-login-field">
+            <span>아이디</span>
             <input
-              className="min-h-12 rounded-xl border-2 border-slate-800 px-3"
-              placeholder="소장 이름"
-              autoComplete="nickname"
-              value={nickname}
-              onChange={(e) => setNickname(e.target.value)}
+              placeholder="3자 이상"
+              autoComplete="username"
+              value={loginId}
+              onChange={(e) => setLoginId(e.target.value)}
             />
+          </label>
+          {mode === "signup" ? (
+            <label className="yk-login-field">
+              <span>소장 이름</span>
+              <input
+                placeholder="기지에 표시될 이름"
+                autoComplete="nickname"
+                value={nickname}
+                onChange={(e) => setNickname(e.target.value)}
+              />
+            </label>
           ) : null}
-          <input
-            className="min-h-12 rounded-xl border-2 border-slate-800 px-3"
-            placeholder="비밀번호 (4자 이상)"
-            type="password"
-            autoComplete={mode === "signup" ? "new-password" : "current-password"}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-          {error ? <p className="text-sm font-bold text-red-700">{error}</p> : null}
-          <button className="yk-btn" disabled={busy} type="submit">
-            {mode === "login" ? "기지로 들어가기" : "새 기지 만들기"}
+          <label className="yk-login-field">
+            <span>비밀번호</span>
+            <span className="yk-login-secret">
+              <input
+                placeholder="4자 이상"
+                type={showPassword ? "text" : "password"}
+                autoComplete={mode === "signup" ? "new-password" : "current-password"}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+              <button
+                type="button"
+                className="yk-login-eye"
+                onClick={() => setShowPassword((open) => !open)}
+              >
+                {showPassword ? "숨김" : "보기"}
+              </button>
+            </span>
+          </label>
+          {mode === "login" ? (
+            <div className="yk-login-opts">
+              <label className={`yk-login-check${rememberId ? " is-on" : ""}`}>
+                <input
+                  type="checkbox"
+                  checked={rememberId}
+                  disabled={!ready}
+                  onChange={(e) => {
+                    const next = e.target.checked;
+                    setRememberId(next);
+                    if (!next) setAutoLogin(false);
+                  }}
+                />
+                <span>아이디 저장</span>
+              </label>
+              <label className={`yk-login-check${autoLogin ? " is-on" : ""}`}>
+                <input
+                  type="checkbox"
+                  checked={autoLogin}
+                  disabled={!ready}
+                  onChange={(e) => {
+                    const next = e.target.checked;
+                    setAutoLogin(next);
+                    if (next) setRememberId(true);
+                  }}
+                />
+                <span>자동 로그인</span>
+              </label>
+            </div>
+          ) : null}
+          {error ? <p className="yk-login-error">{error}</p> : null}
+          <button className="yk-login-submit" disabled={busy} type="submit">
+            {busy ? "확인 중..." : mode === "login" ? "기지로 들어가기" : "새 기지 만들기"}
           </button>
         </form>
         <button
-          className="mt-3 text-sm font-bold text-[var(--yk-blue)]"
+          className="yk-login-switch"
           type="button"
-          onClick={() => setMode(mode === "login" ? "signup" : "login")}
+          onClick={() => {
+            setMode(mode === "login" ? "signup" : "login");
+            setError("");
+          }}
         >
           {mode === "login" ? "처음이면 기지 만들기" : "이미 기지가 있으면 로그인"}
         </button>
-      </div>
+      </section>
     </main>
   );
 }

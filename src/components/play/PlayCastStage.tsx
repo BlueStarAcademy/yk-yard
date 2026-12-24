@@ -26,7 +26,7 @@ export function PlayCastStage({
         camera={{ position: [3.35, 2.05, 3.55], fov: 32, near: 0.1, far: 30 }}
         gl={{ alpha: true, antialias: true }}
         onCreated={({ camera }) => camera.lookAt(0.08, 0.7, 0)}
-        style={{ width: "100%", height: "100%", background: "transparent" }}
+        style={{ width: "100%", height: "100%", background: "transparent", pointerEvents: "none" }}
       >
         <hemisphereLight args={["#fff6dd", "#8fd36a", 1.05]} />
         <directionalLight position={[3.2, 5.1, 2.4]} intensity={1.7} castShadow />

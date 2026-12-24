@@ -82,20 +82,32 @@ export function canPlace(board: PuzzleBoard, pieces: PuzzlePiece[], piece: Puzzl
   return cellsOf(next).every((cell) => cell.x >= 0 && cell.y >= 0 && cell.x < board.size && cell.y < board.size && !taken.has(`${cell.x},${cell.y}`));
 }
 
+export function slideLimit(board: PuzzleBoard, pieces: PuzzlePiece[], id: string, dir: 1 | -1) {
+  const piece = pieces.find((item) => item.id === id);
+  if (!piece || piece.service) return 0;
+  let steps = 0;
+  let x = piece.x;
+  let y = piece.y;
+  while (steps < board.size) {
+    const nx = piece.dir === "h" ? x + dir : x;
+    const ny = piece.dir === "v" ? y + dir : y;
+    if (!canPlace(board, pieces, piece, nx, ny)) break;
+    x = nx;
+    y = ny;
+    steps += 1;
+  }
+  return steps;
+}
+
 export function slidePiece(board: PuzzleBoard, pieces: PuzzlePiece[], id: string, delta: number) {
   const piece = pieces.find((item) => item.id === id);
   if (!piece || piece.service || delta === 0) return pieces;
   const step = delta > 0 ? 1 : -1;
-  let x = piece.x;
-  let y = piece.y;
-  for (let moved = 0; moved < Math.abs(delta); moved += 1) {
-    const nx = piece.dir === "h" ? x + step : x;
-    const ny = piece.dir === "v" ? y + step : y;
-    if (!canPlace(board, pieces, piece, nx, ny)) break;
-    x = nx;
-    y = ny;
-  }
-  if (x === piece.x && y === piece.y) return pieces;
+  const limit = slideLimit(board, pieces, id, step);
+  const moved = Math.min(Math.abs(delta), limit);
+  if (moved <= 0) return pieces;
+  const x = piece.dir === "h" ? piece.x + step * moved : piece.x;
+  const y = piece.dir === "v" ? piece.y + step * moved : piece.y;
   return pieces.map((item) => (item.id === id ? { ...item, x, y } : item));
 }
 

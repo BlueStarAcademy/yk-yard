@@ -328,7 +328,9 @@ export function YardStage2D({
         </div>
         <div className="yk-yard-pile" style={{ left: "62%", top: "70%" }}>
           <PlayMachine brandId="truck" size={78} />
-          <Harvest amount={harvest?.truck.amount ?? 0} cap={harvest?.truck.cap ?? 1} hidden={worldUiHidden} onClick={() => onHarvest?.("truck")} />
+          <button type="button" className="yk-yard-unit" onClick={() => onSelect("truck")}>
+            주문
+          </button>
         </div>
         {yard.unlockedRegions.includes("workshop") ? (
           <div className="yk-yard-pile" style={{ left: "64%", top: "22%" }}>

@@ -32,20 +32,33 @@ model Yard {
   hangarLevel        Int        @default(1)
   workshopLevel      Int        @default(1)
   warehouseLevel     Int        @default(1)
+  gravelWarehouseLevel Int     @default(1)
+  steelWarehouseLevel Int      @default(1)
+  goldPlantLevel     Int        @default(1)
+  diamondPlantLevel  Int        @default(1)
   exchangeLevel      Int        @default(1)
   excavatorLevel     Int        @default(1)
   officeUpgradeAt    DateTime?
   hangarUpgradeAt    DateTime?
   workshopUpgradeAt  DateTime?
   warehouseUpgradeAt DateTime?
+  gravelWarehouseUpgradeAt DateTime?
+  steelWarehouseUpgradeAt DateTime?
+  goldPlantUpgradeAt DateTime?
+  diamondPlantUpgradeAt DateTime?
   exchangeUpgradeAt  DateTime?
   excavatorUpgradeAt DateTime?
   officeBuilt        Boolean    @default(true)
   hangarBuilt        Boolean    @default(false)
   workshopBuilt      Boolean    @default(false)
   warehouseBuilt     Boolean    @default(false)
+  gravelWarehouseBuilt Boolean @default(false)
+  steelWarehouseBuilt Boolean  @default(false)
+  goldPlantBuilt     Boolean    @default(false)
+  diamondPlantBuilt  Boolean    @default(false)
   exchangeBuilt      Boolean    @default(false)
   layoutMigrated     Boolean    @default(false)
+  warehousesMigrated Boolean    @default(false)
   resourcesMigrated  Boolean    @default(false)
   partsMigrated      Boolean    @default(false)
   gearMigrated       Boolean    @default(false)
@@ -65,10 +78,22 @@ model Yard {
   idleBank           Int        @default(0)
   idleGravel         Int        @default(0)
   idleSteel          Int        @default(0)
+  idleGold           Int        @default(0)
+  idleDiamonds       Int        @default(0)
   truckBank          Int        @default(0)
+  truckPhase         String     @default("order")
+  truckTrip          String     @default("")
+  truckWantDirt      Int        @default(0)
+  truckWantGravel    Int        @default(0)
+  truckWantSteel     Int        @default(0)
+  truckRewardGold    Int        @default(0)
+  truckRewardDiamonds Int       @default(0)
+  truckReturnAt      DateTime?
   lastIdleAt         DateTime   @default(now())
   lastGravelAt       DateTime   @default(now())
   lastSteelAt        DateTime   @default(now())
+  lastGoldAt         DateTime   @default(now())
+  lastDiamondAt      DateTime   @default(now())
   lastTruckAt        DateTime   @default(now())
   lastCollectedAt    DateTime   @default(now())
   lastSalvageAt      DateTime?
@@ -185,6 +210,7 @@ model JobProgress {
   yard      Yard     @relation(fields: [yardId], references: [id], onDelete: Cascade)
   jobId     String
   level     Int      @default(1)
+  xp        Int      @default(0)
   updatedAt DateTime @updatedAt
 
   @@unique([yardId, jobId])

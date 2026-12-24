@@ -14,7 +14,7 @@ export const MATERIAL_META: Record<MaterialId, { name: string; lack: string }> =
   steel: { name: "철근", lack: "철근이 부족합니다." },
 };
 
-export const COLLECT_KINDS = ["dirt", "gravel", "steel", "truck", "salvage"] as const;
+export const COLLECT_KINDS = ["dirt", "gravel", "steel", "salvage", "gold", "diamond"] as const;
 export type CollectKind = (typeof COLLECT_KINDS)[number];
 
 export function cost(dirt = 0, gravel = 0, steel = 0): Cost {

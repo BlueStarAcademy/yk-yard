@@ -1,9 +1,27 @@
 import { BRAND_LINEUP } from "./company";
 import { cost, type Cost, type MaterialId } from "./materials";
 
-export const BUILDING_IDS = ["office", "hangar", "workshop", "warehouse", "exchange"] as const;
+export const BUILDING_IDS = [
+  "office",
+  "hangar",
+  "workshop",
+  "warehouse",
+  "gravelWarehouse",
+  "steelWarehouse",
+  "goldPlant",
+  "diamondPlant",
+  "exchange",
+] as const;
+export const WAREHOUSE_IDS = ["warehouse", "gravelWarehouse", "steelWarehouse"] as const;
+export type WarehouseId = (typeof WAREHOUSE_IDS)[number];
 
 export const EXCHANGE_UNLOCK_OFFICE_LEVEL = 5;
+export const GOLD_PLANT_UNLOCK_OFFICE_LEVEL = 5;
+export const DIAMOND_PLANT_UNLOCK_OFFICE_LEVEL = 6;
+export const DIAMOND_PLANT_MAX_LEVEL = 5;
+const PLANT_DAY_SEC = 86400;
+/** 골드 생산소 레벨별 하루 생산량. 처음은 소량이고 업그레이드마다 조금씩 늘어난다. */
+const GOLD_PLANT_PER_DAY = [0, 6, 9, 12, 16, 20, 25, 30, 36, 42, 48] as const;
 export type BuildingId = (typeof BUILDING_IDS)[number];
 
 export const BUILDING_META: Record<
@@ -26,9 +44,29 @@ export const BUILDING_META: Record<
     promo: "직영 센터의 정비 서비스를 기지에서 체험합니다.",
   },
   warehouse: {
-    name: "부품 창고",
-    role: "재료 보유 한도",
-    promo: "순정 부품과 자재를 안전하게 보관합니다.",
+    name: "흙 창고",
+    role: "흙 보유 한도",
+    promo: "현장에서 모은 흙을 안전하게 보관합니다.",
+  },
+  gravelWarehouse: {
+    name: "골재 창고",
+    role: "골재 보유 한도",
+    promo: "정비 마당에서 모은 골재를 따로 보관합니다.",
+  },
+  steelWarehouse: {
+    name: "철근 창고",
+    role: "철근 보유 한도",
+    promo: "브랜드 마당에서 모은 철근을 따로 보관합니다.",
+  },
+  goldPlant: {
+    name: "골드 생산소",
+    role: "골드 자동 생산",
+    promo: "처음에는 골드가 아주 천천히 쌓이고, 올릴수록 하루 생산이 조금씩 늘어납니다.",
+  },
+  diamondPlant: {
+    name: "다이아 생산소",
+    role: "다이아 자동 생산",
+    promo: "다이아는 오래 걸려 쌓입니다. 하루 1개에서 시작해 최대 5개까지 올릴 수 있습니다.",
   },
   exchange: {
     name: "교환소",
@@ -165,6 +203,24 @@ export const JOBS = {
 export type JobId = keyof typeof JOBS;
 export type JobMode = (typeof JOBS)[JobId]["mode"];
 
+/** 시도 1회 성공 경험치의 기본 단위. 실패는 이 값의 25%. */
+export const JOB_XP_UNIT_SUCCESS = 4;
+export const JOB_XP_UNIT_FAIL = 1;
+/** 시도가 많은 현장도 한 판 만점이 이 값 근처가 되게 환산한다. */
+export const JOB_XP_PERFECT_TARGET = 16;
+
+/** 현장마다 정해진 시도 횟수. 하지 않은 시도는 경험치 0. */
+export const JOB_ATTEMPTS: Record<JobId, number> = {
+  "load-dirt": 3,
+  "roll-grade": 8,
+  "stack-steel": 16,
+  "crush-gravel": 47,
+  "mill-road": 4,
+  "pave-asphalt": 20,
+  "haul-rubble": 10,
+  "crush-rock": 12,
+};
+
 export const STACK_SLOTS = ["왼쪽", "가운데", "오른쪽"] as const;
 
 export const JOB_IDS = Object.keys(JOBS) as JobId[];
@@ -186,20 +242,61 @@ export function jobLevelRewardMul(level: number) {
   return 1 + (safe - 1) * 0.22;
 }
 
-export function jobUpgradeCost(jobId: JobId, level: number): Cost {
-  const job = JOBS[jobId];
-  const step = Math.max(1, Math.floor(level) || 1);
-  return cost(
-    job.rewards.dirt > 0 ? 8 + step * 5 : 3 + step * 2,
-    job.rewards.gravel > 0 ? 5 + step * 3 : step >= 2 ? 2 + step : 0,
-    job.rewards.steel > 0 ? 4 + step * 3 : step >= 3 ? 2 + Math.floor(step / 2) : 0,
-  );
+export function jobLevelOf(level: number) {
+  return Math.max(1, Math.min(JOB_LEVEL_MAX, Math.floor(level) || 1));
 }
 
-/** 작업 강화도 중장비 업그레이드라 골드가 든다. */
-export function jobUpgradeGold(level: number) {
-  const step = Math.max(1, Math.floor(level) || 1);
-  return 10 + step * 6;
+/** 현재 레벨에서 다음 레벨까지 필요한 경험치. 최대 레벨이면 0. */
+export function jobXpNeed(level: number) {
+  const safe = jobLevelOf(level);
+  if (safe >= JOB_LEVEL_MAX) return 0;
+  return safe * 20;
+}
+
+export function jobAttemptXp(jobId: JobId) {
+  const attempts = JOB_ATTEMPTS[jobId];
+  const rawPerfect = attempts * JOB_XP_UNIT_SUCCESS;
+  const scale = rawPerfect <= JOB_XP_PERFECT_TARGET ? 1 : JOB_XP_PERFECT_TARGET / rawPerfect;
+  return {
+    attempts,
+    successXp: JOB_XP_UNIT_SUCCESS * scale,
+    failXp: JOB_XP_UNIT_FAIL * scale,
+    scale,
+  };
+}
+
+/** 성공·실패 횟수로 기본 경험치를 구한다. 실패는 차감하지 않고 성공의 25%만 준다. */
+export function jobXpFromAttempts(jobId: JobId, successes: number, fails: number) {
+  const { attempts, scale } = jobAttemptXp(jobId);
+  const safeSuccess = Math.max(0, Math.min(attempts, Math.floor(successes) || 0));
+  const safeFail = Math.max(0, Math.min(attempts, Math.floor(fails) || 0));
+  if (safeSuccess + safeFail <= 0) {
+    return { successes: 0, fails: 0, skipped: attempts, base: 0 };
+  }
+  const raw = safeSuccess * JOB_XP_UNIT_SUCCESS + safeFail * JOB_XP_UNIT_FAIL;
+  return {
+    successes: safeSuccess,
+    fails: safeFail,
+    skipped: Math.max(0, attempts - safeSuccess),
+    base: Math.max(1, Math.round(raw * scale)),
+  };
+}
+
+export function jobXpPerfectPlay(jobId: JobId) {
+  return jobXpFromAttempts(jobId, JOB_ATTEMPTS[jobId], 0).base;
+}
+
+export function applyJobXp(level: number, xp: number, gained: number) {
+  let nextLevel = jobLevelOf(level);
+  let nextXp = Math.max(0, Math.floor(xp) || 0) + Math.max(0, Math.floor(gained) || 0);
+  while (nextLevel < JOB_LEVEL_MAX) {
+    const need = jobXpNeed(nextLevel);
+    if (need <= 0 || nextXp < need) break;
+    nextXp -= need;
+    nextLevel += 1;
+  }
+  if (nextLevel >= JOB_LEVEL_MAX) nextXp = 0;
+  return { level: nextLevel, xp: nextXp, xpNeed: jobXpNeed(nextLevel) };
 }
 
 export type JobDispatch = {
@@ -243,6 +340,8 @@ export type YardPowerInput = {
   hangarLevel: number;
   workshopLevel: number;
   warehouseLevel: number;
+  gravelWarehouseLevel: number;
+  steelWarehouseLevel: number;
   excavatorLevel: number;
   engineLevel: number;
   hydraulicsLevel: number;
@@ -252,6 +351,8 @@ export type YardPowerInput = {
   hangarBuilt: boolean;
   workshopBuilt: boolean;
   warehouseBuilt: boolean;
+  gravelWarehouseBuilt: boolean;
+  steelWarehouseBuilt: boolean;
   gearWindow?: number;
   gearSlow?: number;
   gearLoad?: number;
@@ -268,6 +369,49 @@ export type YardPowerInput = {
 export function warehouseCap(level: number, built = true, storageBonus = 0) {
   const base = !built ? 56 : 80 + level * 55;
   return base + Math.max(0, Math.round(storageBonus));
+}
+
+export function isWarehouseId(value: string): value is WarehouseId {
+  return (WAREHOUSE_IDS as readonly string[]).includes(value);
+}
+
+export function warehouseMaterial(id: WarehouseId): MaterialId {
+  if (id === "gravelWarehouse") return "gravel";
+  if (id === "steelWarehouse") return "steel";
+  return "dirt";
+}
+
+export function materialWarehouseCap(
+  yard: Pick<
+    YardPowerInput,
+    | "warehouseLevel"
+    | "warehouseBuilt"
+    | "gravelWarehouseLevel"
+    | "gravelWarehouseBuilt"
+    | "steelWarehouseLevel"
+    | "steelWarehouseBuilt"
+    | "gearStorage"
+  >,
+  material: MaterialId,
+) {
+  const bonus = yard.gearStorage ?? 0;
+  if (material === "gravel") {
+    return warehouseCap(yard.gravelWarehouseLevel, yard.gravelWarehouseBuilt, bonus);
+  }
+  if (material === "steel") {
+    return warehouseCap(yard.steelWarehouseLevel, yard.steelWarehouseBuilt, bonus);
+  }
+  return warehouseCap(yard.warehouseLevel, yard.warehouseBuilt, bonus);
+}
+
+export function materialWarehouseCaps(
+  yard: Parameters<typeof materialWarehouseCap>[0],
+) {
+  return {
+    dirt: materialWarehouseCap(yard, "dirt"),
+    gravel: materialWarehouseCap(yard, "gravel"),
+    steel: materialWarehouseCap(yard, "steel"),
+  };
 }
 
 export function jobCollectStage(cleared: boolean, level: number) {
@@ -293,6 +437,10 @@ export function visualTier(level: number) {
 export function buildCost(buildingId: BuildingId): Cost {
   if (buildingId === "office") return cost(12);
   if (buildingId === "warehouse") return cost(18);
+  if (buildingId === "gravelWarehouse") return cost(16, 10);
+  if (buildingId === "steelWarehouse") return cost(16, 8, 8);
+  if (buildingId === "goldPlant") return cost(22, 12, 8);
+  if (buildingId === "diamondPlant") return cost(28, 16, 12);
   if (buildingId === "workshop") return cost(16, 10);
   if (buildingId === "exchange") return cost(24, 16, 10);
   return cost(18, 8, 8);
@@ -300,7 +448,15 @@ export function buildCost(buildingId: BuildingId): Cost {
 
 export function buildDurationMs(buildingId: BuildingId) {
   if (buildingId === "office") return 8000;
-  if (buildingId === "warehouse") return 12000;
+  if (
+    buildingId === "warehouse" ||
+    buildingId === "gravelWarehouse" ||
+    buildingId === "steelWarehouse" ||
+    buildingId === "goldPlant" ||
+    buildingId === "diamondPlant"
+  ) {
+    return buildingId === "diamondPlant" ? 24000 : 12000;
+  }
   if (buildingId === "workshop") return 16000;
   if (buildingId === "exchange") return 20000;
   return 18000;
@@ -316,6 +472,18 @@ export function upgradeCost(buildingId: BuildingId, level: number): Cost {
   if (buildingId === "warehouse") {
     return level >= 2 ? cost(dirt, Math.round(4 * level ** 1.1)) : cost(dirt);
   }
+  if (buildingId === "gravelWarehouse") {
+    return cost(dirt, Math.round(5 * level ** 1.15));
+  }
+  if (buildingId === "steelWarehouse") {
+    return cost(dirt, Math.round(3 * level), Math.round(4 * level ** 1.12));
+  }
+  if (buildingId === "goldPlant") {
+    return cost(dirt, Math.round(4 * level ** 1.15), Math.round(3 * level));
+  }
+  if (buildingId === "diamondPlant") {
+    return cost(dirt, Math.round(5 * level ** 1.2), Math.round(4 * level ** 1.15));
+  }
   if (buildingId === "workshop") {
     return cost(dirt, Math.round(8 * level ** 1.25));
   }
@@ -327,7 +495,7 @@ const OFFICE_UPGRADE_SEC = [0, 25, 90, 240, 720, 1800, 3600, 7200, 14400, 28800]
 const SUPPORT_UPGRADE_SEC = [0, 18, 70, 180, 480, 1200, 2700, 5400, 10800, 21600] as const;
 
 export function upgradeDurationMs(buildingId: BuildingId, level: number) {
-  const table = buildingId === "office" ? OFFICE_UPGRADE_SEC : SUPPORT_UPGRADE_SEC;
+  const table = buildingId === "office" || buildingId === "diamondPlant" ? OFFICE_UPGRADE_SEC : SUPPORT_UPGRADE_SEC;
   const index = Math.min(Math.max(1, Math.floor(level)), table.length - 1);
   return table[index] * 1000;
 }
@@ -355,6 +523,7 @@ export type BuildingLevelSnapshot = Record<BuildingId, { built: boolean; level: 
 export function buildingMaxLevel(buildingId: BuildingId, officeLevel: number) {
   if (buildingId === "office") return BUILDING_LEVEL_HARD_MAX;
   if (buildingId === "exchange") return 1;
+  if (buildingId === "diamondPlant") return Math.min(DIAMOND_PLANT_MAX_LEVEL, Math.max(1, officeLevel));
   return Math.min(BUILDING_LEVEL_HARD_MAX, Math.max(1, officeLevel));
 }
 
@@ -366,19 +535,26 @@ export function upgradeLevelReqs(buildingId: BuildingId, level: number): Buildin
   const next = level + 1;
 
   if (buildingId === "office") {
-    // 사무소 2+: 창고가 한 발 뒤따라와야 보관 인프라가 받쳐 줌
-    if (next >= 2) return [{ buildingId: "warehouse", minLevel: next - 1 }];
-    return [];
+    // 사무소 N→N+1: 흙 창고 Lv N-1. 골재 창고는 사무소 3부터, 철근 창고는 4부터 따라온다.
+    const reqs: BuildingLevelReq[] = [];
+    if (next >= 2) reqs.push({ buildingId: "warehouse", minLevel: next - 1 });
+    if (next >= 4) reqs.push({ buildingId: "gravelWarehouse", minLevel: Math.max(1, next - 3) });
+    if (next >= 5) reqs.push({ buildingId: "steelWarehouse", minLevel: Math.max(1, next - 4) });
+    return reqs;
   }
-  if (buildingId === "warehouse") {
+  if (buildingId === "warehouse" || buildingId === "gravelWarehouse" || buildingId === "steelWarehouse") {
     return [];
   }
   if (buildingId === "workshop") {
     return [{ buildingId: "warehouse", minLevel: Math.max(1, next - 1) }];
   }
-  if (buildingId === "exchange") return [];
-  // hangar
-  return [{ buildingId: "workshop", minLevel: Math.max(1, next - 1) }];
+  if (buildingId === "exchange" || buildingId === "goldPlant" || buildingId === "diamondPlant") {
+    return [];
+  }
+  if (buildingId === "hangar") {
+    return [{ buildingId: "workshop", minLevel: Math.max(1, next - 1) }];
+  }
+  return [];
 }
 
 export function evaluateUpgradeReqs(
@@ -426,7 +602,7 @@ export function formatUnmetUpgradeReqs(
   const officeLevel = snapshot.office.built ? snapshot.office.level : 0;
   const maxLevel = buildingMaxLevel(buildingId, officeLevel);
   if (level >= maxLevel) {
-    if (buildingId === "office") return `최대 레벨 Lv${maxLevel}`;
+    if (buildingId === "office" || buildingId === "diamondPlant") return `최대 레벨 Lv${maxLevel}`;
     return `사무소 Lv${officeLevel} 한도 (최대 Lv${maxLevel})`;
   }
   const unmet = evaluateUpgradeReqs(buildingId, level, snapshot).filter((req) => !req.met);
@@ -484,6 +660,35 @@ export function steelRatePerSec(yard: YardPowerInput, hangarOpen: boolean) {
   const hangar = yard.hangarBuilt ? yard.hangarLevel : 0;
   const base = 0.014 + hangar * 0.014 + yard.engineLevel * 0.005 + (yard.gearIdle ?? 0) * 0.008;
   return base * stage * speedMul(yard);
+}
+
+export function goldPlantPerDay(level: number) {
+  const index = Math.min(GOLD_PLANT_PER_DAY.length - 1, Math.max(1, Math.floor(level) || 1));
+  return GOLD_PLANT_PER_DAY[index];
+}
+
+export function goldPlantRatePerSec(level: number, built: boolean) {
+  if (!built) return 0;
+  return goldPlantPerDay(level) / PLANT_DAY_SEC;
+}
+
+export function goldPlantCap(level: number, built: boolean) {
+  if (!built) return 0;
+  return 4 + Math.max(1, Math.floor(level) || 1) * 2;
+}
+
+export function diamondPlantPerDay(level: number) {
+  return Math.min(DIAMOND_PLANT_MAX_LEVEL, Math.max(1, Math.floor(level) || 1));
+}
+
+export function diamondPlantRatePerSec(level: number, built: boolean) {
+  if (!built) return 0;
+  return diamondPlantPerDay(level) / PLANT_DAY_SEC;
+}
+
+export function diamondPlantCap(level: number, built: boolean) {
+  if (!built) return 0;
+  return diamondPlantPerDay(level);
 }
 
 export function truckRatePerSec(yard: YardPowerInput) {
@@ -594,7 +799,9 @@ export function excavatorScale(hangarLevel: number, excavatorLevel: number, hang
 export function upgradePreview(yard: YardPowerInput, target: BuildingId | "excavator") {
   const nowRate = idleRatePerSec(yard);
   const nowPower = jobPower(yard);
-  const nowCap = warehouseCap(yard.warehouseLevel, yard.warehouseBuilt, yard.gearStorage ?? 0);
+  const previewMaterial =
+    target === "gravelWarehouse" ? "gravel" : target === "steelWarehouse" ? "steel" : "dirt";
+  const nowCap = materialWarehouseCap(yard, previewMaterial);
   const next = { ...yard };
   if (target === "excavator") {
     next.excavatorLevel += 1;
@@ -607,43 +814,40 @@ export function upgradePreview(yard: YardPowerInput, target: BuildingId | "excav
   else if (target === "hangar") next.hangarLevel += 1;
   else if (target === "workshop") next.workshopLevel += 1;
   else if (target === "warehouse") next.warehouseLevel += 1;
+  else if (target === "gravelWarehouse") next.gravelWarehouseLevel += 1;
+  else if (target === "steelWarehouse") next.steelWarehouseLevel += 1;
+
+  const lookOf = (input: YardPowerInput) =>
+    visualTier(
+      target === "excavator"
+        ? input.excavatorLevel
+        : target === "office"
+          ? input.officeLevel
+          : target === "hangar"
+            ? input.hangarLevel
+            : target === "workshop"
+              ? input.workshopLevel
+              : target === "warehouse"
+                ? input.warehouseLevel
+                : target === "gravelWarehouse"
+                  ? input.gravelWarehouseLevel
+                  : target === "steelWarehouse"
+                    ? input.steelWarehouseLevel
+                    : 1,
+    );
 
   return {
     now: {
       ratePerMin: Math.round(nowRate * 60),
       cap: nowCap,
       perfectPct: Math.round(nowPower.perfectWindow * 100),
-      look: visualTier(
-        target === "excavator"
-          ? yard.excavatorLevel
-          : target === "office"
-            ? yard.officeLevel
-            : target === "hangar"
-              ? yard.hangarLevel
-            : target === "workshop"
-              ? yard.workshopLevel
-              : target === "warehouse"
-                ? yard.warehouseLevel
-                : 1,
-      ),
+      look: lookOf(yard),
     },
     next: {
       ratePerMin: Math.round(idleRatePerSec(next) * 60),
-      cap: warehouseCap(next.warehouseLevel, next.warehouseBuilt, next.gearStorage ?? 0),
+      cap: materialWarehouseCap(next, previewMaterial),
       perfectPct: Math.round(jobPower(next).perfectWindow * 100),
-      look: visualTier(
-        target === "excavator"
-          ? next.excavatorLevel
-          : target === "office"
-            ? next.officeLevel
-            : target === "hangar"
-              ? next.hangarLevel
-              : target === "workshop"
-                ? next.workshopLevel
-                : target === "warehouse"
-                  ? next.warehouseLevel
-                  : 1,
-      ),
+      look: lookOf(next),
     },
   };
 }

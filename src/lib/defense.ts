@@ -6,6 +6,26 @@ import {
   type GearId,
 } from "./gear";
 import type { PartLevels } from "./parts";
+import {
+  defenseRoadOf,
+  pointOnDefensePath,
+  resolveDefenseMap,
+  slotsForRoad,
+  type DefenseSlotPos,
+} from "./defense-maps";
+
+export {
+  DEFENSE_BACKGROUNDS,
+  DEFENSE_ROADS,
+  backgroundsFor,
+  defenseBackgroundOf,
+  defenseRoadOf,
+  pickDefenseMap,
+  resolveDefenseMap,
+  roadsFor,
+  slotsForRoad,
+} from "./defense-maps";
+export type { DefenseBackground, DefenseRoadLayout, DefenseSlotPos } from "./defense-maps";
 
 export const DEFENSE_DIFFICULTIES = ["normal", "hard", "hell"] as const;
 export type DefenseDifficulty = (typeof DEFENSE_DIFFICULTIES)[number];
@@ -68,8 +88,6 @@ export function difficultyMeta(id: DefenseDifficulty) {
 }
 
 export const DEFENSE_WAVES = 80;
-/** 이 웨이브 수를 막기 전에 나가면 티켓을 돌려준다. */
-export const DEFENSE_REFUND_BEFORE_WAVES = 1;
 export const DEFENSE_MAX_MS = 12 * 60 * 1000;
 export const DEFENSE_MIN_WIN_MS = 90000;
 export const OFFICE_BASE_HP = 80;
@@ -78,24 +96,41 @@ export const START_DIAMONDS = 1;
 export const SUMMON_COST = 20;
 
 export const SUMMON_COSTS: Record<string, number> = {
-  yanmar: 20,
-  hamm: 24,
-  manitou: 26,
-  johndeere: 28,
-  wirtgen: 30,
-  voegle: 32,
-  gehl: 34,
-  kleemann: 36,
+  yanmar: 22,
+  hamm: 23,
+  manitou: 24,
+  johndeere: 24,
+  wirtgen: 25,
+  voegle: 25,
+  gehl: 24,
+  kleemann: 26,
 };
 
 export function summonCost(brandId: string) {
   return SUMMON_COSTS[brandId] ?? SUMMON_COST;
 }
 
+/** 다음 레벨로 올릴 때 드는 중장비코인. 예: 얀마 1→2는 22, 2→3은 44. */
+export function upgradeCost(brandId: string, currentLevel: number) {
+  const level = Math.max(1, Math.trunc(currentLevel) || 1);
+  if (level >= 5) return 0;
+  return summonCost(brandId) * level;
+}
+
 export function sellRefund(brandId: string, level: number) {
   const base = summonCost(brandId);
   return Math.max(1, Math.floor(base * 0.45 * Math.max(1, level)));
 }
+
+export const BASE_PART_LEVELS: PartLevels = {
+  engine: 1,
+  hydraulics: 1,
+  attachment: 1,
+  drive: 1,
+};
+
+export const MANITOU_BOSS_MUL = 1.55;
+export const HARD_JOB_ARMOR = 0.62;
 
 export const REPLACE_COST = 2;
 export const STRENGTHEN_COST = 2;
@@ -318,15 +353,107 @@ export const CALL_BOSSES = [
 ] as const;
 
 const AFFINITY: Record<string, Record<WorkKind, number>> = {
-  yanmar: { dirt: 2.05, rock: 1.15, steel: 0.52, pave: 0.62, rubble: 1.05 },
-  hamm: { dirt: 0.48, rock: 0.55, steel: 0.5, pave: 2.2, rubble: 0.68 },
-  manitou: { dirt: 0.52, rock: 0.58, steel: 2.2, pave: 0.48, rubble: 1.12 },
-  johndeere: { dirt: 1.9, rock: 0.82, steel: 0.52, pave: 0.5, rubble: 1.38 },
-  wirtgen: { dirt: 0.68, rock: 1.5, steel: 0.52, pave: 1.75, rubble: 0.92 },
-  voegle: { dirt: 0.42, rock: 0.48, steel: 0.48, pave: 2.1, rubble: 0.5 },
-  gehl: { dirt: 1.18, rock: 0.55, steel: 0.82, pave: 0.52, rubble: 2.15 },
-  kleemann: { dirt: 0.48, rock: 2.25, steel: 0.68, pave: 0.82, rubble: 1.22 },
+  yanmar: { dirt: 2.15, rock: 0.95, steel: 0.52, pave: 0.62, rubble: 1.05 },
+  hamm: { dirt: 0.72, rock: 0.62, steel: 0.58, pave: 1.18, rubble: 0.78 },
+  manitou: { dirt: 0.72, rock: 0.68, steel: 2.25, pave: 0.62, rubble: 1.05 },
+  johndeere: { dirt: 1.95, rock: 0.82, steel: 0.52, pave: 0.5, rubble: 1.28 },
+  wirtgen: { dirt: 0.68, rock: 1.55, steel: 0.52, pave: 1.8, rubble: 0.92 },
+  voegle: { dirt: 0.42, rock: 0.48, steel: 0.48, pave: 2.2, rubble: 0.5 },
+  gehl: { dirt: 1.08, rock: 0.72, steel: 0.78, pave: 0.72, rubble: 1.12 },
+  kleemann: { dirt: 0.55, rock: 2.3, steel: 1.22, pave: 0.78, rubble: 1.18 },
 };
+
+export type MachineRole = {
+  short: string;
+  title: string;
+  detail: string;
+  strongJob: string;
+  trait: string;
+};
+
+export const MACHINE_ROLES: Record<string, MachineRole> = {
+  yanmar: {
+    short: "흙 강타",
+    title: "흙 전문",
+    detail: "흙 일거리를 한 대씩 강하게 칩니다",
+    strongJob: "흙",
+    trait: "단일 대상 강타",
+  },
+  hamm: {
+    short: "둔화",
+    title: "둔화",
+    detail: "일거리 이동을 늦춥니다",
+    strongJob: "둔화",
+    trait: "둔화 다짐",
+  },
+  manitou: {
+    short: "철재·보스",
+    title: "철재·보스 전문",
+    detail: "철재와 보스에게 추가 피해를 줍니다",
+    strongJob: "철재",
+    trait: "보스 피해 증가",
+  },
+  johndeere: {
+    short: "흙 범위",
+    title: "흙 전문",
+    detail: "흙 일거리와 주변 일거리를 함께 칩니다",
+    strongJob: "흙",
+    trait: "주변 범위 타격",
+  },
+  wirtgen: {
+    short: "포장 범위",
+    title: "포장 전문",
+    detail: "포장을 주로 치고 석재도 보조하며 주변을 함께 칩니다",
+    strongJob: "포장",
+    trait: "주변 범위 · 석재 보조",
+  },
+  voegle: {
+    short: "포장 둔화",
+    title: "포장 전문",
+    detail: "포장 일거리에 강하고 이동을 늦춥니다",
+    strongJob: "포장",
+    trait: "포장 · 둔화",
+  },
+  gehl: {
+    short: "고속",
+    title: "고속 작업",
+    detail: "한 방은 약하지만 빠르게 연속으로 칩니다",
+    strongJob: "빠른 처리",
+    trait: "빠른 공격 · 코인 보조",
+  },
+  kleemann: {
+    short: "석재",
+    title: "석재 전문",
+    detail: "단단한 석재 방어를 뚫고 빠르게 처리합니다",
+    strongJob: "석재",
+    trait: "석재 방어 무시",
+  },
+};
+
+export function roleOf(brandId: string): MachineRole {
+  return MACHINE_ROLES[brandId] ?? MACHINE_ROLES.yanmar;
+}
+
+/** 석재·철재는 방어가 있어 일반 장비 피해가 줄어든다. 해당 전문 장비는 방어를 대부분 무시한다. */
+export function armorIgnoreOf(brandId: string, kind: WorkKind) {
+  if (kind === "rock") {
+    if (brandId === "kleemann") return 0.92;
+    if (brandId === "wirtgen") return 0.42;
+    return 0;
+  }
+  if (kind === "steel") {
+    if (brandId === "manitou") return 0.92;
+    if (brandId === "kleemann") return 0.38;
+    return 0;
+  }
+  return 1;
+}
+
+export function armorMul(brandId: string, kind: WorkKind) {
+  if (kind !== "rock" && kind !== "steel") return 1;
+  const remaining = HARD_JOB_ARMOR * (1 - armorIgnoreOf(brandId, kind));
+  return Math.max(0.32, 1 - remaining);
+}
 
 const SKILLS: Record<string, { name: string; kind: "bonus" | "slow" | "splash" | "gold" }> = {
   yanmar: { name: "굴착", kind: "bonus" },
@@ -341,21 +468,15 @@ const SKILLS: Record<string, { name: string; kind: "bonus" | "slow" | "splash" |
 
 const KIND_CYCLE: WorkKind[] = ["dirt", "rubble", "rock", "pave", "steel"];
 
-const PATH_LENGTHS = (() => {
-  const lengths = [0];
-  for (let i = 1; i < DEFENSE_PATH.length; i += 1) {
-    const prev = DEFENSE_PATH[i - 1];
-    const next = DEFENSE_PATH[i];
-    lengths.push(lengths[i - 1] + Math.hypot(next.x - prev.x, next.y - prev.y));
-  }
-  return lengths;
-})();
+export function defenseSlotsOf(roadId?: string | null): readonly DefenseSlotPos[] {
+  return slotsForRoad(roadId ?? DEFENSE_ROADS_DEFAULT, DEFENSE_ROAD_HALF);
+}
 
-const PATH_TOTAL = PATH_LENGTHS[PATH_LENGTHS.length - 1];
+const DEFENSE_ROADS_DEFAULT = "normal-zigzag";
 
 export type DefenseAction =
   | { atMs: number; type: "summon"; brandId: string; slot: number }
-  | { atMs: number; type: "merge"; from: number; to: number }
+  | { atMs: number; type: "upgrade"; slot: number }
   | { atMs: number; type: "move"; from: number; to: number }
   | { atMs: number; type: "sell"; slot: number }
   | { atMs: number; type: "replace"; slot: number }
@@ -368,8 +489,12 @@ export type DefenseMachine = {
   category: string;
   strongAt: string;
   skill: string;
+  role: string;
+  roleShort: string;
+  roleDetail: string;
   cost: number;
   parts: PartLevels;
+  owned: boolean;
   power: number;
   intervalMs: number;
   reach: number;
@@ -383,6 +508,8 @@ export type DefenseLoadout = {
   startDiamonds?: number;
   seed?: number;
   difficulty?: DefenseDifficulty;
+  backgroundId?: string;
+  roadId?: string;
   gear?: Partial<Record<GearId, number>>;
 };
 
@@ -421,6 +548,8 @@ export type DefenseBattle = {
   /** 이름 있는 전역 버프 단계. 소환 장비·중장비코인·보스 피해·일거리에 적용. */
   buffs: FieldBuffLevels;
   difficulty: DefenseDifficulty;
+  backgroundId: string;
+  roadId: string;
   gear: GearDefenseBonus;
   wave: number;
   wavesCleared: number;
@@ -489,19 +618,31 @@ export function skillOf(brandId: string) {
   return SKILLS[brandId] ?? SKILLS.yanmar;
 }
 
-export function buildDefenseMachine(brandId: string, parts: PartLevels): DefenseMachine {
+export function buildDefenseMachine(
+  brandId: string,
+  parts: PartLevels,
+  owned = true,
+): DefenseMachine {
   const brand = BRAND_LINEUP.find((item) => item.id === brandId) ?? BRAND_LINEUP[0];
   const skill = skillOf(brand.id);
+  const role = roleOf(brand.id);
+  const fast = brand.id === "gehl";
   return {
     brandId: brand.id,
     brandKo: brand.brandKo,
     category: brand.category,
-    strongAt: strongWorkName(brand.id),
+    strongAt: role.strongJob === "둔화" || role.strongJob === "빠른 처리" ? role.strongJob : strongWorkName(brand.id),
     skill: skill.name,
+    role: role.title,
+    roleShort: role.short,
+    roleDetail: role.detail,
     cost: summonCost(brand.id),
     parts,
-    power: 15 + parts.engine * 2,
-    intervalMs: Math.max(380, 920 - parts.hydraulics * 35 - parts.drive * 12),
+    owned,
+    power: fast ? 10 + parts.engine * 1.35 : 15 + parts.engine * 2,
+    intervalMs: fast
+      ? Math.max(240, 540 - parts.hydraulics * 22 - parts.drive * 10)
+      : Math.max(380, 920 - parts.hydraulics * 35 - parts.drive * 12),
     reach: 15 + parts.attachment * 1.4,
     skillPower: 1 + parts.attachment * 0.12 + parts.engine * 0.06,
   };
@@ -511,27 +652,20 @@ export function officeMaxHp(officeLevel: number) {
   return OFFICE_BASE_HP + Math.max(0, officeLevel - 1) * 10;
 }
 
-export function pointOnPath(progress: number, lane = 0) {
-  const distance = (Math.max(0, Math.min(100, progress)) / 100) * PATH_TOTAL;
-  let index = 1;
-  while (index < PATH_LENGTHS.length - 1 && PATH_LENGTHS[index] < distance) index += 1;
-  const start = DEFENSE_PATH[index - 1];
-  const end = DEFENSE_PATH[index];
-  const span = PATH_LENGTHS[index] - PATH_LENGTHS[index - 1] || 1;
-  const t = (distance - PATH_LENGTHS[index - 1]) / span;
-  const dx = end.x - start.x;
-  const dy = end.y - start.y;
-  const len = Math.hypot(dx, dy) || 1;
-  const offset = Math.max(-DEFENSE_ROAD_HALF + 0.8, Math.min(DEFENSE_ROAD_HALF - 0.8, lane));
-  return {
-    x: start.x + dx * t + (-dy / len) * offset,
-    y: start.y + dy * t + (dx / len) * offset,
-  };
+export function pointOnPath(progress: number, lane = 0, roadId?: string | null) {
+  return pointOnDefensePath(defenseRoadOf(roadId).path, progress, lane, DEFENSE_ROAD_HALF);
 }
 
-export function defenseRoadSegments() {
-  return DEFENSE_PATH.slice(0, -1).map((start, index) => {
-    const end = DEFENSE_PATH[index + 1];
+export function defenseRoadPolyline(roadId?: string | null) {
+  return defenseRoadOf(roadId)
+    .path.map((point) => `${point.x},${point.y}`)
+    .join(" ");
+}
+
+export function defenseRoadSegments(roadId?: string | null) {
+  const path = defenseRoadOf(roadId).path;
+  return path.slice(0, -1).map((start, index) => {
+    const end = path[index + 1];
     const horizontal = Math.abs(end.y - start.y) < 0.01;
     return {
       horizontal,
@@ -697,6 +831,8 @@ function randomBrand(battle: DefenseBattle) {
 }
 
 export function createDefenseBattle(loadout: DefenseLoadout): DefenseBattle {
+  const difficulty = loadout.difficulty && isDefenseDifficulty(loadout.difficulty) ? loadout.difficulty : "normal";
+  const map = resolveDefenseMap(difficulty, loadout.seed ?? 1, loadout.backgroundId, loadout.roadId);
   return {
     timeMs: 0,
     officeHp: loadout.officeHp,
@@ -704,7 +840,9 @@ export function createDefenseBattle(loadout: DefenseLoadout): DefenseBattle {
     gold: loadout.startGold ?? START_GOLD,
     diamonds: loadout.startDiamonds ?? START_DIAMONDS,
     buffs: emptyFieldBuffs(),
-    difficulty: loadout.difficulty && isDefenseDifficulty(loadout.difficulty) ? loadout.difficulty : "normal",
+    difficulty,
+    backgroundId: map.backgroundId,
+    roadId: map.roadId,
     gear: defenseBonusFromCollection(stocksFromLevels(loadout.gear)),
     wave: 1,
     wavesCleared: 0,
@@ -767,10 +905,10 @@ function spawnWork(battle: DefenseBattle, entry: { kind: WorkKind; boss: boolean
 }
 
 function slotCovers(battle: DefenseBattle, unit: DefenseUnit, work: WorkItem) {
-  const slot = DEFENSE_SLOTS[unit.slot];
+  const slot = defenseSlotsOf(battle.roadId)[unit.slot];
   const spec = catalogOf(battle, unit.brandId);
   if (!slot || !spec) return false;
-  const point = pointOnPath(work.progress);
+  const point = pointOnPath(work.progress, 0, battle.roadId);
   const reach = spec.reach + (unit.level - 1) * 0.8 + fieldBuffReach(battle) + battle.gear.reachAdd;
   return Math.hypot(point.x - slot.x, point.y - slot.y) <= reach;
 }
@@ -797,15 +935,11 @@ function grantClear(battle: DefenseBattle, work: WorkItem) {
   if (work.boss) battle.diamonds += 2;
 }
 
-export function canMerge(a: DefenseUnit | undefined, b: DefenseUnit | undefined) {
-  return Boolean(a && b && a.id !== b.id && a.brandId === b.brandId && a.level === b.level && a.level < MATCH_LEVEL_MAX);
-}
-
 export function applyDefenseAction(battle: DefenseBattle, action: DefenseAction) {
   if (battle.done) return false;
   if (action.type === "summon") {
     if (!battle.catalog.some((item) => item.brandId === action.brandId)) return false;
-    if (!DEFENSE_SLOTS.some((slot) => slot.id === action.slot)) return false;
+    if (!defenseSlotsOf(battle.roadId).some((slot) => slot.id === action.slot)) return false;
     if (unitAt(battle, action.slot)) return false;
     if (battle.units.length >= SLOT_COUNT) return false;
     const spec = catalogOf(battle, action.brandId);
@@ -827,23 +961,13 @@ export function applyDefenseAction(battle: DefenseBattle, action: DefenseAction)
   if (action.type === "move") {
     return false;
   }
-  if (action.type === "merge") {
-    const from = unitAt(battle, action.from);
-    const to = unitAt(battle, action.to);
-    if (!canMerge(from, to) || !from || !to) return false;
-    const nextLevel = to.level + 1;
-    const rolled = randomBrand(battle);
-    battle.units = battle.units.filter((unit) => unit.id !== from.id && unit.id !== to.id);
-    battle.units.push({
-      id: battle.nextUnitId++,
-      brandId: rolled.brandId,
-      brandKo: rolled.brandKo,
-      skill: rolled.skill,
-      level: nextLevel,
-      slot: action.to,
-      nextWorkAt: battle.timeMs + 180,
-      hits: 0,
-    });
+  if (action.type === "upgrade") {
+    const unit = unitAt(battle, action.slot);
+    if (!unit || unit.level >= MATCH_LEVEL_MAX) return false;
+    const price = upgradeCost(unit.brandId, unit.level);
+    if (price <= 0 || battle.gold < price) return false;
+    battle.gold -= price;
+    unit.level += 1;
     return true;
   }
   if (action.type === "sell") {
@@ -960,6 +1084,7 @@ export function stepDefense(battle: DefenseBattle, dtMs: number) {
       battle.gear.powerMul *
       affinityOf(unit.brandId, target.kind);
     if (target.boss) amount *= fieldBossMul(battle) * battle.gear.bossMul;
+    if (unit.brandId === "manitou" && target.boss) amount *= MANITOU_BOSS_MUL;
     const skill = skillOf(unit.brandId);
     const skillReady = unit.hits % 4 === 0;
     if (skillReady && skill.kind === "bonus") amount *= 1.35 + spec.skillPower * 0.15 * unit.level;
@@ -967,12 +1092,14 @@ export function stepDefense(battle: DefenseBattle, dtMs: number) {
     if (skillReady && skill.kind === "gold") {
       battle.gold += Math.max(1, Math.round((2 + unit.level) * fieldGoldMul(battle)));
     }
-    applyHit(battle, unit, target, amount);
+    applyHit(battle, unit, target, amount * armorMul(unit.brandId, target.kind));
     if (skillReady && skill.kind === "splash") {
       const splash = amount * (0.35 + spec.skillPower * 0.08);
       for (const other of battle.works) {
         if (other.id === target.id || other.hp <= 0) continue;
-        if (Math.abs(other.progress - target.progress) <= 8) applyHit(battle, unit, other, splash);
+        if (Math.abs(other.progress - target.progress) <= 8) {
+          applyHit(battle, unit, other, splash * armorMul(unit.brandId, other.kind));
+        }
       }
     }
   }
@@ -1101,8 +1228,13 @@ export function defenseReward(
   };
 }
 
+/** 80웨이브 클리어, 사무소 만점, 정비소·격납고 개방 시 최대 지급량. */
+export function defenseMaxClearReward(difficulty: DefenseDifficulty) {
+  return defenseReward(true, 80, 80, DEFENSE_WAVES, true, true, difficulty);
+}
+
 export function defenseRewardHint(difficulty: DefenseDifficulty) {
-  const clear = defenseReward(true, 80, 80, DEFENSE_WAVES, true, true, difficulty);
+  const clear = defenseMaxClearReward(difficulty);
   return `클리어 시 골드 ${clear.gold} · 다이아 ${clear.diamonds}`;
 }
 

@@ -121,9 +121,15 @@ function GroundPatch({
       ? YARD_MAPS.pave
       : region === "hangar"
         ? YARD_MAPS.dirtPacked
-        : region === "workshop"
+        : region === "workshop" || region === "gravelYard"
           ? YARD_MAPS.gravel
-          : YARD_MAPS.dirt;
+          : region === "steelYard"
+            ? YARD_MAPS.dirtPacked
+            : region === "goldYard"
+              ? YARD_MAPS.gravel
+              : region === "diamondYard"
+                ? YARD_MAPS.dirtPacked
+                : YARD_MAPS.dirt;
   const tint = !unlocked ? (unlockable ? "#d7e8b0" : "#b7c99a") : "#ffffff";
   return (
     <group scale={reveal ? 1.02 : 1}>

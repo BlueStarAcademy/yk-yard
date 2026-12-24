@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   DEFENSE_MAX_SPEED,
-  DEFENSE_SLOTS,
   DEFENSE_WAVES,
   SLOT_COUNT,
   difficultyMeta,
@@ -13,26 +13,43 @@ import {
   type DefenseDifficulty,
   FIELD_BUFFS,
   LEVEL_NAMES,
+  MATCH_LEVEL_MAX,
   defenseGradeClass,
   REPLACE_COST,
   STRENGTHEN_MAX,
   activeFieldBuffSummary,
+  roleOf,
   sellRefund,
   strengthenCost,
   summonCost,
+  upgradeCost,
   waveMatchupHint,
   WORK_META,
   applyDefenseAction,
-  canMerge,
   createDefenseBattle,
-  defenseRoadSegments,
+  defenseBackgroundOf,
+  defenseRoadOf,
+  defenseRoadPolyline,
+  defenseSlotsOf,
   pointOnPath,
   stepDefense,
   type DefenseAction,
   type DefenseBattle,
   type DefenseLoadout,
+  type DefenseMachine,
   type FieldBuffId,
 } from "@/src/lib/defense";
+
+const SLOT_HINT = "슬롯을 눌러 소환·강화·판매·교체하세요";
+
+function machineRole(machine: Pick<DefenseMachine, "brandId"> & Partial<DefenseMachine>) {
+  const fallback = roleOf(machine.brandId);
+  return {
+    title: machine.role ?? fallback.title,
+    short: machine.roleShort ?? fallback.short,
+    detail: machine.roleDetail ?? fallback.detail,
+  };
+}
 import { DefenseUnitSprite } from "@/src/components/DefenseUnitSprite";
 import { DefenseWorkSprite } from "@/src/components/DefenseWorkSprite";
 import { GameIcon, IconCount } from "@/src/components/GameIcon";
@@ -70,6 +87,12 @@ type BubbleBox = {
   top: number;
   caret: number;
   below: boolean;
+  width: number;
+  height: number;
+  fieldWidth: number;
+  fieldHeight: number;
+  fieldLeft: number;
+  fieldTop: number;
 };
 
 function clamp(value: number, min: number, max: number) {
@@ -106,7 +129,18 @@ function placeSlotBubble(
     Math.max(margin, fieldWidth - bubbleWidth - margin),
   );
   const caret = clamp(slotX - left, 18, Math.max(18, bubbleWidth - 18));
-  return { left, top, caret, below };
+  return {
+    left,
+    top,
+    caret,
+    below,
+    width: bubbleWidth,
+    height: bubbleHeight,
+    fieldWidth,
+    fieldHeight,
+    fieldLeft: 0,
+    fieldTop: 0,
+  };
 }
 
 function snapshot(battle: DefenseBattle): DefenseBattle {
@@ -118,6 +152,8 @@ function snapshot(battle: DefenseBattle): DefenseBattle {
     works: battle.works.map((work) => ({ ...work })),
     catalog: battle.catalog.map((machine) => ({ ...machine })),
     units: battle.units.map((unit) => ({ ...unit })),
+    backgroundId: battle.backgroundId,
+    roadId: battle.roadId,
   };
 }
 
@@ -135,7 +171,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
   const [dragPoint, setDragPoint] = useState<{ x: number; y: number } | null>(null);
   const [buffMenuOpen, setBuffMenuOpen] = useState(false);
   const [speed, setSpeed] = useState(1);
-  const [hint, setHint] = useState("시작하기를 누르면 10초 뒤 웨이브가 시작됩니다");
+  const [hint, setHint] = useState("입장하면 출동 티켓 1장을 사용합니다");
   const [lobby, setLobby] = useState<DefenseLobby | null>(null);
   const [starting, setStarting] = useState(false);
   const speedRef = useRef(1);
@@ -147,6 +183,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
   const sessionId = useRef<string | null>(null);
   const finishing = useRef(false);
   const started = useRef(false);
+  const startingRef = useRef(false);
   const skipClick = useRef(false);
   const dragFromRef = useRef<number | null>(null);
   const dragOriginRef = useRef<{ x: number; y: number } | null>(null);
@@ -186,22 +223,30 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
       const picked = data.difficulties.find((item) => item.id === difficulty);
       if (!picked?.unlocked) {
         setError(picked?.lockHint || "아직 열리지 않은 난이도입니다.");
-      } else if (data.tickets <= 0) {
-        setError("출동 티켓이 부족합니다");
+        return;
       }
+      const resumeId =
+        typeof window !== "undefined" ? window.sessionStorage.getItem("yk-defense-session") : null;
+      if (data.tickets <= 0 && !resumeId) {
+        setError("출동 티켓이 부족합니다");
+        return;
+      }
+      await startBattle(difficulty, resumeId);
     })();
   }, [difficulty, router]);
 
-  async function startBattle(difficulty: DefenseDifficulty) {
-    if (starting || sessionId.current) return;
+  async function startBattle(difficulty: DefenseDifficulty, resumeSessionId?: string | null) {
+    if (startingRef.current || sessionId.current) return;
+    startingRef.current = true;
     setStarting(true);
     setError("");
     const res = await fetch("/api/defense/start", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ difficulty }),
+      body: JSON.stringify({ difficulty, sessionId: resumeSessionId || undefined }),
     });
     if (res.status === 401) {
+      startingRef.current = false;
       router.push("/login");
       return;
     }
@@ -211,22 +256,24 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
       error?: string;
     };
     if (!res.ok || !data.sessionId || !data.loadout) {
+      startingRef.current = false;
       setStarting(false);
       setError(data.error ?? "긴급 현장을 시작할 수 없습니다.");
       return;
     }
     sessionId.current = data.sessionId;
+    window.sessionStorage.setItem("yk-defense-session", data.sessionId);
     const next = createDefenseBattle(data.loadout);
     battleRef.current = next;
     setLoadout(data.loadout);
     setBattle(snapshot(next));
     setSelectedBrandId(data.loadout.machines[0]?.brandId ?? null);
-    setHint("슬롯을 눌러 소환·판매·교체하세요");
+    setHint(SLOT_HINT);
     setStarting(false);
   }
 
   const finishBattle = useCallback(async (navigate = false, abandon = false) => {
-    if (!sessionId.current || finishing.current || !battleRef.current) return;
+    if (!sessionId.current || finishing.current) return;
     finishing.current = true;
     const res = await fetch("/api/defense/finish", {
       method: "POST",
@@ -234,11 +281,12 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
       body: JSON.stringify({
         sessionId: sessionId.current,
         actions: actions.current,
-        clearedMs: battleRef.current.timeMs,
+        clearedMs: battleRef.current?.timeMs ?? 0,
         abandon,
       }),
     });
     const data = (await res.json()) as FinishResult;
+    window.sessionStorage.removeItem("yk-defense-session");
     setResult(data);
     if (navigate && data.error) {
       router.push("/yard");
@@ -284,44 +332,20 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
     return battleRef.current?.units.find((unit) => unit.slot === slot);
   }
 
-  function tryDrop(from: number, to: number) {
-    const current = battleRef.current;
-    if (!current || from === to) return;
-    const source = unitOn(from);
-    const target = unitOn(to);
-    if (!source) return;
-    if (!target) {
-      setSelectedSlot(from);
-      setHint("배치한 중장비는 옮길 수 없습니다");
-      return;
-    }
-    if (canMerge(source, target)) {
-      if (commit({ atMs: current.timeMs, type: "merge", from, to })) {
-        const merged = battleRef.current?.units.find((unit) => unit.slot === to);
-        setSelectedSlot(to);
-        setHint(
-          merged
-            ? `합성 성공 · ${merged.brandKo} ${LEVEL_NAMES[merged.level]}`
-            : "합성했습니다",
-        );
-      }
-      return;
-    }
-    setHint("같은 레벨의 같은 장비끼리만 합성됩니다");
-  }
-
   function tapSlot(slot: number) {
     const current = battleRef.current;
     if (!current || current.done) return;
     if (selectedSlot === slot) {
       setSelectedSlot(null);
-      setHint("슬롯을 눌러 소환·판매·교체하세요");
+      setHint(SLOT_HINT);
       return;
     }
     const occupant = unitOn(slot);
     setSelectedSlot(slot);
     if (occupant) {
-      setHint(`${occupant.brandKo} ${LEVEL_NAMES[occupant.level]} · ${occupant.skill}`);
+      const spec = current.catalog.find((item) => item.brandId === occupant.brandId);
+      const role = spec ? machineRole(spec) : roleOf(occupant.brandId);
+      setHint(`${occupant.brandKo} ${LEVEL_NAMES[occupant.level]} · ${role.title} · ${role.detail}`);
       return;
     }
     setHint(`${slot + 1}번 칸 · 중장비를 고른 뒤 소환하세요`);
@@ -329,7 +353,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
 
   function closeSlotMenu() {
     setSelectedSlot(null);
-    setHint("슬롯을 눌러 소환·판매·교체하세요");
+    setHint(SLOT_HINT);
   }
 
   function summonSelected() {
@@ -376,6 +400,35 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
     }
     setHint(`${unit.brandKo} 판매 · +${refund} 중장비코인`);
     setSelectedSlot(null);
+  }
+
+  function upgradeSelected() {
+    const current = battleRef.current;
+    if (!current || selectedSlot == null) {
+      setHint("강화할 배치 중장비를 고르세요");
+      return;
+    }
+    const unit = unitOn(selectedSlot);
+    if (!unit) {
+      setHint("배치된 중장비가 있는 칸을 고르세요");
+      return;
+    }
+    if (unit.level >= MATCH_LEVEL_MAX) {
+      setHint(`${unit.brandKo}는 이미 ${LEVEL_NAMES[MATCH_LEVEL_MAX]}입니다`);
+      return;
+    }
+    const price = upgradeCost(unit.brandId, unit.level);
+    if (!commit({ atMs: current.timeMs, type: "upgrade", slot: selectedSlot })) {
+      setHint(current.gold < price ? `중장비코인이 부족합니다 · ${price}코인` : "강화할 수 없습니다");
+      setBattle(snapshot(current));
+      return;
+    }
+    const next = battleRef.current?.units.find((item) => item.slot === selectedSlot);
+    setHint(
+      next
+        ? `${next.brandKo} ${LEVEL_NAMES[next.level]} 강화 · ${price} 중장비코인`
+        : `${unit.brandKo} 강화`,
+    );
   }
 
   function replaceSelected() {
@@ -438,7 +491,12 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
     setHint(`${name} 소환 · 처치하면 추가 중장비코인과 강화부품 · 다음 소환은 3분 뒤`);
   }
 
-  const roadSegments = defenseRoadSegments();
+  const roadId = battle?.roadId ?? loadout?.roadId ?? "normal-zigzag";
+  const backgroundId = battle?.backgroundId ?? loadout?.backgroundId ?? "normal-01";
+  const mapBackground = defenseBackgroundOf(backgroundId);
+  const mapRoad = defenseRoadOf(roadId);
+  const mapSlots = defenseSlotsOf(roadId);
+  const roadPoints = defenseRoadPolyline(roadId);
   const catalog = battle?.catalog ?? loadout?.machines ?? [];
   const selectedUnit = battle?.units.find((unit) => unit.slot === selectedSlot) ?? null;
   const selectedCatalog = selectedUnit
@@ -452,7 +510,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
       ? catalog.find((item) => item.brandId === selectedBrandId) ?? null
       : null;
   const selectedSlotPos =
-    selectedSlot != null ? DEFENSE_SLOTS.find((slot) => slot.id === selectedSlot) : null;
+    selectedSlot != null ? mapSlots.find((slot) => slot.id === selectedSlot) : null;
 
   useLayoutEffect(() => {
     const field = fieldRef.current;
@@ -462,13 +520,21 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
       return;
     }
     const place = () => {
-      const next = placeSlotBubble(field, bubble, selectedSlotPos);
+      const placed = placeSlotBubble(field, bubble, selectedSlotPos);
+      const fieldRect = field.getBoundingClientRect();
+      const next = { ...placed, fieldLeft: fieldRect.left, fieldTop: fieldRect.top };
       setBubbleBox((prev) =>
         prev &&
         prev.left === next.left &&
         prev.top === next.top &&
         prev.caret === next.caret &&
-        prev.below === next.below
+        prev.below === next.below &&
+        prev.width === next.width &&
+        prev.height === next.height &&
+        prev.fieldWidth === next.fieldWidth &&
+        prev.fieldHeight === next.fieldHeight &&
+        prev.fieldLeft === next.fieldLeft &&
+        prev.fieldTop === next.fieldTop
           ? prev
           : next,
       );
@@ -478,9 +544,11 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
     observer.observe(field);
     observer.observe(bubble);
     window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
     return () => {
       observer.disconnect();
       window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
     };
   }, [
     selectedSlotPos,
@@ -499,7 +567,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
       if (bubbleRef.current?.contains(target)) return;
       if (target instanceof Element && target.closest("[data-slot]")) return;
       setSelectedSlot(null);
-      setHint("슬롯을 눌러 소환·판매·교체하세요");
+      setHint(SLOT_HINT);
     };
     document.addEventListener("pointerdown", onPointerDown, true);
     return () => document.removeEventListener("pointerdown", onPointerDown, true);
@@ -520,7 +588,12 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
   const activeBuffs = battle ? activeFieldBuffSummary(battle.buffs) : [];
 
   return (
-    <main className="yk-defense-screen">
+    <main
+      className="yk-defense-screen"
+      style={{
+        backgroundImage: `linear-gradient(180deg, rgba(46, 150, 220, 0.2), rgba(70, 140, 60, 0.08)), url("${mapBackground.src}")`,
+      }}
+    >
       <div className="yk-defense-top">
         <div className="yk-hud px-3 py-2">
           <p className="text-xs font-black text-[var(--yk-red)]">
@@ -554,7 +627,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
         </div>
         {battle?.wavePhase === "countdown" && !result ? (
           <div className="yk-defense-prep" aria-live="polite">
-            <p className="yk-defense-prep-label">준비 · 배치·합성</p>
+            <p className="yk-defense-prep-label">준비 · 배치·강화</p>
             <p className="yk-defense-prep-count">{countdownSec}</p>
             <p className="yk-defense-prep-sub">다음 웨이브까지</p>
           </div>
@@ -580,31 +653,43 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
         </div>
       </div>
 
-      <div className="yk-defense-field" ref={fieldRef}>
-        <div className="yk-defense-road-layer" aria-hidden="true">
-          {roadSegments.map((segment, index) => (
-            <div
-              key={`road-${index}`}
-              className={`yk-defense-road-seg${segment.horizontal ? " is-h" : " is-v"}`}
-              style={
-                segment.horizontal
-                  ? {
-                      left: `calc(${segment.x}% - 17px)`,
-                      width: `calc(${segment.span}% + 34px)`,
-                      top: `${segment.axis}%`,
-                    }
-                  : {
-                      top: `calc(${segment.y}% - 17px)`,
-                      height: `calc(${segment.span}% + 34px)`,
-                      left: `${segment.axis}%`,
-                    }
-              }
-            />
-          ))}
-        </div>
+      <div
+        className={`yk-defense-field is-${mapRoad.difficulty}`}
+        ref={fieldRef}
+        data-bg={backgroundId}
+        data-road={roadId}
+        style={{
+          backgroundImage: `url("${mapBackground.src}")`,
+          backgroundSize: "100% 100%",
+          backgroundRepeat: "no-repeat",
+        }}
+      >
+        <svg className="yk-defense-road-layer" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <polyline
+            className="yk-defense-road-edge"
+            points={roadPoints}
+            fill="none"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <polyline
+            className="yk-defense-road-fill"
+            points={roadPoints}
+            fill="none"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <polyline
+            className="yk-defense-road-center"
+            points={roadPoints}
+            fill="none"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
         {battle?.works.map((work) => {
           const lane = work.boss ? 0 : ((work.id % 3) - 1) * 1.6;
-          const point = pointOnPath(work.progress, lane);
+          const point = pointOnPath(work.progress, lane, roadId);
           return (
             <div
               key={work.id}
@@ -623,17 +708,9 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
             </div>
           );
         })}
-        {!result
-          ? DEFENSE_SLOTS.map((slot) => {
+        {!result && battle
+          ? mapSlots.map((slot) => {
               const occupant = battle?.units.find((unit) => unit.slot === slot.id);
-              const mergeHint =
-                dragFrom != null && dragUnit && dragMoved && slot.id !== dragFrom
-                  ? occupant
-                    ? canMerge(dragUnit, occupant)
-                      ? " is-merge-ok"
-                      : " is-merge-no"
-                    : " is-merge-no"
-                  : "";
               const draggingHere = dragFrom === slot.id && dragMoved;
               return (
                 <button
@@ -641,7 +718,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
                   type="button"
                   className={`yk-defense-slot${occupant ? ` is-filled ${defenseGradeClass(occupant.level)}` : ""}${
                     selectedSlot === slot.id && !dragMoved ? " is-selected" : ""
-                  }${draggingHere ? " is-dragging" : ""}${mergeHint}`}
+                  }${draggingHere ? " is-dragging" : ""}`}
                   data-slot={slot.id}
                   style={{ left: `${slot.x}%`, top: `${slot.y}%` }}
                   onPointerDown={(event) => {
@@ -669,7 +746,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
                     ) {
                       dragMovedRef.current = true;
                       setDragMoved(true);
-                      setHint("같은 장비·같은 레벨끼리 합치면 강화됩니다");
+                      setHint("배치한 중장비는 옮길 수 없습니다 · 강화로 레벨을 올리세요");
                     }
                   }}
                   onPointerCancel={() => {
@@ -684,7 +761,8 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
                     const to = target ? Number(target.getAttribute("data-slot")) : slot.id;
                     clearDrag();
                     if (moved && from != null && Number.isInteger(to) && from !== to) {
-                      tryDrop(from, to);
+                      tapSlot(from);
+                      setHint("배치한 중장비는 옮길 수 없습니다 · 강화로 레벨을 올리세요");
                       window.setTimeout(() => {
                         skipClick.current = false;
                       }, 400);
@@ -729,7 +807,18 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
           </div>
         ) : null}
 
-        {selectedSlotPos && !result ? (
+        {selectedSlotPos && !result && typeof document !== "undefined"
+          ? createPortal(
+          <div
+            className="yk-defense-bubble-layer"
+            style={{
+              left: bubbleBox?.fieldLeft ?? fieldRef.current?.getBoundingClientRect().left ?? 0,
+              top: bubbleBox?.fieldTop ?? fieldRef.current?.getBoundingClientRect().top ?? 0,
+              width: bubbleBox?.fieldWidth ?? fieldRef.current?.clientWidth ?? 0,
+              height: bubbleBox?.fieldHeight ?? fieldRef.current?.clientHeight ?? 0,
+              visibility: bubbleBox ? "visible" : "hidden",
+            }}
+          >
           <div
             ref={bubbleRef}
             className={`yk-defense-bubble${bubbleBox?.below === false ? " is-above" : " is-below"} ${
@@ -758,6 +847,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
                 const price = machine.cost ?? summonCost(machine.brandId);
                 const gold = battle?.gold ?? 0;
                 const active = selectedBrandId === machine.brandId && !selectedUnit;
+                const role = machineRole(machine);
                 return (
                   <button
                     key={machine.brandId}
@@ -767,11 +857,13 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
                     onClick={() => {
                       setSelectedBrandId(machine.brandId);
                       setHint(
-                        `${machine.brandKo} 선택 · 소환 ${price} 중장비코인 · ${machine.strongAt}에 강함`,
+                        `${machine.brandKo} 선택 · ${role.title} · 소환 ${price} 중장비코인 · ${role.detail}`,
                       );
                     }}
                   >
-                    <DefenseUnitSprite brandId={machine.brandId} />
+                    <DefenseUnitSprite brandId={machine.brandId} flat />
+                    <span className="yk-defense-inv-name">{machine.brandKo}</span>
+                    <span className="yk-defense-inv-role">{role.short}</span>
                     <span className="yk-defense-inv-meta">
                       <GameIcon id="heavyCoin" size={14} /> {price}
                     </span>
@@ -792,9 +884,13 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
                     번
                   </p>
                   <p className="yk-defense-info-body">
+                    {machineRole(selectedCatalog).title} · {machineRole(selectedCatalog).detail}
+                    {selectedCatalog.owned === false ? " · 기지 미보유 · 부품 1레벨" : ""}
+                  </p>
+                  <p className="yk-defense-info-body">
                     공격 {Math.round(selectedCatalog.power + (selectedUnit.level - 1) * 2)} · 사거리{" "}
                     {(selectedCatalog.reach + (selectedUnit.level - 1) * 0.8).toFixed(1)} ·{" "}
-                    {selectedUnit.skill} · {selectedCatalog.strongAt}에 강함
+                    {selectedUnit.skill} · {roleOf(selectedCatalog.brandId).trait}
                   </p>
                 </>
               ) : inventoryFocus ? (
@@ -804,8 +900,12 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
                     {selectedEmpty ? ` → ${selectedSlot! + 1}번 소환` : ""}
                   </p>
                   <p className="yk-defense-info-body">
+                    {machineRole(inventoryFocus).title} · {machineRole(inventoryFocus).detail}
+                    {inventoryFocus.owned === false ? " · 기지 미보유 · 부품 1레벨" : ""}
+                  </p>
+                  <p className="yk-defense-info-body">
                     소환 {inventoryFocus.cost} 중장비코인 · {inventoryFocus.skill} ·{" "}
-                    {inventoryFocus.strongAt}에 강함
+                    {roleOf(inventoryFocus.brandId).trait}
                   </p>
                 </>
               ) : (
@@ -824,6 +924,22 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
                 onClick={summonSelected}
               >
                 소환
+              </button>
+              <button
+                type="button"
+                className="yk-btn text-xs"
+                disabled={!selectedUnit || selectedUnit.level >= MATCH_LEVEL_MAX}
+                onClick={upgradeSelected}
+              >
+                강화
+                {selectedUnit && selectedUnit.level < MATCH_LEVEL_MAX ? (
+                  <>
+                    {" "}
+                    <GameIcon id="heavyCoin" size={14} /> {upgradeCost(selectedUnit.brandId, selectedUnit.level)}
+                  </>
+                ) : selectedUnit ? (
+                  " 최대"
+                ) : null}
               </button>
               <button
                 type="button"
@@ -849,6 +965,8 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
               </button>
             </div>
           </div>
+          </div>,
+          document.body,
         ) : null}
 
         <div className="yk-defense-office">
@@ -917,7 +1035,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
             type="button"
             className="yk-btn text-xs"
             onClick={() => {
-              if (!battle) {
+              if (!sessionId.current && !battle) {
                 router.push("/yard");
                 return;
               }
@@ -1001,15 +1119,9 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
             <p className="text-xs font-black text-[var(--yk-red)]">
               {difficultyMeta(difficulty).name} · {DEFENSE_WAVES}웨이브
             </p>
-            <button
-              type="button"
-              className="yk-btn yk-btn-red yk-defense-start-btn"
-              disabled={starting}
-              onClick={() => void startBattle(difficulty)}
-            >
-              {starting ? "출동 중" : "시작하기"}
-            </button>
-            <p className="yk-defense-start-note">누르면 10초 뒤 웨이브가 시작됩니다</p>
+            <p className="yk-defense-start-note">
+              {starting ? "출동 중 · 티켓 1장 사용" : "입장하면 출동 티켓 1장을 사용합니다"}
+            </p>
           </div>
         </div>
       ) : null}
@@ -1034,9 +1146,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
               게임을 포기하고 나가시겠습니까?
             </h2>
             <p className="mt-2 text-sm font-bold text-slate-700">
-              {(battle?.wavesCleared ?? 0) < 1
-                ? "아직 1웨이브를 막지 않았습니다. 나가면 출동 티켓을 돌려줍니다."
-                : "나가면 지금까지 막은 웨이브로 보상을 정산합니다. 티켓은 이미 사용됩니다."}
+              입장할 때 출동 티켓 1장이 사용됩니다. 나가면 티켓은 반환되지 않고, 지금까지 막은 웨이브로 보상을 정산합니다.
             </p>
             <div className="mt-4 grid grid-cols-2 gap-2">
               <button type="button" className="yk-btn" onClick={() => setLeaveConfirm(false)}>
@@ -1061,16 +1171,13 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
         <div className="absolute inset-0 z-30 grid place-items-center bg-black/45 p-4">
           <div className="yk-panel w-full px-5 py-5">
             <p className="text-xs font-black text-[var(--yk-red)]">YK건기 긴급 현장</p>
-            <h2 className="text-2xl font-black">{result.success ? "방어 성공" : "방어 종료"}</h2>
+            <h2 className="text-2xl font-black">{result.success ? "긴급현장 성공" : "긴급현장 종료"}</h2>
             <p className="mt-2 text-sm">
               {result.difficulty ? `${difficultyMeta(result.difficulty).name} · ` : ""}
               웨이브 {result.wavesCleared}/{DEFENSE_WAVES} · 사무소 {result.officeHp}
               {result.officeMax ? `/${result.officeMax}` : ""}
             </p>
             <p className="text-sm">보상 {result.rewardLabel ?? "없음"}</p>
-            {result.refundedTicket ? (
-              <p className="text-sm font-black text-[var(--yk-blue)]">출동 티켓을 돌려받았습니다</p>
-            ) : null}
             <p className="text-sm font-black">점수 {(result.score ?? 0).toLocaleString("ko-KR")}</p>
             {result.unlockedNext ? (
               <p className="text-sm font-black text-[var(--yk-blue)]">

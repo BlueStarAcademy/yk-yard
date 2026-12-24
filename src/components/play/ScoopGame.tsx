@@ -13,13 +13,16 @@ import { PLAN_ART, PLAN_SCOOP, SCOOP_LAYOUT, boxStyle, scoopOrdinal } from "@/sr
 import { PlanPause, PlanSprite, PlanStage } from "./PlanChrome";
 import { PlayCastStage } from "./PlayCastStage";
 import { LuxDock, LuxHud } from "./PlayLux";
+import { PLAY_RESULT_MS, PlayVerdict, usePlayBeat } from "./PlayVerdict";
+import { DirtPile } from "./PlayWorkBits";
 import { usePlayClock } from "./usePlayClock";
+import type { PlayDonePayload } from "@/src/game/play/result";
 
 export function ScoopGame({
   onDone,
   screen = "yard",
 }: {
-  onDone: (result: { loads: number; score: number; clearedMs: number; label: string }) => void;
+  onDone: (result: PlayDonePayload) => void;
   screen?: "yard" | "expo";
 }) {
   const [paused, setPaused] = useState(false);
@@ -34,21 +37,31 @@ export function ScoopGame({
   const busy = useRef(false);
   const done = useRef(false);
   const dumpTimer = useRef<number | null>(null);
+  const resultTimer = useRef<number | null>(null);
+  const { beat, title, detail, flash } = usePlayBeat();
 
   const total = weights.reduce((sum, value) => sum + value, 0);
   const scoopIndex = Math.min(weights.length, SCOOP_COUNT - 1);
   const shownKg = holding || dumping ? live : 0;
 
-  function finish(next: number[]) {
+  function finish(next: number[], played = next) {
     if (done.current) return;
     done.current = true;
     const sum = next.reduce((acc, value) => acc + value, 0);
-    onDone({
-      loads: Math.max(1, next.length),
-      score: sum,
-      clearedMs: elapsedRef.current,
-      label: scoopLabel(sum),
-    });
+    const successes = played.filter((kg) => kg >= 220 && kg <= 420).length;
+    const misses = played.length - successes;
+    const won = Math.abs(sum - SCOOP_TARGET_KG) <= 120;
+    flash(won ? "win" : "lose", won ? "성공!" : "실패!", scoopLabel(sum));
+    resultTimer.current = window.setTimeout(() => {
+      onDone({
+        loads: Math.max(1, next.length),
+        score: sum,
+        clearedMs: elapsedRef.current,
+        label: scoopLabel(sum),
+        successes,
+        misses,
+      });
+    }, PLAY_RESULT_MS);
   }
 
   useEffect(() => {
@@ -58,16 +71,18 @@ export function ScoopGame({
       setLive(scoopWeight(holdElapsed.current, weightsRef.current.length));
     }
     if (elapsed >= SCOOP_LIMIT_MS && !busy.current) {
-      const next = [...weightsRef.current];
-      if (holding) next.push(scoopWeight(elapsed - holdAt.current, next.length));
+      const played = [...weightsRef.current];
+      if (holding) played.push(scoopWeight(elapsed - holdAt.current, played.length));
+      const next = [...played];
       while (next.length < SCOOP_COUNT) next.push(0);
-      finish(next.slice(0, SCOOP_COUNT));
+      finish(next.slice(0, SCOOP_COUNT), played.slice(0, SCOOP_COUNT));
     }
   }, [elapsed, holding, paused]);
 
   useEffect(() => {
     return () => {
       if (dumpTimer.current != null) window.clearTimeout(dumpTimer.current);
+      if (resultTimer.current != null) window.clearTimeout(resultTimer.current);
     };
   }, []);
 
@@ -94,6 +109,8 @@ export function ScoopGame({
     setLive(kg);
     busy.current = true;
     setDumping(true);
+    const scoopOk = kg >= 220 && kg <= 420;
+    flash(scoopOk ? "ok" : "bad", scoopOk ? "성공" : "실패", `${kg}kg`);
     dumpTimer.current = window.setTimeout(() => {
       busy.current = false;
       setDumping(false);
@@ -147,17 +164,19 @@ export function ScoopGame({
         ]}
       />
       <p className="yk-lux-banner">{scoopOrdinal(scoopIndex)}</p>
+      <DirtPile fill={1 - Math.min(0.55, total / 1800)} beat={beat} />
       <div
-        className={`yk-scoop-cast-live${holding ? " is-hold" : ""}${dumping ? " is-dump" : ""}`}
+        className={`yk-scoop-cast-live${holding ? " is-hold" : ""}${dumping ? " is-dump" : ""}${beat === "ok" || beat === "win" ? " is-ok" : ""}${beat === "bad" || beat === "lose" ? " is-bad" : ""}`}
         style={boxStyle(SCOOP_LAYOUT.excavator, PLAN_SCOOP)}
       >
         <PlayCastStage brandId="yanmar" working={holding || dumping} driving={!holding && !dumping} />
       </div>
       <PlanSprite
         src={PLAN_ART.scoopTruck}
-        className={`yk-scoop-truck${dumping ? " is-dump" : ""}`}
+        className={`yk-scoop-truck${dumping ? " is-dump" : ""}${beat === "ok" || beat === "win" ? " is-ok" : ""}${beat === "bad" || beat === "lose" ? " is-bad" : ""}`}
         style={boxStyle(SCOOP_LAYOUT.truck, PLAN_SCOOP)}
       />
+      <PlayVerdict beat={beat} title={title} detail={detail} />
       <LuxDock>
         <div className="yk-lux-gauge" aria-hidden>
           <i style={{ width: `${Math.min(100, (shownKg / 500) * 100)}%` }} />

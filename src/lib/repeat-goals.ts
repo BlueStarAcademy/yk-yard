@@ -60,7 +60,7 @@ export function buildRepeatGoals(progress: RepeatGoalProgress): RepeatGoalRow[] 
     },
     {
       id: "waves",
-      title: "누적 방어 웨이브",
+      title: "누적 긴급현장 웨이브",
       current: progress.defenseWaves,
       claimed: progress.waveClaimed,
     },

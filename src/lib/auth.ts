@@ -1,7 +1,13 @@
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
+import { decode as decodeJwt, encode as encodeJwt } from "next-auth/jwt";
 import bcrypt from "bcryptjs";
 import { prisma } from "./prisma";
+import {
+  BROWSER_SESSION_MAX_AGE,
+  REMEMBER_MAX_AGE,
+  wantsPersistentSession,
+} from "./login-session";
 
 declare module "next-auth" {
   interface Session {
@@ -17,13 +23,24 @@ declare module "next-auth" {
     id: string;
     loginId: string;
     nickname: string;
+    remember?: boolean;
   }
 }
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   trustHost: true,
   secret: process.env.AUTH_SECRET,
-  session: { strategy: "jwt" },
+  session: { strategy: "jwt", maxAge: REMEMBER_MAX_AGE },
+  jwt: {
+    encode: (params) =>
+      encodeJwt({
+        ...params,
+        maxAge: wantsPersistentSession(params.token?.remember)
+          ? REMEMBER_MAX_AGE
+          : BROWSER_SESSION_MAX_AGE,
+      }),
+    decode: decodeJwt,
+  },
   pages: { signIn: "/login" },
   cookies: {
     sessionToken: {
@@ -42,6 +59,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       credentials: {
         loginId: { label: "아이디", type: "text" },
         password: { label: "비밀번호", type: "password" },
+        remember: { label: "자동 로그인", type: "text" },
       },
       authorize: async (credentials) => {
         const loginId = String(credentials?.loginId ?? "").trim();
@@ -51,7 +69,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         if (!user) return null;
         const ok = await bcrypt.compare(password, user.passwordHash);
         if (!ok) return null;
-        return { id: user.id, loginId: user.loginId, nickname: user.nickname };
+        return {
+          id: user.id,
+          loginId: user.loginId,
+          nickname: user.nickname,
+          remember: String(credentials?.remember ?? "") === "1",
+        };
       },
     }),
   ],
@@ -61,6 +84,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.sub = user.id;
         token.loginId = user.loginId;
         token.nickname = user.nickname;
+        token.remember = user.remember === true;
       }
       return token;
     },

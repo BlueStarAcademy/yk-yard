@@ -59,6 +59,11 @@ export function isCollectKind(value: string): value is CollectKind {
   return (COLLECT_KINDS as readonly string[]).includes(value);
 }
 
+/** 자동 생산 더미·생산소 수거는 행동력을 쓰지 않는다. 외곽 정리만 쓴다. */
+export function collectUsesStamina(kind: CollectKind) {
+  return kind === "salvage";
+}
+
 export function isMaterialId(value: string): value is MaterialId {
   return (MATERIAL_IDS as readonly string[]).includes(value);
 }

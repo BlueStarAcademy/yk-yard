@@ -449,12 +449,11 @@ export function ExpoMainScene() {
   );
 }
 
-export function ExpoPlayScene({ holding }: { holding?: boolean }) {
+export function ExpoPlayScene({ holding: _holding }: { holding?: boolean }) {
   return (
     <svg className="yk-expo-scene" viewBox="0 0 720 1280" preserveAspectRatio="xMidYMid slice" aria-hidden>
       <Backdrop id="play" play />
       <DirtPile id="play" x={368} y={668} s={1.28} />
-      <DumpTruck id="play" x={404} y={608} s={1.14} loaded={holding} />
       <Cone x={70} y={888} />
       <Cone x={620} y={896} s={0.92} />
       <Grass x={4} y={1196} />

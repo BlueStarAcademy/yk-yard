@@ -180,6 +180,7 @@ model JobRun {
   yardId     String
   yard       Yard      @relation(fields: [yardId], references: [id], onDelete: Cascade)
   jobId      String
+  stage      Int       @default(1)
   startedAt  DateTime  @default(now())
   finishedAt DateTime?
   clearedMs  Int?
@@ -208,10 +209,11 @@ model JobProgress {
   id        String   @id @default(cuid())
   yardId    String
   yard      Yard     @relation(fields: [yardId], references: [id], onDelete: Cascade)
-  jobId     String
-  level     Int      @default(1)
-  xp        Int      @default(0)
-  updatedAt DateTime @updatedAt
+  jobId        String
+  level        Int      @default(1)
+  xp           Int      @default(0)
+  clearedStage Int      @default(0)
+  updatedAt    DateTime @updatedAt
 
   @@unique([yardId, jobId])
   @@schema("yk_base")

@@ -1,8 +1,13 @@
 import { BRAND_LINEUP } from "./company";
 import {
+  GEAR_GRADE_META,
+  GEAR_GRADES,
+  GEAR_IDS,
   defenseBonusFromCollection,
+  gearGradeRank,
   stocksFromLevels,
   type GearDefenseBonus,
+  type GearGrade,
   type GearId,
 } from "./gear";
 import type { PartLevels } from "./parts";
@@ -158,15 +163,15 @@ export const FIELD_BUFFS = [
   {
     id: "rushjob",
     name: "돌관공사",
-    summary: "전 중장비 일처리(공격) 속도 증가",
+    summary: "전 중장비 작업효율 증가",
     effect: "공속 +1단계/Lv",
     baseCost: 2,
   },
   {
     id: "efficiency",
     name: "현장능률",
-    summary: "소환된 모든 중장비 일능률(공격력) 증가",
-    effect: "공격력 +18%/Lv",
+    summary: "소환된 모든 중장비 작업능력 증가",
+    effect: "작업능력 +18%/Lv",
     baseCost: 3,
   },
   {
@@ -402,9 +407,9 @@ export const MACHINE_ROLES: Record<string, MachineRole> = {
   hamm: {
     short: "둔화",
     title: "둔화",
-    detail: "일거리 이동을 늦춥니다",
+    detail: "주변 일거리 4개를 늦추고 약간 피해를 줍니다",
     strongJob: "둔화",
-    trait: "둔화 다짐",
+    trait: "범위 둔화",
   },
   manitou: {
     short: "철재·보스",
@@ -430,16 +435,16 @@ export const MACHINE_ROLES: Record<string, MachineRole> = {
   voegle: {
     short: "포장 둔화",
     title: "포장 전문",
-    detail: "포장 일거리에 강하고 이동을 늦춥니다",
+    detail: "포장에 강하고 주변 일거리 4개를 늦추며 약간 피해를 줍니다",
     strongJob: "포장",
-    trait: "포장 · 둔화",
+    trait: "포장 · 범위 둔화",
   },
   gehl: {
     short: "고속",
     title: "고속 작업",
     detail: "한 방은 약하지만 빠르게 연속으로 칩니다",
     strongJob: "빠른 처리",
-    trait: "빠른 공격 · 코인 보조",
+    trait: "빠른 작업 · 코인 보조",
   },
   kleemann: {
     short: "석재",
@@ -560,6 +565,19 @@ export type DefenseUnit = {
   hits: number;
 };
 
+export const DEFENSE_SHOT_MS = 320;
+
+export type DefenseShot = {
+  id: number;
+  brandId: string;
+  slot: number;
+  workId: number;
+  progress: number;
+  boss: boolean;
+  atMs: number;
+  slow: boolean;
+};
+
 export type DefenseBattle = {
   timeMs: number;
   officeHp: number;
@@ -588,9 +606,11 @@ export type DefenseBattle = {
   works: WorkItem[];
   catalog: DefenseMachine[];
   units: DefenseUnit[];
+  shots: DefenseShot[];
   cleared: number;
   nextWorkId: number;
   nextUnitId: number;
+  nextShotId: number;
   rng: number;
   done: boolean;
   success: boolean;
@@ -619,7 +639,12 @@ export function waveKinds(wave: number): WorkKind[] {
   if (theme === "boss") {
     return [KIND_CYCLE[(wave / 20 - 1) % KIND_CYCLE.length]];
   }
-  return [...WORK_KINDS];
+  const kinds: WorkKind[] = [];
+  for (let index = 0; index < KIND_CYCLE.length; index += 1) {
+    const kind = KIND_CYCLE[(wave + index) % KIND_CYCLE.length];
+    if (!kinds.includes(kind)) kinds.push(kind);
+  }
+  return kinds;
 }
 
 export function waveMatchupHint(wave: number) {
@@ -883,9 +908,11 @@ export function createDefenseBattle(loadout: DefenseLoadout): DefenseBattle {
     works: [],
     catalog: loadout.machines,
     units: [],
+    shots: [],
     cleared: 0,
     nextWorkId: 1,
     nextUnitId: 1,
+    nextShotId: 1,
     rng: (loadout.seed ?? 1) >>> 0,
     done: false,
     success: false,
@@ -1049,9 +1076,36 @@ export function applyDefenseAction(battle: DefenseBattle, action: DefenseAction)
   return false;
 }
 
-function applyHit(battle: DefenseBattle, unit: DefenseUnit, target: WorkItem, amount: number) {
+function recordShot(battle: DefenseBattle, unit: DefenseUnit, target: WorkItem, slow: boolean) {
+  battle.shots.push({
+    id: battle.nextShotId++,
+    brandId: unit.brandId,
+    slot: unit.slot,
+    workId: target.id,
+    progress: target.progress,
+    boss: target.boss,
+    atMs: battle.timeMs,
+    slow,
+  });
+}
+
+function applyHit(
+  battle: DefenseBattle,
+  unit: DefenseUnit,
+  target: WorkItem,
+  amount: number,
+  shot: { slow?: boolean; record?: boolean } = {},
+) {
   target.hp -= amount;
+  if (shot.record !== false) recordShot(battle, unit, target, Boolean(shot.slow));
   if (target.hp <= 0) grantClear(battle, target);
+}
+
+function slowArea(battle: DefenseBattle, unit: DefenseUnit, primary: WorkItem) {
+  const others = battle.works
+    .filter((work) => work.hp > 0 && work.id !== primary.id && slotCovers(battle, unit, work))
+    .sort((a, b) => Math.abs(a.progress - primary.progress) - Math.abs(b.progress - primary.progress));
+  return [primary, ...others].slice(0, 4);
 }
 
 export function stepDefense(battle: DefenseBattle, dtMs: number) {
@@ -1123,11 +1177,20 @@ export function stepDefense(battle: DefenseBattle, dtMs: number) {
     const skill = skillOf(unit.brandId);
     const skillReady = unit.hits % 4 === 0;
     if (skillReady && skill.kind === "bonus") amount *= 1.35 + spec.skillPower * 0.15 * unit.level;
-    if (skillReady && skill.kind === "slow") target.slowUntil = battle.timeMs + 900 + unit.level * 120;
     if (skillReady && skill.kind === "gold") {
       battle.gold += Math.max(1, Math.round((2 + unit.level) * fieldGoldMul(battle)));
     }
-    applyHit(battle, unit, target, amount * armorMul(unit.brandId, target.kind));
+    const slowReady = skillReady && skill.kind === "slow";
+    const chip = slowReady ? Math.max(1, amount * 0.22) : 0;
+    applyHit(battle, unit, target, (amount + chip) * armorMul(unit.brandId, target.kind), { slow: slowReady });
+    if (slowReady) {
+      const slowUntil = battle.timeMs + 900 + unit.level * 120;
+      for (const victim of slowArea(battle, unit, target)) {
+        victim.slowUntil = Math.max(victim.slowUntil, slowUntil);
+        if (victim.id === target.id || victim.hp <= 0) continue;
+        applyHit(battle, unit, victim, chip * armorMul(unit.brandId, victim.kind), { slow: true });
+      }
+    }
     if (skillReady && skill.kind === "splash") {
       const splash = amount * (0.35 + spec.skillPower * 0.08);
       for (const other of battle.works) {
@@ -1139,6 +1202,7 @@ export function stepDefense(battle: DefenseBattle, dtMs: number) {
     }
   }
 
+  battle.shots = battle.shots.filter((shot) => battle.timeMs - shot.atMs < DEFENSE_SHOT_MS + 80);
   battle.works = battle.works.filter((work) => work.hp > 0);
 
   if (battle.officeHp <= 0) {
@@ -1273,9 +1337,157 @@ export function defenseRewardHint(difficulty: DefenseDifficulty) {
   return `클리어 시 골드 ${clear.gold} · 다이아 ${clear.diamonds}`;
 }
 
-export function defenseGearDrops(success: boolean, wavesCleared: number, difficulty: DefenseDifficulty) {
-  const drops = Math.floor(wavesCleared / 20) + (success ? 1 : 0);
-  if (difficulty === "hard" && success) return drops + 1;
-  if (difficulty === "hell") return drops + (success ? 2 : wavesCleared >= 20 ? 1 : 0);
+/** 10웨이브마다 부품 1개. 80웨이브 클리어 시 1개 추가. */
+export const DEFENSE_PART_WAVE_STEP = 10;
+
+export function defensePartDropCount(wavesCleared: number, success: boolean) {
+  const waves = Math.max(0, Math.min(DEFENSE_WAVES, Math.floor(wavesCleared)));
+  return Math.floor(waves / DEFENSE_PART_WAVE_STEP) + (success && waves >= DEFENSE_WAVES ? 1 : 0);
+}
+
+/** 난이도가 오를수록 더 높은 등급까지 열리고, 같은 난이도에서도 웨이브가 쌓여야 상한이 올라간다. */
+export function defensePartGradeCap(difficulty: DefenseDifficulty, wavesCleared: number): GearGrade {
+  const waves = Math.max(0, Math.floor(wavesCleared));
+  if (difficulty === "hell") {
+    if (waves >= 60) return "transcendent";
+    if (waves >= 30) return "legendary";
+    if (waves >= 10) return "epic";
+    return "rare";
+  }
+  if (difficulty === "hard") {
+    if (waves >= 50) return "legendary";
+    if (waves >= 20) return "epic";
+    if (waves >= 10) return "rare";
+    return "advanced";
+  }
+  if (waves >= 40) return "rare";
+  if (waves >= 10) return "advanced";
+  return "normal";
+}
+
+export function defensePartDropHint(difficulty: DefenseDifficulty) {
+  const cap = defensePartGradeCap(difficulty, DEFENSE_WAVES);
+  return `부품 ${GEAR_GRADE_META[cap].name}까지`;
+}
+
+function defensePartGradeWeights(cap: GearGrade, wavesCleared: number) {
+  const capRank = gearGradeRank(cap);
+  const progress = Math.min(1, Math.max(0, wavesCleared) / DEFENSE_WAVES);
+  return GEAR_GRADES.filter((grade) => gearGradeRank(grade) <= capRank).map((grade) => {
+    const rank = gearGradeRank(grade);
+    const weight = 10 + (capRank - rank) * 12 + (rank === capRank ? Math.round(progress * 8) : 0);
+    return { grade, weight };
+  });
+}
+
+function pickWeightedGrade(
+  rows: Array<{ grade: GearGrade; weight: number }>,
+  random: () => number,
+): GearGrade {
+  const total = rows.reduce((sum, row) => sum + row.weight, 0);
+  let ticket = random() * total;
+  let grade: GearGrade = rows[0]?.grade ?? "normal";
+  for (const row of rows) {
+    ticket -= row.weight;
+    if (ticket <= 0) {
+      grade = row.grade;
+      break;
+    }
+  }
+  return grade;
+}
+
+export function rollDefenseParts(
+  wavesCleared: number,
+  success: boolean,
+  difficulty: DefenseDifficulty,
+  random: () => number = Math.random,
+): Array<{ gearId: GearId; grade: GearGrade }> {
+  const waves = Math.max(0, Math.floor(wavesCleared));
+  const count = defensePartDropCount(waves, success);
+  const cap = defensePartGradeCap(difficulty, waves);
+  const weights = defensePartGradeWeights(cap, waves);
+  const drops: Array<{ gearId: GearId; grade: GearGrade }> = [];
+  for (let index = 0; index < count; index += 1) {
+    const gearId = GEAR_IDS[Math.floor(random() * GEAR_IDS.length)] ?? "boom";
+    drops.push({ gearId, grade: pickWeightedGrade(weights, random) });
+  }
   return drops;
+}
+
+export type DefenseFailGuide = {
+  wave: number;
+  themeLabel: string;
+  cause: string;
+  grow: string[];
+  clear: string[];
+};
+
+/** 웨이브를 끝내지 못하고 사무소가 무너지거나 제한 시간이 끝났을 때의 강화·클리어 안내. */
+export function defenseFailGuide(battle: DefenseBattle): DefenseFailGuide {
+  const wave = Math.max(1, Math.floor(battle.wave) || 1);
+  const theme = waveThemeOf(wave);
+  const kinds = waveKinds(wave);
+  const themeLabel = waveThemeLabel(wave);
+  const kindNames = kinds.map((kind) => WORK_META[kind].name).join("·");
+  const units = battle.units;
+  const avgLevel = units.length ? units.reduce((sum, unit) => sum + unit.level, 0) / units.length : 0;
+  const specialists = BRAND_LINEUP.filter((brand) =>
+    kinds.some((kind) => affinityOf(brand.id, kind) >= 1.6),
+  );
+  const hasSpecialist = units.some((unit) => specialists.some((brand) => brand.id === unit.brandId));
+  const hasSlow = units.some((unit) => unit.brandId === "hamm" || unit.brandId === "voegle");
+  const hasSplash = units.some((unit) => unit.brandId === "johndeere" || unit.brandId === "wirtgen");
+  const bossFight = isBossWave(wave) || battle.works.some((work) => work.boss);
+  const hasManitou = units.some((unit) => unit.brandId === "manitou");
+  const timedOut = battle.timeMs >= DEFENSE_MAX_MS && battle.officeHp > 0;
+
+  let cause = `${wave}웨이브 ${themeLabel}에서 일거리가 사무소에 닿아 방어가 무너졌습니다.`;
+  if (timedOut) {
+    cause = `${wave}웨이브 ${themeLabel}을 제한 시간 안에 끝내지 못했습니다.`;
+  } else if (units.length === 0) {
+    cause = `${wave}웨이브 ${themeLabel}에서 배치된 중장비가 없어 일거리가 사무소까지 들어왔습니다.`;
+  } else if (bossFight && !hasManitou) {
+    cause = `${wave}웨이브 보스를 마니또 없이 막아 사무소 체력이 먼저 바닥났습니다.`;
+  } else if (!hasSpecialist && specialists.length > 0) {
+    cause = `${wave}웨이브는 ${kindNames} 일거리인데, 유리한 중장비가 배치되지 않았습니다.`;
+  } else if ((theme === "swarm" || theme === "rush") && !hasSlow && !hasSplash) {
+    cause = `${wave}웨이브는 수가 많거나 빠른 일거리인데, 범위 타격과 둔화가 부족했습니다.`;
+  } else if (units.length < 4 && wave >= 6) {
+    cause = `${wave}웨이브에서 배치된 중장비가 ${units.length}대뿐이라 사무소를 지키지 못했습니다.`;
+  } else if (avgLevel < 2 && wave >= 8) {
+    cause = `${wave}웨이브의 일거리 체력이 올라갔는데, 배치 중장비 강화가 부족했습니다.`;
+  }
+
+  const grow = [
+    "기지에서 중장비 부품을 강화하면 소환 작업능력·사거리·작업효율이 올라갑니다.",
+    "긴급현장 부품과 부품상자로 더 높은 등급을 모으면 현장 능력치가 함께 오릅니다.",
+  ];
+  if (!timedOut) grow.push("사무소 레벨을 올리면 버틸 수 있는 체력이 늘어납니다.");
+  if (battle.difficulty !== "normal") {
+    grow.push(
+      `${difficultyMeta(battle.difficulty).name} 난이도는 일거리 체력과 속도가 더 높습니다. 이전 난이도를 안정적으로 막은 뒤 도전하세요.`,
+    );
+  }
+
+  const clear: string[] = [];
+  if (specialists.length) {
+    const names = specialists.map((brand) => brand.brandKo).join("·");
+    const last = names.charCodeAt(names.length - 1);
+    const particle = last >= 0xac00 && last <= 0xd7a3 && (last - 0xac00) % 28 === 0 ? "를" : "을";
+    clear.push(`이 웨이브는 ${names}${particle} 중심으로 배치하세요.`);
+  } else {
+    clear.push("여러 재료가 섞이므로 흙·석재·철재·포장 전문 중장비를 나눠 배치하세요.");
+  }
+  clear.push("웨이브 시작 전 준비 시간에 빈 칸을 채우고, 이미 있는 중장비는 강화하세요.");
+  if (theme === "swarm" || theme === "rush" || theme === "mixed") {
+    clear.push("존디어·빌트겐의 범위 타격과 햄·보겔의 둔화로 몰려오는 일거리를 늦추세요.");
+  }
+  if (bossFight) {
+    clear.push("보스 웨이브는 마니또를 배치하고, 하단 강화에서 준공만족으로 보스 피해를 올리세요.");
+  }
+  if (kinds.includes("rock")) clear.push("석재는 방어가 있어 클래만이 가장 잘 뚫습니다.");
+  if (kinds.includes("steel")) clear.push("철재는 방어가 있어 마니또가 가장 잘 뚫습니다.");
+
+  return { wave, themeLabel, cause, grow, clear };
 }

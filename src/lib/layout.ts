@@ -396,6 +396,24 @@ export function regionUnlockCost(id: RegionId): Cost {
   return REGION_META[id].unlockCost;
 }
 
+/** 팻말에 적을 사무소 레벨. 레벨 조건이 없으면 null. */
+export function regionUnlockOfficeLevel(id: RegionId): number | null {
+  if (id === "workshop") return 2;
+  if (id === "gravelYard") return 3;
+  if (id === "steelYard") return 4;
+  if (id === "goldYard") return GOLD_PLANT_UNLOCK_OFFICE_LEVEL;
+  if (id === "diamondYard") return DIAMOND_PLANT_UNLOCK_OFFICE_LEVEL;
+  if (id === "outer") return 5;
+  return EXPANSION_STEPS.find((step) => step.id === id)?.office ?? null;
+}
+
+/** 잠긴 구역 팻말 문구. 개방 가능하면 호출하지 않는다. */
+export function regionLockedSignLabel(id: RegionId): string {
+  if (id === "hangar") return "정비동";
+  const level = regionUnlockOfficeLevel(id);
+  return level == null ? "잠김" : `Lv.${level}`;
+}
+
 export function nextBuildTarget(yard: LayoutSnapshot): BuildingId | null {
   if (!yard.officeBuilt) return "office";
   if (!yard.warehouseBuilt) return "warehouse";

@@ -230,6 +230,10 @@ export function replacePreviewEyes(root: Object3D, modelId: TrialLookId) {
 
 export function prepareTrialScene(root: Object3D, modelId: TrialLookId) {
   prepareTrialMaterials(root, modelId);
-  if (modelId === "yanmar") prepareYanmarCab(root);
+  if (modelId === "yanmar") {
+    prepareYanmarCab(root);
+    const boom = root.getObjectByName("boom");
+    if (boom) boom.position.z = -0.02;
+  }
   replacePreviewEyes(root, modelId);
 }

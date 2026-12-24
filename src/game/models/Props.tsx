@@ -11,6 +11,7 @@ import {
 } from "three";
 import { PALETTE } from "../look/palette";
 import { SurfaceMat, YardSprite, YARD_MAPS } from "../look/yardMaps";
+import { CanvasHtml } from "../yard/CanvasHtml";
 import { Gloss, Lamp as CastLamp, Rubber, Steel } from "./cast/CastMaterials";
 import { Tire } from "./cast/CastParts";
 import { SoftBox } from "./CuteBits";
@@ -347,9 +348,11 @@ export function FenceLine({ from, to, locked = false }: FenceSpec) {
 export function LockedSign({
   position,
   ready = false,
+  label,
 }: {
   position: [number, number, number];
   ready?: boolean;
+  label: string;
 }) {
   return (
     <group position={position}>
@@ -360,6 +363,9 @@ export function LockedSign({
         aspect={260 / 280}
         anchor="bottom"
       />
+      <CanvasHtml position={[0, 0.88, 0]} center pointerEvents="none">
+        <div className={`yk-region-sign${ready ? " is-ready" : ""}`}>{label}</div>
+      </CanvasHtml>
     </group>
   );
 }

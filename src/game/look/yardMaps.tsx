@@ -1,8 +1,22 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { useTexture } from "@react-three/drei";
-import { ClampToEdgeWrapping, RepeatWrapping, SpriteMaterial, SRGBColorSpace, type Texture } from "three";
+import {
+  ClampToEdgeWrapping,
+  LinearFilter,
+  LinearMipmapLinearFilter,
+  MeshStandardMaterial,
+  RepeatWrapping,
+  SpriteMaterial,
+  SRGBColorSpace,
+  Vector2,
+  Vector4,
+  type Texture,
+} from "three";
+import { useYardMonth } from "./yardMonthView";
+import { YARD_MAP_WORLD, YARD_MONTH_FRAME, yardMonthMap } from "./yardSeason";
+import { YARD_SITE_MAP, YARD_SITE_WORLD } from "./yardSite";
 
 export const YARD_MAPS = {
   grass: "/images/yard/terrain-grass.webp",
@@ -38,10 +52,6 @@ export const YARD_MAPS = {
   pallet: "/images/yard/props/pallet.webp",
   signLocked: "/images/yard/props/sign-locked.webp",
   signReady: "/images/yard/props/sign-ready.webp",
-  backdropNorth: "/images/yard/backdrops/north-strip.webp",
-  backdropWest: "/images/yard/backdrops/west-strip.webp",
-  backdropSouth: "/images/yard/backdrops/south-strip.webp",
-  backdropEast: "/images/yard/backdrops/east-strip.webp",
   cliff: "/images/yard/edges/cliff.webp",
   apronRoad: "/images/yard/edges/apron-road.webp",
   apronYard: "/images/yard/edges/apron-yard.webp",
@@ -68,8 +78,23 @@ export type YardTreeKind = keyof typeof YARD_TREES;
 
 export const YARD_TREE_KINDS = Object.keys(YARD_TREES) as YardTreeKind[];
 
-export function preloadYardMaps() {
+export function preloadYardMaps(monthSrc = yardMonthMap()) {
   for (const src of Object.values(YARD_MAPS)) useTexture.preload(src);
+  useTexture.preload(monthSrc);
+  useTexture.preload(YARD_SITE_MAP);
+}
+
+function prepGroundTexture(texture: Texture) {
+  const map = texture.clone();
+  map.wrapS = ClampToEdgeWrapping;
+  map.wrapT = ClampToEdgeWrapping;
+  map.colorSpace = SRGBColorSpace;
+  map.anisotropy = 16;
+  map.generateMipmaps = true;
+  map.minFilter = LinearMipmapLinearFilter;
+  map.magFilter = LinearFilter;
+  map.needsUpdate = true;
+  return map;
 }
 
 const MAP_CACHE = new Map<string, Texture>();
@@ -121,6 +146,107 @@ export function GroundMat({
       depthWrite={!transparent}
     />
   );
+}
+
+/** 기지 공사현장 바닥. 월드 좌표에 맞춰 한 장의 선명한 맵을 깐다. */
+export function SiteGroundMat() {
+  const texture = useTexture(YARD_SITE_MAP);
+  const map = useMemo(() => prepGroundTexture(texture), [texture]);
+  const material = useMemo(() => {
+    const mat = new MeshStandardMaterial({
+      map,
+      roughness: 0.94,
+      metalness: 0.01,
+    });
+    mat.customProgramCacheKey = () => "yard-site-ground";
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uWorldMin = { value: new Vector2(YARD_SITE_WORLD.minX, YARD_SITE_WORLD.minZ) };
+      shader.uniforms.uWorldSpan = {
+        value: new Vector2(
+          YARD_SITE_WORLD.maxX - YARD_SITE_WORLD.minX,
+          YARD_SITE_WORLD.maxZ - YARD_SITE_WORLD.minZ,
+        ),
+      };
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 vYardWorld;")
+        .replace(
+          "#include <begin_vertex>",
+          "#include <begin_vertex>\nvYardWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;",
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          "#include <common>",
+          "#include <common>\nuniform vec2 uWorldMin;\nuniform vec2 uWorldSpan;\nvarying vec3 vYardWorld;",
+        )
+        .replace(
+          "#include <map_fragment>",
+          `#ifdef USE_MAP
+	float yardNx = clamp((vYardWorld.x - uWorldMin.x) / max(uWorldSpan.x, 0.001), 0.0, 1.0);
+	float yardNz = clamp((vYardWorld.z - uWorldMin.y) / max(uWorldSpan.y, 0.001), 0.0, 1.0);
+	vec4 sampledDiffuseColor = texture2D(map, vec2(yardNx, 1.0 - yardNz));
+	diffuseColor *= sampledDiffuseColor;
+#endif`,
+        );
+    };
+    return mat;
+  }, [map]);
+
+  useEffect(() => () => material.dispose(), [material]);
+  return <primitive object={material} attach="material" />;
+}
+
+/** 월별 배경 맵. 월드 좌표로 한 장을 깔아 사방이 따로 보이지 않게 한다. */
+export function SeasonGroundMat() {
+  const month = useYardMonth();
+  const src = yardMonthMap(month);
+  const frame = YARD_MONTH_FRAME;
+  const texture = useTexture(src);
+  const map = useMemo(() => prepGroundTexture(texture), [texture]);
+  useEffect(() => () => map.dispose(), [map]);
+  const material = useMemo(() => {
+    const mat = new MeshStandardMaterial({
+      map,
+      roughness: 0.94,
+      metalness: 0.01,
+    });
+    mat.customProgramCacheKey = () => `yard-month-ground-${month}`;
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uWorldMin = { value: new Vector2(YARD_MAP_WORLD.minX, YARD_MAP_WORLD.minZ) };
+      shader.uniforms.uWorldSpan = {
+        value: new Vector2(
+          YARD_MAP_WORLD.maxX - YARD_MAP_WORLD.minX,
+          YARD_MAP_WORLD.maxZ - YARD_MAP_WORLD.minZ,
+        ),
+      };
+      shader.uniforms.uFrame = { value: new Vector4(frame.u0, frame.u1, frame.top, frame.bottom) };
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 vYardWorld;")
+        .replace(
+          "#include <begin_vertex>",
+          "#include <begin_vertex>\nvYardWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;",
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          "#include <common>",
+          "#include <common>\nuniform vec2 uWorldMin;\nuniform vec2 uWorldSpan;\nuniform vec4 uFrame;\nvarying vec3 vYardWorld;",
+        )
+        .replace(
+          "#include <map_fragment>",
+          `#ifdef USE_MAP
+	float yardNx = clamp((vYardWorld.x - uWorldMin.x) / max(uWorldSpan.x, 0.001), 0.0, 1.0);
+	float yardNz = clamp((vYardWorld.z - uWorldMin.y) / max(uWorldSpan.y, 0.001), 0.0, 1.0);
+	float yardU = mix(uFrame.x, uFrame.y, yardNx);
+	float yardFromTop = mix(uFrame.z, uFrame.w, yardNz);
+	vec4 sampledDiffuseColor = texture2D(map, vec2(yardU, 1.0 - yardFromTop));
+	diffuseColor *= sampledDiffuseColor;
+#endif`,
+        );
+    };
+    return mat;
+  }, [frame.bottom, frame.top, frame.u0, frame.u1, map, month]);
+
+  useEffect(() => () => material.dispose(), [material]);
+  return <primitive object={material} attach="material" />;
 }
 
 export function SurfaceMat({

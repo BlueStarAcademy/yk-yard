@@ -1,9 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import type { JobMode } from "@/src/lib/balance";
+import {
+  compactStageSpec,
+  crushStageSpec,
+  haulStageSpec,
+  millStageSpec,
+  paveStageSpec,
+} from "@/src/lib/job-stages";
 import { MODE_PLAY_ART } from "@/src/game/play/plan";
 import { PlanPause, PlanStage } from "./PlanChrome";
+import { PlayBoard } from "./PlayBoard";
 import { PlayCastStage } from "./PlayCastStage";
 import { LuxDock, LuxHud } from "./PlayLux";
 import { PLAY_RESULT_MS, PlayVerdict, usePlayBeat } from "./PlayVerdict";
@@ -20,10 +28,6 @@ const ROCKS = [
   { id: "l", label: "큰 돌" },
 ] as const;
 
-function ease(level: number) {
-  return Math.max(0, Math.min(4, (Math.floor(level) || 1) - 1));
-}
-
 function BrandFieldCast({
   brandId,
   mode,
@@ -31,6 +35,11 @@ function BrandFieldCast({
   working,
   className,
   style,
+  view,
+  scale,
+  boxRef,
+  tone,
+  close,
 }: {
   brandId: string;
   mode: JobMode;
@@ -38,10 +47,19 @@ function BrandFieldCast({
   working: boolean;
   className?: string;
   style?: CSSProperties;
+  view?: "threeQuarter" | "rear";
+  scale?: number;
+  boxRef?: RefObject<HTMLDivElement | null>;
+  tone?: "day" | "night";
+  close?: boolean;
 }) {
   return (
-    <div className={`yk-brand-job-cast is-field is-${mode}${className ? ` ${className}` : ""}`} style={style}>
-      <PlayCastStage brandId={brandId} working={working} driving={driving} />
+    <div
+      ref={boxRef}
+      className={`yk-brand-job-cast is-field is-${mode}${className ? ` ${className}` : ""}`}
+      style={style}
+    >
+      <PlayCastStage brandId={brandId} working={working} driving={driving} view={view} scale={scale} tone={tone} close={close} />
     </div>
   );
 }
@@ -49,25 +67,26 @@ function BrandFieldCast({
 export function BrandJobGame({
   mode,
   brandId,
-  level,
+  stage,
   onDone,
 }: {
   mode: JobMode;
   brandId: string;
-  level: number;
+  stage: number;
   onDone: Done;
 }) {
-  if (mode === "compact") return <CompactGame brandId={brandId} level={level} onDone={onDone} />;
-  if (mode === "mill") return <MillGame brandId={brandId} level={level} onDone={onDone} />;
-  if (mode === "pave") return <PaveGame brandId={brandId} level={level} onDone={onDone} />;
-  if (mode === "haul") return <HaulGame brandId={brandId} level={level} onDone={onDone} />;
-  return <CrushGame brandId={brandId} level={level} onDone={onDone} />;
+  if (mode === "compact") return <CompactGame brandId={brandId} stage={stage} onDone={onDone} />;
+  if (mode === "mill") return <MillGame brandId={brandId} stage={stage} onDone={onDone} />;
+  if (mode === "pave") return <PaveGame brandId={brandId} stage={stage} onDone={onDone} />;
+  if (mode === "haul") return <HaulGame brandId={brandId} stage={stage} onDone={onDone} />;
+  return <CrushGame brandId={brandId} stage={stage} onDone={onDone} />;
 }
 
-function CompactGame({ brandId, level, onDone }: { brandId: string; level: number; onDone: Done }) {
-  const limit = 24000;
-  const need = 8;
-  const hitWindow = 16 + ease(level) * 2;
+function CompactGame({ stage, onDone }: { brandId: string; stage: number; onDone: Done }) {
+  const spec = compactStageSpec(stage);
+  const limit = spec.limitMs;
+  const need = spec.need;
+  const hitWindow = spec.hitWindow;
   const [paused, setPaused] = useState(false);
   const { elapsed, elapsedRef } = usePlayClock(paused);
   const [hits, setHits] = useState(0);
@@ -78,9 +97,11 @@ function CompactGame({ brandId, level, onDone }: { brandId: string; level: numbe
   const done = useRef(false);
   const slamTimer = useRef<number | null>(null);
   const resultTimer = useRef<number | null>(null);
+  const castRef = useRef<HTMLDivElement | null>(null);
+  const meterRef = useRef<HTMLElement | null>(null);
+  const packedRef = useRef<HTMLElement | null>(null);
   const { beat, title, detail, flash } = usePlayBeat();
   const zone = 28 + ((hits * 17) % 48);
-  const marker = ((elapsed % 1400) / 1400) * 100;
 
   function finish() {
     if (done.current) return;
@@ -105,6 +126,25 @@ function CompactGame({ brandId, level, onDone }: { brandId: string; level: numbe
   }, [elapsed, paused]);
 
   useEffect(() => {
+    let raf = 0;
+    const paint = () => {
+      const marker = ((elapsedRef.current % spec.cycleMs) / spec.cycleMs) * 100;
+      const packed = Math.max((hitsRef.current / need) * 78, marker * 0.86);
+      if (meterRef.current) meterRef.current.style.left = `${marker}%`;
+      if (packedRef.current) packedRef.current.style.height = `${Math.min(100, packed)}%`;
+      const cast = castRef.current;
+      if (cast) {
+        const depth = marker / 100;
+        cast.style.bottom = `${18 + depth * 16}%`;
+        cast.style.transform = `translateX(-50%) scale(${1 - depth * 0.16})`;
+      }
+      raf = requestAnimationFrame(paint);
+    };
+    raf = requestAnimationFrame(paint);
+    return () => cancelAnimationFrame(raf);
+  }, [elapsedRef, need, spec.cycleMs]);
+
+  useEffect(() => {
     return () => {
       if (slamTimer.current != null) window.clearTimeout(slamTimer.current);
       if (resultTimer.current != null) window.clearTimeout(resultTimer.current);
@@ -113,6 +153,7 @@ function CompactGame({ brandId, level, onDone }: { brandId: string; level: numbe
 
   function tap() {
     if (paused || done.current) return;
+    const marker = ((elapsedRef.current % spec.cycleMs) / spec.cycleMs) * 100;
     if (Math.abs(marker - zone) <= hitWindow / 2) {
       hitsRef.current += 1;
       setHits(hitsRef.current);
@@ -128,29 +169,40 @@ function CompactGame({ brandId, level, onDone }: { brandId: string; level: numbe
   }
 
   return (
-    <PlanStage bg={MODE_PLAY_ART.compact} className="yk-brand-job yk-lux">
-      <AsphaltStrip hits={hits} beat={beat} />
+    <PlanStage bg={MODE_PLAY_ART.compact} className="yk-brand-job yk-lux is-compact-run">
+      <PlayBoard mode="compact" />
+      <AsphaltStrip hits={hits} packed={(hits / need) * 78} zone={zone} beat={beat} fillRef={packedRef} />
       <BrandFieldCast
-        brandId={brandId}
+        brandId="hamm"
         mode="compact"
         driving
         working={slam}
+        view="rear"
+        scale={1.12}
+        boxRef={castRef}
         className={`${slam ? " is-slam" : ""}${beat === "ok" || beat === "win" ? " is-ok" : ""}${beat === "bad" || beat === "lose" ? " is-bad" : ""}`}
-        style={{ left: `${10 + marker * 0.52}%`, width: "34%" }}
+        style={{
+          left: "50%",
+          width: "44%",
+          height: "30%",
+          bottom: "18%",
+          top: "auto",
+          transform: "translateX(-50%)",
+        }}
       />
       <PlayVerdict beat={beat} title={title} detail={detail} />
       <LuxHud
         items={[
           { label: "남은 시간", value: `${Math.ceil(Math.max(0, limit - elapsed) / 1000)}초` },
           { label: "다짐", value: `${hits}/${need}`, gold: true },
-          { label: "레벨", value: `Lv.${level}` },
+          { label: "스테이지", value: `${stage}` },
         ]}
       />
       <LuxDock>
-        <p className="yk-lux-speech">빛나는 구간에서 다짐을 누르세요 · 빗나감 {miss}</p>
+        <p className="yk-lux-speech">롤러가 빛나는 구간을 지날 때 다짐을 누르세요 · 빗나감 {miss}</p>
         <div className="yk-brand-meter yk-lux-meter" aria-hidden>
           <i className="is-zone" style={{ left: `${zone - hitWindow / 2}%`, width: `${hitWindow}%` }} />
-          <b style={{ left: `${marker}%` }} />
+          <b ref={meterRef} style={{ left: "0%" }} />
         </div>
         <button type="button" className="yk-lux-cta" onClick={tap}>
           다짐
@@ -161,10 +213,11 @@ function CompactGame({ brandId, level, onDone }: { brandId: string; level: numbe
   );
 }
 
-function MillGame({ brandId, level, onDone }: { brandId: string; level: number; onDone: Done }) {
-  const limit = 28000;
-  const passes = 4;
-  const band = 10 + ease(level) * 2;
+function MillGame({ brandId, stage, onDone }: { brandId: string; stage: number; onDone: Done }) {
+  const spec = millStageSpec(stage);
+  const limit = spec.limitMs;
+  const passes = spec.passes;
+  const band = spec.band;
   const target = 52;
   const [paused, setPaused] = useState(false);
   const { elapsed, elapsedRef, pausedRef } = usePlayClock(paused);
@@ -182,7 +235,7 @@ function MillGame({ brandId, level, onDone }: { brandId: string; level: number; 
   function finish() {
     if (done.current) return;
     done.current = true;
-    const won = goodRef.current >= 3;
+    const won = goodRef.current >= spec.need;
     flash(won ? "win" : "lose", won ? "성공!" : "실패!", `절삭 ${goodRef.current}켜`);
     resultTimer.current = window.setTimeout(() => {
       onDone({
@@ -199,7 +252,7 @@ function MillGame({ brandId, level, onDone }: { brandId: string; level: number; 
   useEffect(() => {
     if (paused || done.current) return;
     if (holding) {
-      setDepth(Math.min(100, ((elapsed - holdAt.current) / 1600) * 100));
+      setDepth(Math.min(100, ((elapsed - holdAt.current) / spec.fillMs) * 100));
     }
     if (elapsed >= limit || passRef.current >= passes) finish();
   }, [elapsed, holding, paused]);
@@ -218,7 +271,7 @@ function MillGame({ brandId, level, onDone }: { brandId: string; level: number; 
 
   function endHold() {
     if (!holding || done.current || pausedRef.current) return;
-    const nextDepth = Math.min(100, ((elapsedRef.current - holdAt.current) / 1600) * 100);
+    const nextDepth = Math.min(100, ((elapsedRef.current - holdAt.current) / spec.fillMs) * 100);
     const hit = Math.abs(nextDepth - target) <= band;
     if (hit) {
       goodRef.current += 1;
@@ -240,22 +293,32 @@ function MillGame({ brandId, level, onDone }: { brandId: string; level: number; 
   }, []);
 
   return (
-    <PlanStage bg={MODE_PLAY_ART.mill} className="yk-brand-job yk-lux">
+    <PlanStage bg={MODE_PLAY_ART.mill} className="yk-brand-job yk-lux is-mill-run">
+      <PlayBoard mode="mill" />
       <MillCut depth={depth} beat={beat} />
       <BrandFieldCast
         brandId={brandId}
         mode="mill"
         driving={!holding}
         working={holding}
+        view="rear"
+        scale={1.16}
+        tone="night"
         className={`${holding ? " is-cut" : ""}${beat === "ok" || beat === "win" ? " is-ok" : ""}${beat === "bad" || beat === "lose" ? " is-bad" : ""}`}
-        style={{ left: `${8 + pass * 16}%`, transform: holding ? `translateY(${depth * 0.08}%)` : undefined }}
+        style={{
+          left: "50%",
+          width: "48%",
+          height: "31%",
+          top: "41%",
+          transform: `translateX(-50%)${holding ? ` translateY(${depth * 0.04}%)` : ""}`,
+        }}
       />
       <PlayVerdict beat={beat} title={title} detail={detail} />
       <LuxHud
         items={[
           { label: "남은 시간", value: `${Math.ceil(Math.max(0, limit - elapsed) / 1000)}초` },
-          { label: "절삭", value: `${pass}/${passes}`, gold: true },
-          { label: "맞춤", value: `${good}` },
+          { label: "절삭", value: `${good}/${spec.need}`, gold: true },
+          { label: "스테이지", value: `${stage}` },
         ]}
       />
       <LuxDock>
@@ -279,14 +342,15 @@ function MillGame({ brandId, level, onDone }: { brandId: string; level: number; 
   );
 }
 
-function PaveGame({ brandId, level, onDone }: { brandId: string; level: number; onDone: Done }) {
-  const limit = 20000;
-  const band = 16 + ease(level) * 2;
+function PaveGame({ brandId, stage, onDone }: { brandId: string; stage: number; onDone: Done }) {
+  const spec = paveStageSpec(stage);
+  const limit = spec.limitMs;
+  const band = spec.band;
   const [paused, setPaused] = useState(false);
   const { elapsed, elapsedRef } = usePlayClock(paused);
-  const [tilt, setTilt] = useState(8);
+  const [tilt, setTilt] = useState(0);
   const [steady, setSteady] = useState(0);
-  const tiltRef = useRef(8);
+  const tiltRef = useRef(0);
   const steadyRef = useRef(0);
   const done = useRef(false);
   const last = useRef(0);
@@ -300,7 +364,7 @@ function PaveGame({ brandId, level, onDone }: { brandId: string; level: number; 
     if (done.current) return;
     done.current = true;
     const loads = Math.min(40, Math.round(steadyRef.current / 500));
-    const won = loads >= 16;
+    const won = loads >= spec.need;
     flash(won ? "win" : "lose", won ? "성공!" : "실패!", `포설 ${loads}점`);
     resultTimer.current = window.setTimeout(() => {
       onDone({
@@ -316,9 +380,9 @@ function PaveGame({ brandId, level, onDone }: { brandId: string; level: number; 
 
   useEffect(() => {
     if (paused || done.current) return;
-    const dt = last.current ? elapsed - last.current : 0;
+    const dt = last.current ? Math.min(32, elapsed - last.current) : 0;
     last.current = elapsed;
-    const drift = Math.sin(elapsed / 420) * 0.045 * dt + (tiltRef.current > 0 ? 0.012 : -0.012) * dt;
+    const drift = Math.sin(elapsed / 420) * spec.drift * dt + (tiltRef.current > 0 ? 0.008 : -0.008) * dt;
     tiltRef.current = Math.max(-48, Math.min(48, tiltRef.current + drift));
     setTilt(tiltRef.current);
     if (Math.abs(tiltRef.current) <= band) {
@@ -337,11 +401,11 @@ function PaveGame({ brandId, level, onDone }: { brandId: string; level: number; 
       }
     }
     if (elapsed >= limit) finish();
-  }, [band, elapsed, flash, paused]);
+  }, [band, elapsed, flash, paused, spec.drift, spec.need]);
 
   function nudge(dir: -1 | 1) {
     if (paused || done.current) return;
-    tiltRef.current = Math.max(-48, Math.min(48, tiltRef.current + dir * (10 + ease(level))));
+    tiltRef.current = Math.max(-48, Math.min(48, tiltRef.current + dir * 10));
     setTilt(tiltRef.current);
   }
 
@@ -352,22 +416,31 @@ function PaveGame({ brandId, level, onDone }: { brandId: string; level: number; 
   }, []);
 
   return (
-    <PlanStage bg={MODE_PLAY_ART.pave} className="yk-brand-job yk-lux">
+    <PlanStage bg={MODE_PLAY_ART.pave} className="yk-brand-job yk-lux is-pave-run">
+      <PlayBoard mode="pave" />
       <FreshPave progress={Math.round(steady / 500)} tilt={tilt} beat={beat} />
       <BrandFieldCast
         brandId={brandId}
         mode="pave"
         driving
         working
+        view="rear"
+        scale={1.14}
         className={`${Math.abs(tilt) <= band ? " is-steady" : " is-tilt"}${beat === "ok" || beat === "win" ? " is-ok" : ""}${beat === "bad" || beat === "lose" ? " is-bad" : ""}`}
-        style={{ transform: `translateX(${tilt * 0.28}%) rotate(${tilt * 0.12}deg)` }}
+        style={{
+          left: "50%",
+          top: "42%",
+          width: "48%",
+          height: "29%",
+          transform: `translateX(calc(-50% + ${Math.max(-12, Math.min(12, tilt)) * 0.14}%)) rotate(${Math.max(-12, Math.min(12, tilt)) * 0.04}deg)`,
+        }}
       />
       <PlayVerdict beat={beat} title={title} detail={detail} />
       <LuxHud
         items={[
           { label: "남은 시간", value: `${Math.ceil(Math.max(0, limit - elapsed) / 1000)}초` },
           { label: "안정", value: `${Math.round(steady / 1000)}초`, gold: true },
-          { label: "레벨", value: `Lv.${level}` },
+          { label: "스테이지", value: `${stage}` },
         ]}
       />
       <LuxDock>
@@ -390,9 +463,10 @@ function PaveGame({ brandId, level, onDone }: { brandId: string; level: number; 
   );
 }
 
-function HaulGame({ brandId, level, onDone }: { brandId: string; level: number; onDone: Done }) {
-  const limit = 22000;
-  const rounds = 10;
+function HaulGame({ brandId, stage, onDone }: { brandId: string; stage: number; onDone: Done }) {
+  const spec = haulStageSpec(stage);
+  const limit = spec.limitMs;
+  const rounds = spec.rounds;
   const [paused, setPaused] = useState(false);
   const { elapsed, elapsedRef } = usePlayClock(paused);
   const [round, setRound] = useState(0);
@@ -410,7 +484,7 @@ function HaulGame({ brandId, level, onDone }: { brandId: string; level: number; 
   function finish() {
     if (done.current) return;
     done.current = true;
-    const won = hitsRef.current >= 7;
+    const won = hitsRef.current >= spec.need;
     flash(won ? "win" : "lose", won ? "성공!" : "실패!", `운반 ${hitsRef.current}회`);
     resultTimer.current = window.setTimeout(() => {
       onDone({
@@ -450,11 +524,12 @@ function HaulGame({ brandId, level, onDone }: { brandId: string; level: number; 
     carryTimer.current = window.setTimeout(() => setCarrying(false), 280);
     roundRef.current += 1;
     setRound(roundRef.current);
-    setTarget((roundRef.current + ease(level)) % PILES.length);
+    setTarget((roundRef.current + stage) % PILES.length);
   }
 
   return (
-    <PlanStage bg={MODE_PLAY_ART.haul} className="yk-brand-job yk-lux">
+    <PlanStage bg={MODE_PLAY_ART.haul} className="yk-brand-job yk-lux is-haul-run">
+      <PlayBoard mode="haul" />
       {pileKinds.map((kind, index) => (
         <HaulPile key={kind} kind={kind} hot={index === target} beat={index === target ? beat : null} />
       ))}
@@ -463,15 +538,16 @@ function HaulGame({ brandId, level, onDone }: { brandId: string; level: number; 
         mode="haul"
         driving
         working={carrying}
+        scale={1.22}
         className={`${carrying ? " is-carry" : ""}${beat === "ok" || beat === "win" ? " is-ok" : ""}${beat === "bad" || beat === "lose" ? " is-bad" : ""}`}
-        style={{ left: `${8 + target * 28}%`, width: "40%" }}
+        style={{ left: `${2 + target * 29.2}%`, width: "34%", height: "24%", top: "37.2%" }}
       />
       <PlayVerdict beat={beat} title={title} detail={detail} />
       <LuxHud
         items={[
           { label: "남은 시간", value: `${Math.ceil(Math.max(0, limit - elapsed) / 1000)}초` },
-          { label: "운반", value: `${hits}회`, gold: true },
-          { label: "진행", value: `${round}/${rounds}` },
+          { label: "운반", value: `${hits}/${spec.need}`, gold: true },
+          { label: "스테이지", value: `${stage}` },
         ]}
       />
       <LuxDock>
@@ -494,8 +570,9 @@ function HaulGame({ brandId, level, onDone }: { brandId: string; level: number; 
   );
 }
 
-function CrushGame({ brandId, level, onDone }: { brandId: string; level: number; onDone: Done }) {
-  const limit = 24000;
+function CrushGame({ brandId, stage, onDone }: { brandId: string; stage: number; onDone: Done }) {
+  const spec = crushStageSpec(stage);
+  const limit = spec.limitMs;
   const [paused, setPaused] = useState(false);
   const { elapsed, elapsedRef } = usePlayClock(paused);
   const [hits, setHits] = useState(0);
@@ -514,7 +591,7 @@ function CrushGame({ brandId, level, onDone }: { brandId: string; level: number;
   function finish() {
     if (done.current) return;
     done.current = true;
-    const won = crushOkRef.current >= 8;
+    const won = crushOkRef.current >= spec.need;
     flash(won ? "win" : "lose", won ? "성공!" : "실패!", `파쇄 ${hitsRef.current}개`);
     resultTimer.current = window.setTimeout(() => {
       onDone({
@@ -545,7 +622,7 @@ function CrushGame({ brandId, level, onDone }: { brandId: string; level: number;
     setBite(true);
     if (biteTimer.current != null) window.clearTimeout(biteTimer.current);
     biteTimer.current = window.setTimeout(() => setBite(false), 240);
-    if (crushTriesRef.current < 12) {
+    if (crushTriesRef.current < spec.tries) {
       crushTriesRef.current += 1;
       if (index === rock) crushOkRef.current += 1;
       else crushMissRef.current += 1;
@@ -557,7 +634,7 @@ function CrushGame({ brandId, level, onDone }: { brandId: string; level: number;
       flash("ok", "성공", "암석 파쇄");
     } else {
       setJam((value) => value + 1);
-      hitsRef.current = Math.max(0, hitsRef.current - (ease(level) > 1 ? 0 : 1));
+      hitsRef.current = Math.max(0, hitsRef.current - (stage >= 12 ? 0 : 1));
       setHits(hitsRef.current);
       flash("bad", "실패", "죠가 맞지 않습니다");
     }
@@ -565,21 +642,24 @@ function CrushGame({ brandId, level, onDone }: { brandId: string; level: number;
   }
 
   return (
-    <PlanStage bg={MODE_PLAY_ART.crush} className="yk-brand-job yk-lux">
+    <PlanStage bg={MODE_PLAY_ART.crush} className="yk-brand-job yk-lux is-crush-run">
+      <PlayBoard mode="crush" />
       <CrushRock size={ROCKS[rock].id} beat={beat} />
       <BrandFieldCast
         brandId={brandId}
         mode="crush"
         driving={false}
         working={bite || jam === 0}
+        scale={1.22}
         className={`${bite ? " is-bite" : jam > 0 ? " is-jam" : ""}${beat === "ok" || beat === "win" ? " is-ok" : ""}${beat === "bad" || beat === "lose" ? " is-bad" : ""}`}
+        style={{ left: "5%", top: "49%", width: "48%", height: "31%" }}
       />
       <PlayVerdict beat={beat} title={title} detail={detail} />
       <LuxHud
         items={[
           { label: "남은 시간", value: `${Math.ceil(Math.max(0, limit - elapsed) / 1000)}초` },
-          { label: "파쇄", value: `${hits}개`, gold: true },
-          { label: "막힘", value: `${jam}` },
+          { label: "파쇄", value: `${hits}/${spec.need}`, gold: true },
+          { label: "스테이지", value: `${stage}` },
         ]}
       />
       <LuxDock>

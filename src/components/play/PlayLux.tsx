@@ -8,7 +8,7 @@ export function LuxHud({
   items: Array<{ label: string; value: string; gold?: boolean }>;
 }) {
   return (
-    <header className="yk-lux-hud">
+    <header className={`yk-lux-hud${items.length === 4 ? " is-quad" : ""}`}>
       {items.map((item) => (
         <div key={item.label} className={`yk-lux-chip${item.gold ? " is-gold" : ""}`}>
           <small>{item.label}</small>

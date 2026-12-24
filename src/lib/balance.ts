@@ -40,7 +40,7 @@ export const BUILDING_META: Record<
   },
   workshop: {
     name: "YK 정비동",
-    role: "타이밍 창과 작업 속도",
+    role: "골재 생산과 주문 트럭",
     promo: "직영 센터의 정비 서비스를 기지에서 체험합니다.",
   },
   warehouse: {
@@ -75,6 +75,18 @@ export const BUILDING_META: Record<
   },
 };
 
+export const BUILDING_MARKS: Record<BuildingId, string[]> = {
+  office: ["구역 해금", "건물 레벨 한도"],
+  hangar: ["브랜드 장비", "철근 생산", "자동 굴착"],
+  workshop: ["골재 생산", "골재 더미", "주문 트럭"],
+  warehouse: ["흙 보관 한도"],
+  gravelWarehouse: ["골재 보관 한도"],
+  steelWarehouse: ["철근 보관 한도"],
+  goldPlant: ["골드 생산"],
+  diamondPlant: ["다이아 생산"],
+  exchange: ["자원 교환"],
+};
+
 export const JOB_LEVEL_MAX = 5;
 
 export const JOBS = {
@@ -90,7 +102,7 @@ export const JOBS = {
     rewards: cost(1, 0, 0),
     materialLabel: "흙",
     mode: "scoop",
-    hint: "흙 담기를 누른 시간으로 한 삽의 무게를 정합니다. 세 삽의 합계를 1,000kg에 가깝게 맞추세요.",
+    hint: "흙 담기를 누른 시간으로 한 삽의 무게를 정합니다. 스테이지마다 정해진 삽 수의 합계를 1,000kg에 가깝게 맞추세요.",
     minClearMs: 2500,
   },
   "roll-grade": {
@@ -105,7 +117,7 @@ export const JOBS = {
     rewards: cost(0, 1, 0),
     materialLabel: "골재",
     mode: "compact",
-    hint: "롤러가 빛나는 구간을 지날 때 눌러 포장면을 고르게 다집니다.",
+    hint: "햄 롤러가 아래에서 위로 올라갑니다. 빛나는 구간을 지날 때 다짐을 누르세요.",
     minClearMs: 8000,
   },
   "stack-steel": {
@@ -120,7 +132,7 @@ export const JOBS = {
     rewards: cost(0, 0, 1),
     materialLabel: "철근",
     mode: "puzzle",
-    hint: "텔레핸들러로 장비를 밀어 서비스 차량이 오른쪽 출구로 나가게 하세요.",
+    hint: "장비를 제 방향으로만 밀어 텔레핸들러를 오른쪽 출구로 빼세요.",
     minClearMs: 800,
   },
   "crush-gravel": {
@@ -233,8 +245,9 @@ export function jobForBrand(brandId: string) {
   return JOB_IDS.map((id) => JOBS[id]).find((job) => job.brandId === brandId) ?? null;
 }
 
-export function jobUnlockedByBrand(jobId: JobId, ownedBrandIds: readonly string[]) {
-  return ownedBrandIds.includes(JOBS[jobId].brandId);
+/** 현장 구역이 열렸는지. 실제 출동은 앞 게임 클리어까지 본다. 필요 브랜드가 없으면 렌탈로 나간다. */
+export function jobUnlockedInRegion(jobId: JobId, unlockedRegions: readonly string[]) {
+  return unlockedRegions.includes(JOBS[jobId].region);
 }
 
 export function jobLevelRewardMul(level: number) {
@@ -311,7 +324,7 @@ export type JobDispatch = {
   label: string;
 };
 
-/** 필요 브랜드가 없으면 출동을 막지 않고 YK건기 렌탈(얀마)을 명시한다. */
+/** 필요 브랜드가 없으면 출동을 막지 않고, 그 현장 장비를 렌탈로 보낸다. */
 export function jobDispatch(jobId: JobId, ownedBrandIds: readonly string[]): JobDispatch {
   const job = JOBS[jobId];
   const required =
@@ -325,10 +338,10 @@ export function jobDispatch(jobId: JobId, ownedBrandIds: readonly string[]): Job
     requiredCategory: required.category,
     owned,
     rental,
-    dispatchedBrandId: owned ? required.id : "yanmar",
-    dispatchedBrandKo: owned ? required.brandKo : "얀마",
+    dispatchedBrandId: required.id,
+    dispatchedBrandKo: required.brandKo,
     label: rental
-      ? `필요 ${required.brandKo} ${required.category} · YK건기 렌탈 얀마로 출동`
+      ? `필요 ${required.brandKo} ${required.category} · YK건기 렌탈 ${required.brandKo}로 출동`
       : `${required.brandKo} ${required.category} 출동`,
   };
 }
@@ -423,6 +436,13 @@ function stageOf(stage: number | undefined) {
   return Math.max(0, Math.floor(stage ?? 0));
 }
 
+/** 현장 레벨이 올라도 자동 생산이 급하게 커지지 않게 한다. 1레벨은 그대로, 최대 레벨은 약 1.7배. */
+function collectStageMul(stage: number) {
+  if (stage <= 0) return 0;
+  const level = Math.min(JOB_LEVEL_MAX, Math.max(1, Math.floor(stage)));
+  return 1 + (level - 1) * 0.18;
+}
+
 function speedMul(yard: YardPowerInput) {
   return 1 + Math.max(0, yard.gearSpeed ?? 0) * 0.04;
 }
@@ -433,7 +453,7 @@ export function visualTier(level: number) {
   return 1;
 }
 
-/** 초반 건설은 흙만 쓴다. 정비동부터 구역 재료가 붙는다. */
+/** 초반 건설은 흙만 쓴다. 첫 골재 건물인 정비동도 흙만 쓴다. */
 export function buildCost(buildingId: BuildingId): Cost {
   if (buildingId === "office") return cost(12);
   if (buildingId === "warehouse") return cost(18);
@@ -441,7 +461,7 @@ export function buildCost(buildingId: BuildingId): Cost {
   if (buildingId === "steelWarehouse") return cost(16, 8, 8);
   if (buildingId === "goldPlant") return cost(22, 12, 8);
   if (buildingId === "diamondPlant") return cost(28, 16, 12);
-  if (buildingId === "workshop") return cost(16, 10);
+  if (buildingId === "workshop") return cost(16);
   if (buildingId === "exchange") return cost(24, 16, 10);
   return cost(18, 8, 8);
 }
@@ -627,7 +647,10 @@ export function excavatorUpgradeDurationMs(level: number) {
   return EXCAVATOR_UPGRADE_SEC[index] * 1000;
 }
 
-/** 자동 굴착: 자원수집을 끝내기 전에는 0. 작업 단계가 오를수록 생산량이 커진다. */
+/** 기본 자동 생산 속도. 초반 더미가 너무 빨리 차지 않게 늦춘다. */
+const IDLE_PACE = 0.32;
+
+/** 자동 굴착: 자원수집을 끝내기 전에는 0. 작업 단계가 오를수록 생산량이 조금씩 커진다. */
 export function idleRatePerSec(yard: YardPowerInput) {
   const stage = stageOf(yard.dirtStage);
   if (stage <= 0) return 0;
@@ -641,7 +664,7 @@ export function idleRatePerSec(yard: YardPowerInput) {
     shop * 0.012 +
     Math.max(0, office - 1) * 0.006 +
     (yard.gearIdle ?? 0) * 0.014;
-  return base * stage * speedMul(yard);
+  return base * collectStageMul(stage) * speedMul(yard) * IDLE_PACE;
 }
 
 /** 골재 작업 단계를 올린 뒤에만 골재 더미가 쌓인다. */
@@ -650,7 +673,7 @@ export function gravelRatePerSec(yard: YardPowerInput, workshopOpen: boolean) {
   if (!workshopOpen || stage <= 0) return 0;
   const shop = yard.workshopBuilt ? yard.workshopLevel : 0;
   const base = 0.018 + shop * 0.016 + yard.engineLevel * 0.006 + (yard.gearIdle ?? 0) * 0.01;
-  return base * stage * speedMul(yard);
+  return base * collectStageMul(stage) * speedMul(yard) * IDLE_PACE;
 }
 
 /** 철근 작업 단계를 올린 뒤에만 철근 야적이 쌓인다. */
@@ -659,7 +682,7 @@ export function steelRatePerSec(yard: YardPowerInput, hangarOpen: boolean) {
   if (!hangarOpen || stage <= 0) return 0;
   const hangar = yard.hangarBuilt ? yard.hangarLevel : 0;
   const base = 0.014 + hangar * 0.014 + yard.engineLevel * 0.005 + (yard.gearIdle ?? 0) * 0.008;
-  return base * stage * speedMul(yard);
+  return base * collectStageMul(stage) * speedMul(yard) * IDLE_PACE;
 }
 
 export function goldPlantPerDay(level: number) {
@@ -695,7 +718,7 @@ export function truckRatePerSec(yard: YardPowerInput) {
   const stage = stageOf(yard.dirtStage);
   if (stage <= 0) return 0;
   const base = 0.02 + yard.engineLevel * 0.01 + (yard.gearIdle ?? 0) * 0.008;
-  return base * stage * speedMul(yard);
+  return base * collectStageMul(stage) * speedMul(yard) * IDLE_PACE;
 }
 
 export function collectorCap(yard: YardPowerInput) {
@@ -796,8 +819,18 @@ export function excavatorScale(hangarLevel: number, excavatorLevel: number, hang
   return 1 + Math.min(0.42, (hangar - 1) * 0.05 + (excavatorLevel - 1) * 0.045);
 }
 
-export function upgradePreview(yard: YardPowerInput, target: BuildingId | "excavator") {
-  const nowRate = idleRatePerSec(yard);
+export function upgradePreview(
+  yard: YardPowerInput,
+  target: BuildingId | "excavator",
+  regionOpen?: { workshop?: boolean },
+) {
+  const rateOf = (input: YardPowerInput) => {
+    if (target === "workshop") {
+      return gravelRatePerSec(input, regionOpen?.workshop ?? Boolean(input.workshopBuilt));
+    }
+    return idleRatePerSec(input);
+  };
+  const nowRate = rateOf(yard);
   const nowPower = jobPower(yard);
   const previewMaterial =
     target === "gravelWarehouse" ? "gravel" : target === "steelWarehouse" ? "steel" : "dirt";
@@ -844,7 +877,7 @@ export function upgradePreview(yard: YardPowerInput, target: BuildingId | "excav
       look: lookOf(yard),
     },
     next: {
-      ratePerMin: Math.round(idleRatePerSec(next) * 60),
+      ratePerMin: Math.round(rateOf(next) * 60),
       cap: materialWarehouseCap(next, previewMaterial),
       perfectPct: Math.round(jobPower(next).perfectWindow * 100),
       look: lookOf(next),

@@ -1,35 +1,41 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { RUNNER_LIMIT_MS, buildRunnerCourse, type RunnerItem } from "@/src/game/play/runner";
+import { buildRunnerCourse, type RunnerItem } from "@/src/game/play/runner";
+import { runnerStageSpec } from "@/src/lib/job-stages";
 import type { PlayDonePayload } from "@/src/game/play/result";
 import { FARM_LAYOUT, PLAN_ART, PLAN_FARM, boxStyle } from "@/src/game/play/plan";
-import { PlanPause, PlanSprite, PlanStage } from "./PlanChrome";
+import { PlanPause, PlanStage } from "./PlanChrome";
+import { PlayBoard } from "./PlayBoard";
 import { PlayCastStage } from "./PlayCastStage";
 import { LuxDock, LuxHud } from "./PlayLux";
 import { PLAY_RESULT_MS, PlayVerdict, usePlayBeat } from "./PlayVerdict";
+import { FarmGate, FarmHay, FarmRock } from "./PlayWorkBits";
 import { usePlayClock } from "./usePlayClock";
 
-const HAY_ART = [PLAN_ART.farmHay, PLAN_ART.farmHayB, PLAN_ART.farmHayC];
-
-function itemSrc(item: RunnerItem) {
-  if (item.kind === "rock") return PLAN_ART.farmRock;
-  if (item.kind === "gate") return PLAN_ART.farmGate;
-  return HAY_ART[item.id % HAY_ART.length];
-}
-
 function laneX(lane: number, depth: number) {
-  const near = [31, 50, 69];
+  const near = [33, 50, 67];
   const far = [43, 50, 57];
   return far[lane] + (near[lane] - far[lane]) * (1 - depth);
 }
 
+function RunnerMark({ kind, variant }: { kind: RunnerItem["kind"]; variant: number }) {
+  if (kind === "rock") return <FarmRock />;
+  if (kind === "gate") return <FarmGate />;
+  return <FarmHay variant={variant} />;
+}
+
 export function RunnerGame({
   onDone,
+  stage = 1,
 }: {
   onDone: (result: PlayDonePayload) => void;
+  stage?: number;
 }) {
-  const course = useRef<RunnerItem[]>(buildRunnerCourse());
+  const spec = runnerStageSpec(stage);
+  const course = useRef<RunnerItem[]>(
+    buildRunnerCourse({ limitMs: spec.limitMs, gapMs: spec.gapMs, obstacleEvery: spec.obstacleEvery }),
+  );
   const [paused, setPaused] = useState(false);
   const { elapsed, elapsedRef } = usePlayClock(paused);
   const [lane, setLane] = useState<0 | 1 | 2>(1);
@@ -52,7 +58,7 @@ export function RunnerGame({
   function finish() {
     if (done.current) return;
     done.current = true;
-    const won = hayRef.current >= 12;
+    const won = hayRef.current >= spec.need;
     flash(won ? "win" : "lose", won ? "성공!" : "실패!", `건초 ${hayRef.current}개`);
     resultTimer.current = window.setTimeout(() => {
       onDone({
@@ -90,8 +96,8 @@ export function RunnerGame({
         flash("bad", "실패", "장애물에 부딪혔습니다");
       }
     }
-    if (now >= RUNNER_LIMIT_MS) finish();
-  }, [elapsed, flash, paused]);
+    if (now >= spec.limitMs) finish();
+  }, [elapsed, flash, paused, spec.limitMs, spec.need]);
 
   useEffect(() => {
     return () => {
@@ -107,14 +113,15 @@ export function RunnerGame({
   }
 
   const visible = course.current.filter((item) => item.atMs > elapsed - 200 && item.atMs < elapsed + 2200);
-  const restHay = elapsed < 700;
-  const rigLeft = 18 + (lane - 1) * 17;
+  const rigWidth = 36;
+  const rigLeft = laneX(lane, 0.06) - rigWidth / 2;
 
   return (
     <PlanStage
       bg={PLAN_ART.farmPlay}
       className="yk-plan-farm yk-lux"
       onPointerDown={(event) => {
+        if ((event.target as HTMLElement).closest("button, .yk-lux-dock, .yk-lux-pause")) return;
         startX.current = event.clientX;
         try {
           event.currentTarget.setPointerCapture(event.pointerId);
@@ -135,38 +142,30 @@ export function RunnerGame({
     >
       <LuxHud
         items={[
-          { label: "남은 시간", value: `${Math.ceil(Math.max(0, RUNNER_LIMIT_MS - elapsed) / 1000)}초` },
-          { label: "건초", value: `${hay}개`, gold: true },
+          { label: "남은 시간", value: `${Math.ceil(Math.max(0, spec.limitMs - elapsed) / 1000)}초` },
+          { label: "건초", value: `${hay}/${spec.need}`, gold: true },
+          { label: "스테이지", value: `${stage}` },
         ]}
       />
-      {restHay ? (
-        <>
-          <PlanSprite src={PLAN_ART.farmHay} style={boxStyle(FARM_LAYOUT.hay, PLAN_FARM)} />
-          <PlanSprite src={PLAN_ART.farmHayB} style={boxStyle(FARM_LAYOUT.hayB, PLAN_FARM)} />
-          <PlanSprite src={PLAN_ART.farmHayC} style={boxStyle(FARM_LAYOUT.hayC, PLAN_FARM)} />
-          <PlanSprite src={PLAN_ART.farmRock} style={boxStyle(FARM_LAYOUT.rock, PLAN_FARM)} />
-          <PlanSprite src={PLAN_ART.farmGate} style={boxStyle(FARM_LAYOUT.gate, PLAN_FARM)} />
-        </>
-      ) : null}
+      <PlayBoard mode="runner" />
       {visible.map((item) => {
         const depth = Math.max(0, Math.min(1, (item.atMs - elapsed) / 2200));
-        const width = item.kind === "gate" ? 18 - depth * 10 : item.kind === "rock" ? 8 - depth * 4 : 16 - depth * 9;
-        const height = item.kind === "gate" ? 12 - depth * 6 : item.kind === "rock" ? 5 - depth * 2.4 : 10 - depth * 5.5;
+        const width = item.kind === "gate" ? 34 - depth * 14 : item.kind === "rock" ? 20 - depth * 7 : 30 - depth * 11;
+        const height = item.kind === "gate" ? 17 - depth * 6.4 : item.kind === "rock" ? 13.5 - depth * 4.8 : 20 - depth * 7.4;
         return (
-          <img
+          <div
             key={item.id}
-            className={`yk-plan-sprite yk-farm-piece is-${item.kind}${seen.includes(item.id) ? " is-hit" : ""}`}
-            src={itemSrc(item)}
-            alt=""
-            draggable={false}
+            className={`yk-farm-piece is-${item.kind}${seen.includes(item.id) ? " is-hit" : ""}`}
             style={{
               left: `${laneX(item.lane, depth)}%`,
-              top: `${22 + (1 - depth) * 52}%`,
+              top: `${32 + (1 - depth) * 34}%`,
               width: `${width}%`,
               height: `${height}%`,
-              zIndex: Math.round(8 + (1 - depth) * 10),
+              zIndex: Math.round(6 + (1 - depth) * 5),
             }}
-          />
+          >
+            <RunnerMark kind={item.kind} variant={item.id} />
+          </div>
         );
       })}
       <div
@@ -174,9 +173,10 @@ export function RunnerGame({
         style={{
           ...boxStyle(FARM_LAYOUT.rig, PLAN_FARM),
           left: `${rigLeft}%`,
+          width: `${rigWidth}%`,
         }}
       >
-        <PlayCastStage brandId="johndeere" driving working />
+        <PlayCastStage brandId="johndeere" driving working view="rear" scale={1.1} />
       </div>
       <PlayVerdict beat={beat} title={title} detail={detail} />
       <LuxDock>

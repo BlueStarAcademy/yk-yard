@@ -7,12 +7,15 @@ import {
   SCOOP_LIMIT_MS,
   scoopError,
   scoopLabel,
+  scoopRemainLabel,
   scoopWeight,
 } from "@/src/game/play/scoop";
 import { scoopOrdinal } from "@/src/game/play/plan";
 import { ExpoPlayScene } from "./ExpoSceneArt";
 import { PlayCastStage } from "./PlayCastStage";
+import { PLAY_RESULT_MS, PlayVerdict, usePlayBeat } from "./PlayVerdict";
 import { usePlayClock } from "./usePlayClock";
+import { useScoopGauge } from "./useScoopGauge";
 
 const BEST_KEY = "yk-expo-scoop-best";
 
@@ -84,12 +87,30 @@ export function ExpoScoopGame({
   const [dumping, setDumping] = useState(false);
   const holdAt = useRef(0);
   const weightsRef = useRef<number[]>([]);
+  const scoopPhaseRef = useRef<"idle" | "dig" | "dump">("idle");
+  const scoopFillRef = useRef(0);
   const busy = useRef(false);
   const done = useRef(false);
   const dumpTimer = useRef<number | null>(null);
+  const resultTimer = useRef<number | null>(null);
+  const scoopIndexRef = useRef(0);
+  const { beat, title, detail, flash } = usePlayBeat();
+  const { fillRef, kgRef, pinRef } = useScoopGauge({
+    holding,
+    paused,
+    dumping,
+    lockedKg: live,
+    holdAt,
+    elapsedRef,
+    scoopIndexRef,
+  });
 
   const total = weights.reduce((sum, value) => sum + value, 0);
   const scoopIndex = Math.min(weights.length, SCOOP_COUNT - 1);
+  scoopIndexRef.current = weightsRef.current.length;
+  scoopPhaseRef.current = dumping ? "dump" : holding ? "dig" : "idle";
+  scoopFillRef.current = holding || dumping ? Math.min(1, live / 500) : 0;
+  const bedFill = Math.min(1, total / 1000);
   const shownKg = holding || dumping ? live : 0;
   const loadKg = holding ? total + live : total;
 
@@ -106,12 +127,15 @@ export function ExpoScoopGame({
     if (done.current) return;
     done.current = true;
     const sum = next.reduce((acc, value) => acc + value, 0);
-    onDone({
-      loads: Math.max(1, next.length),
-      score: sum,
-      clearedMs: elapsedRef.current,
-      label: scoopLabel(sum),
-    });
+    flash("win", scoopLabel(sum), `합계 ${sum}kg · 목표 1000kg`, PLAY_RESULT_MS);
+    resultTimer.current = window.setTimeout(() => {
+      onDone({
+        loads: Math.max(1, next.length),
+        score: sum,
+        clearedMs: elapsedRef.current,
+        label: scoopLabel(sum),
+      });
+    }, PLAY_RESULT_MS);
   }
 
   useEffect(() => {
@@ -130,6 +154,7 @@ export function ExpoScoopGame({
   useEffect(() => {
     return () => {
       if (dumpTimer.current != null) window.clearTimeout(dumpTimer.current);
+      if (resultTimer.current != null) window.clearTimeout(resultTimer.current);
     };
   }, []);
 
@@ -149,12 +174,17 @@ export function ExpoScoopGame({
     if (!holding || busy.current || done.current || pausedRef.current) return;
     const kg = scoopWeight(elapsedRef.current - holdAt.current, weightsRef.current.length);
     const next = [...weightsRef.current, kg];
+    const sum = next.reduce((acc, value) => acc + value, 0);
     weightsRef.current = next;
+    scoopIndexRef.current = next.length;
     setWeights(next);
     setHolding(false);
     setLive(kg);
     busy.current = true;
     setDumping(true);
+    if (next.length < SCOOP_COUNT) {
+      flash("ok", `${scoopOrdinal(next.length - 1)} ${kg}kg`, scoopRemainLabel(sum));
+    }
     dumpTimer.current = window.setTimeout(() => {
       busy.current = false;
       setDumping(false);
@@ -169,7 +199,20 @@ export function ExpoScoopGame({
     <section className="yk-expo-stage">
       <ExpoPlayScene holding={holding || dumping} />
       <div className={`yk-expo-cast-play${holding ? " is-hold" : ""}${dumping ? " is-dump" : ""}`}>
-        <PlayCastStage brandId="yanmar" working={holding || dumping} driving={!holding && !dumping} />
+        <PlayCastStage
+          brandId="yanmar"
+          working={holding || dumping}
+          driving={false}
+          scoopPhaseRef={scoopPhaseRef}
+          scoopFillRef={scoopFillRef}
+        />
+      </div>
+      <div className={`yk-expo-truck${dumping ? " is-dump" : ""}`} aria-hidden>
+        <img src="/images/play/truck.webp?v=dump1" alt="" draggable={false} />
+        <div className={`yk-scoop-bed${dumping ? " is-pour" : ""}`}>
+          {dumping ? <i /> : null}
+          {bedFill > 0.02 ? <b style={{ transform: `translateX(-50%) scale(${0.42 + bedFill * 0.7})` }} /> : null}
+        </div>
       </div>
       <div className="yk-expo-cast-side">
         <PlayCastStage brandId="gehl" working driving={false} />
@@ -202,10 +245,10 @@ export function ExpoScoopGame({
       <p className="yk-expo-step">{scoopOrdinal(scoopIndex)}</p>
 
       <div className="yk-expo-gauge" aria-hidden>
-        <span className="yk-expo-gauge-pin" style={{ left: `${Math.min(96, (shownKg / 500) * 100)}%` }} />
+        <span className="yk-expo-gauge-pin" ref={pinRef} />
         <div className="yk-expo-gauge-track">
-          <i style={{ width: `${(shownKg / 500) * 100}%` }} />
-          <b>{shownKg}kg</b>
+          <i ref={fillRef} />
+          <b ref={kgRef}>{shownKg}kg</b>
           <em>500kg</em>
           <span className="yk-expo-ticks">
             {Array.from({ length: 9 }, (_, index) => (
@@ -216,6 +259,7 @@ export function ExpoScoopGame({
       </div>
 
       <p className="yk-expo-speech">{speech}</p>
+      <PlayVerdict beat={beat} title={title} detail={detail} />
 
       <button
         type="button"

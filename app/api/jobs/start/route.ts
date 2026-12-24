@@ -7,9 +7,9 @@ export async function POST(request: Request) {
   if (!session?.user?.id) {
     return NextResponse.json({ error: "로그인이 필요합니다." }, { status: 401 });
   }
-  const body = (await request.json()) as { jobId?: string };
+  const body = (await request.json()) as { jobId?: string; stage?: number };
   try {
-    return NextResponse.json(await startJob(session.user.id, body.jobId ?? "load-dirt"));
+    return NextResponse.json(await startJob(session.user.id, body.jobId ?? "load-dirt", body.stage ?? 1));
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "현장 시작 실패" },

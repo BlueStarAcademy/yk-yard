@@ -10,14 +10,14 @@ export async function POST(request: Request) {
   const body = (await request.json()) as {
     action?: string;
     boxId?: string;
-    payWith?: string;
+    pack?: string;
   };
   try {
     if (body.action === "open") {
       return NextResponse.json(await openGearBox(session.user.id, body.boxId ?? "standard"));
     }
     return NextResponse.json(
-      await buyGearBox(session.user.id, body.boxId ?? "standard", body.payWith ?? ""),
+      await buyGearBox(session.user.id, body.boxId ?? "standard", body.pack ?? "one"),
     );
   } catch (error) {
     return NextResponse.json(

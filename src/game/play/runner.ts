@@ -8,32 +8,35 @@ export type RunnerItem = {
   kind: "hay" | "rock" | "gate";
 };
 
-export function runnerGap(elapsedMs: number) {
-  if (elapsedMs >= 30000) return 750;
-  if (elapsedMs >= 15000) return 1000;
-  return 1250;
+export function runnerGap(elapsedMs: number, baseGap = 1250) {
+  if (elapsedMs >= 30000) return Math.round(baseGap * 0.62);
+  if (elapsedMs >= 15000) return Math.round(baseGap * 0.8);
+  return baseGap;
 }
 
-export function buildRunnerCourse(): RunnerItem[] {
+export function buildRunnerCourse(opts?: { limitMs?: number; gapMs?: number; obstacleEvery?: number }): RunnerItem[] {
+  const limitMs = opts?.limitMs ?? RUNNER_LIMIT_MS;
+  const gapMs = opts?.gapMs ?? 1250;
+  const obstacleEvery = Math.max(2, opts?.obstacleEvery ?? 4);
   const items: RunnerItem[] = [];
   let at = 900;
   let hay = 0;
   let id = 0;
   const lanes: Array<0 | 1 | 2> = [1, 1, 2, 0, 1, 2, 0, 2, 1, 0];
-  while (hay < RUNNER_HAY_TOTAL && at < RUNNER_LIMIT_MS - 400) {
+  while (hay < RUNNER_HAY_TOTAL && at < limitMs - 400) {
     const lane = hay < 2 ? 1 : lanes[hay % lanes.length];
     items.push({ id: id++, atMs: at, lane, kind: "hay" });
     hay += 1;
-    if (hay > 3 && hay % 4 === 0) {
+    if (hay > 3 && hay % obstacleEvery === 0) {
       const blockLane = ((lane + 1) % 3) as 0 | 1 | 2;
       items.push({
         id: id++,
-        atMs: at + Math.floor(runnerGap(at) * 0.45),
+        atMs: at + Math.floor(runnerGap(at, gapMs) * 0.45),
         lane: blockLane,
-        kind: hay % 8 === 0 ? "gate" : "rock",
+        kind: hay % (obstacleEvery * 2) === 0 ? "gate" : "rock",
       });
     }
-    at += runnerGap(at);
+    at += runnerGap(at, gapMs);
   }
   return items;
 }

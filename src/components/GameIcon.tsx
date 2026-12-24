@@ -1,15 +1,15 @@
 const ICON_SRC = {
-  dirt: "/images/icons/dirt.svg",
-  gravel: "/images/icons/gravel.svg",
-  steel: "/images/icons/steel.svg",
-  gold: "/images/icons/gold.svg",
-  diamond: "/images/icons/diamond.svg",
-  stamina: "/images/icons/stamina.svg",
+  dirt: "/images/ui/icon-dirt.webp",
+  gravel: "/images/ui/icon-gravel.webp",
+  steel: "/images/ui/icon-steel.webp",
+  gold: "/images/icons/gold.webp",
+  diamond: "/images/icons/diamond.webp",
+  stamina: "/images/icons/stamina.webp",
   ticket: "/images/icons/ticket.svg",
-  heavyCoin: "/images/icons/heavyCoin.svg",
-  part: "/images/icons/part.svg",
+  heavyCoin: "/images/icons/heavyCoin.webp",
+  part: "/images/ui/icon-part.webp",
   truck: "/images/icons/truck.svg",
-  salvage: "/images/icons/gravel.svg",
+  salvage: "/images/ui/icon-gravel.webp",
 } as const;
 
 export type GameIconId = keyof typeof ICON_SRC;

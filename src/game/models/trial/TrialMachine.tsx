@@ -9,6 +9,7 @@ import {
   Group,
   Mesh,
   MeshStandardMaterial,
+  Quaternion,
   SphereGeometry,
   type Object3D,
 } from "three";
@@ -139,23 +140,27 @@ function attachWorkGear(root: Group, brandId: string) {
   }
 }
 
+type RestJoint = { x: number; y: number; z: number; q: Quaternion };
+
 type RestPose = {
-  boom?: { x: number; y: number; z: number };
-  arm?: { x: number; y: number; z: number };
-  bucket?: { x: number; y: number; z: number };
-  knuckle?: { x: number; y: number; z: number };
-  forks?: { x: number; y: number; z: number };
-  conveyor?: { x: number; y: number; z: number };
-  hopper?: { x: number; y: number; z: number };
-  wingL?: { x: number; y: number; z: number };
-  wingR?: { x: number; y: number; z: number };
+  boom?: RestJoint;
+  arm?: RestJoint;
+  bucket?: RestJoint;
+  knuckle?: RestJoint;
+  forks?: RestJoint;
+  conveyor?: RestJoint;
+  hopper?: RestJoint;
+  wingL?: RestJoint;
+  wingR?: RestJoint;
   cab?: { y: number };
 };
 
 function captureRest(root: Object3D): RestPose {
   const take = (name: string) => {
     const node = named(root, name);
-    return node ? { x: node.rotation.x, y: node.rotation.y, z: node.rotation.z } : undefined;
+    if (!node) return undefined;
+    node.rotation.setFromQuaternion(node.quaternion);
+    return { x: node.rotation.x, y: node.rotation.y, z: node.rotation.z, q: node.quaternion.clone() };
   };
   return {
     boom: take("boom"),
@@ -174,6 +179,14 @@ function captureRest(root: Object3D): RestPose {
 function spinNode(node: Object3D | null, dt: number, speed: number, axis: "x" | "y" | "z" = "z") {
   if (!node) return;
   node.rotation[axis] += dt * speed;
+}
+
+function poseJoint(node: Object3D | null, rest: RestJoint | undefined, delta = 0, axis: "x" | "z" = "z") {
+  if (!node || !rest) return;
+  node.quaternion.copy(rest.q);
+  if (!delta) return;
+  if (axis === "x") node.rotateX(delta);
+  else node.rotateZ(delta);
 }
 
 function crawlTracks(root: Object3D, dt: number, speed: number) {
@@ -223,6 +236,9 @@ export function TrialMachine({
   turnRef,
   scale = 1,
   fit = true,
+  scoopPhase,
+  scoopPhaseRef,
+  scoopFillRef,
 }: {
   brandId: string;
   driving?: boolean;
@@ -235,6 +251,9 @@ export function TrialMachine({
   turnRef?: NumRef;
   scale?: number;
   fit?: boolean;
+  scoopPhase?: "idle" | "dig" | "dump";
+  scoopPhaseRef?: MutableRefObject<"idle" | "dig" | "dump">;
+  scoopFillRef?: NumRef;
 }) {
   const url = trialModelUrl(brandId);
   const { scene } = useGLTF(url);
@@ -296,12 +315,35 @@ export function TrialMachine({
     const bucket = named(prepared, "bucket");
     const dirt = named(prepared, "workDirt");
 
-    if (brandId === "yanmar" && boom && rest.boom) {
+    const scoop = scoopPhaseRef?.current ?? scoopPhase;
+    if (brandId === "yanmar" && boom && rest.boom && scoop) {
+      const fill = Math.max(0, Math.min(1, scoopFillRef?.current ?? 0));
+      if (scoop === "dig") {
+        const bite = Math.sin(t * 8.4);
+        poseJoint(boom, rest.boom, -2.28 + bite * 0.03);
+        poseJoint(arm, rest.arm, -0.36 - bite * 0.025);
+        poseJoint(bucket, rest.bucket, 0.08 + bite * 0.04);
+        if (dirt) {
+          dirt.visible = fill > 0.03;
+          dirt.scale.setScalar(0.28 + fill * 0.92);
+        }
+      } else if (scoop === "dump") {
+        poseJoint(boom, rest.boom, 0.12);
+        poseJoint(arm, rest.arm, 0.05);
+        poseJoint(bucket, rest.bucket, -0.9);
+        if (dirt) dirt.visible = false;
+      } else {
+        poseJoint(boom, rest.boom, -2.15);
+        poseJoint(arm, rest.arm, -0.3);
+        poseJoint(bucket, rest.bucket, 0.1);
+        if (dirt) dirt.visible = false;
+      }
+    } else if (brandId === "yanmar" && boom && rest.boom) {
       const traveling = moving || spinning;
       if (traveling) {
-        boom.rotation.z = rest.boom.z;
-        if (arm && rest.arm) arm.rotation.z = rest.arm.z;
-        if (bucket && rest.bucket) bucket.rotation.z = rest.bucket.z;
+        poseJoint(boom, rest.boom);
+        poseJoint(arm, rest.arm);
+        poseJoint(bucket, rest.bucket);
         if (dirt) dirt.visible = false;
       } else {
         armClock.current += dt;
@@ -309,9 +351,9 @@ export function TrialMachine({
         const dig = cycle < 0.38 ? cycle / 0.38 : cycle < 0.62 ? 1 : cycle < 0.82 ? 1 - (cycle - 0.62) / 0.2 : 0;
         const lift = cycle < 0.38 ? 0 : cycle < 0.62 ? (cycle - 0.38) / 0.24 : cycle < 0.82 ? 1 : 1 - (cycle - 0.82) / 0.18;
         const dump = cycle > 0.62 && cycle < 0.84 ? Math.sin(((cycle - 0.62) / 0.22) * Math.PI) : 0;
-        boom.rotation.z = rest.boom.z - 0.18 + dig * 0.42 - lift * 0.28;
-        if (arm && rest.arm) arm.rotation.z = rest.arm.z + 0.22 - dig * 0.38 + lift * 0.18;
-        if (bucket && rest.bucket) bucket.rotation.z = rest.bucket.z + dig * 0.42 - dump * 0.7;
+        poseJoint(boom, rest.boom, -0.18 + dig * 0.42 - lift * 0.28);
+        poseJoint(arm, rest.arm, 0.22 - dig * 0.38 + lift * 0.18);
+        poseJoint(bucket, rest.bucket, dig * 0.42 - dump * 0.7);
         if (dirt) {
           const load = Math.max(0, lift * (1 - dump));
           dirt.visible = load > 0.08;
@@ -323,8 +365,8 @@ export function TrialMachine({
     if (brandId === "gehl" && boom && rest.boom) {
       const cycle = (t * (busy ? 0.85 : 0.4)) % 1;
       const scoop = cycle < 0.4 ? cycle / 0.4 : cycle < 0.7 ? 1 : 1 - (cycle - 0.7) / 0.3;
-      boom.rotation.z = rest.boom.z + (busy ? -0.08 + scoop * 0.38 : Math.sin(t * pace) * 0.05);
-      if (bucket && rest.bucket) bucket.rotation.z = rest.bucket.z + (busy ? scoop * 0.46 - (cycle > 0.72 ? 0.5 : 0) : 0);
+      poseJoint(boom, rest.boom, busy ? -0.08 + scoop * 0.38 : Math.sin(t * pace) * 0.05);
+      poseJoint(bucket, rest.bucket, busy ? scoop * 0.46 - (cycle > 0.72 ? 0.5 : 0) : 0);
       if (dirt) {
         dirt.visible = busy && scoop > 0.35 && cycle < 0.82;
         dirt.scale.setScalar(0.6 + scoop * 0.4);
@@ -333,11 +375,9 @@ export function TrialMachine({
 
     if (brandId === "manitou" && boom && rest.boom) {
       const lift = busy ? 0.5 + Math.sin(t * 1.35) * 0.28 : 0.12 + Math.sin(t * 0.8) * 0.05;
-      boom.rotation.z = rest.boom.z + lift * 0.22;
-      const knuckle = named(prepared, "knuckle");
-      if (knuckle && rest.knuckle) knuckle.rotation.z = rest.knuckle.z - lift * 0.18;
-      const forks = named(prepared, "forks");
-      if (forks && rest.forks) forks.rotation.z = rest.forks.z + Math.sin(t * 1.35 + 0.4) * (busy ? 0.08 : 0.03);
+      poseJoint(boom, rest.boom, lift * 0.22);
+      poseJoint(named(prepared, "knuckle"), rest.knuckle, -lift * 0.18);
+      poseJoint(named(prepared, "forks"), rest.forks, Math.sin(t * 1.35 + 0.4) * (busy ? 0.08 : 0.03));
       const cargo = named(prepared, "carryLoad");
       if (cargo) cargo.visible = busy || moving;
     }
@@ -365,10 +405,10 @@ export function TrialMachine({
       const wingL = named(prepared, "wingL");
       const wingR = named(prepared, "wingR");
       const open = busy ? 0.18 + Math.sin(t * 1.7) * 0.12 : 0.04;
-      if (wingL && rest.wingL) wingL.rotation.x = rest.wingL.x + open;
-      if (wingR && rest.wingR) wingR.rotation.x = rest.wingR.x - open;
+      poseJoint(wingL, rest.wingL, open, "x");
+      poseJoint(wingR, rest.wingR, -open, "x");
       const hopper = named(prepared, "hopper");
-      if (hopper && rest.hopper) hopper.rotation.z = rest.hopper.z + Math.sin(t * 1.4) * (busy ? 0.04 : 0.015);
+      poseJoint(hopper, rest.hopper, Math.sin(t * 1.4) * (busy ? 0.04 : 0.015));
       const screed = named(prepared, "screed");
       if (screed) screed.position.y = 0.18 + (busy ? Math.sin(t * 9) * 0.008 : 0);
       const pave = named(prepared, "paveStrip");
@@ -380,7 +420,7 @@ export function TrialMachine({
 
     if (brandId === "wirtgen") {
       const conveyor = named(prepared, "conveyor");
-      if (conveyor && rest.conveyor) conveyor.rotation.z = rest.conveyor.z + Math.sin(t * (busy ? 1.8 : 1.1)) * (busy ? 0.08 : 0.03);
+      poseJoint(conveyor, rest.conveyor, Math.sin(t * (busy ? 1.8 : 1.1)) * (busy ? 0.08 : 0.03));
       const chips = named(prepared, "millChips");
       if (chips) {
         chips.visible = busy || moving;
@@ -392,7 +432,7 @@ export function TrialMachine({
 
     if (brandId === "kleemann") {
       const conveyor = named(prepared, "conveyor");
-      if (conveyor && rest.conveyor) conveyor.rotation.z = rest.conveyor.z + Math.sin(t * (busy ? 1.9 : 1.1)) * (busy ? 0.09 : 0.03);
+      poseJoint(conveyor, rest.conveyor, Math.sin(t * (busy ? 1.9 : 1.1)) * (busy ? 0.09 : 0.03));
       const rocks = named(prepared, "crushRocks");
       if (rocks) {
         rocks.visible = busy;

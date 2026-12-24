@@ -31,6 +31,10 @@ export function isTruckPhase(value: string): value is TruckPhase {
   return value === "order" || value === "away" || value === "ready";
 }
 
+export function truckUnlocked(yard: { workshopBuilt: boolean; workshopLevel: number }) {
+  return yard.workshopBuilt && yard.workshopLevel >= 2;
+}
+
 export function truckWant(yard: TruckSnapshot): Cost {
   return cost(yard.truckWantDirt, yard.truckWantGravel, yard.truckWantSteel);
 }

@@ -18,7 +18,6 @@ import {
   START_DIAMONDS,
   START_GOLD,
   buildDefenseMachine,
-  defenseGearDrops,
   defenseReward,
   defenseRewardHint,
   difficultyMeta,
@@ -27,6 +26,7 @@ import {
   officeMaxHp,
   pickDefenseMap,
   resolveDefenseMap,
+  rollDefenseParts,
   simulateDefense,
   type DefenseAction,
   type DefenseDifficulty,
@@ -36,7 +36,7 @@ import { BRAND_LINEUP } from "./company";
 import { gearLevelsOf, gearRewardLabel } from "./gear";
 import { type PartLevels } from "./parts";
 import { defenseScore } from "./ranking";
-import { addGearBoxes, ensureYard, getYardState } from "./yard-service";
+import { addGearCopies, ensureYard, getYardState } from "./yard-service";
 import { cost, formatCost } from "./materials";
 import { materialWarehouseCaps } from "./balance";
 import { bonusFromCollection } from "./gear";
@@ -80,13 +80,11 @@ function rewardLabel(input: {
   steel: number;
   gold: number;
   diamonds: number;
-  gearNames: string[];
 }) {
   const parts = [
     formatCost(cost(input.dirt, input.gravel, input.steel)),
     input.gold > 0 ? `골드 ${input.gold}` : "",
     input.diamonds > 0 ? `다이아 ${input.diamonds}` : "",
-    input.gearNames.length ? input.gearNames.join(", ") : "",
   ].filter((part) => part && part !== "무료");
   return parts.length ? parts.join(" · ") : "없음";
 }
@@ -141,6 +139,9 @@ export async function defenseLobby(userId: string) {
         cleared: cleared.has(id),
         lockHint: meta.unlockAfter
           ? `${difficultyMeta(meta.unlockAfter).name} 80웨이브를 클리어하면 열립니다`
+          : "",
+        lockLabel: meta.unlockAfter
+          ? `${difficultyMeta(meta.unlockAfter).name} 80웨이브 클리어`
           : "",
       };
     }),
@@ -295,9 +296,9 @@ export async function finishDefense(
         steel: run.rewardSteel,
         gold: run.rewardGold,
         diamonds: run.rewardDiamonds,
-        gearNames,
       }),
       refundedTicket: false,
+      gearNames,
       state: await getYardState(userId),
     };
   }
@@ -378,9 +379,8 @@ export async function finishDefense(
     officeHp: result.officeHp,
     difficulty,
   });
-  const dropCount = defenseGearDrops(success, result.wavesCleared, difficulty);
-  const boxDrop = dropCount;
-  const gearDrops = boxDrop > 0 ? [`box:${boxDrop}`] : [];
+  const partDrops = rollDefenseParts(result.wavesCleared, success, difficulty);
+  const gearDrops = partDrops.map((drop) => `${drop.gearId}:${drop.grade}`);
   const settledScore = score;
 
   await prisma.$transaction([
@@ -414,8 +414,8 @@ export async function finishDefense(
     }),
   ]);
 
-  if (boxDrop > 0) {
-    await addGearBoxes(yard.id, boxDrop, "standard");
+  for (const drop of partDrops) {
+    await addGearCopies(yard.id, drop.gearId, 1, drop.grade);
   }
 
   const unlockedNext =
@@ -435,6 +435,7 @@ export async function finishDefense(
     score: settledScore,
     unlockedNext,
     refundedTicket: false,
+    gearNames: gearDrops.map((token) => gearRewardLabel(token)).filter(Boolean),
     rewards: {
       ...added,
       gold: wanted.gold,
@@ -447,7 +448,6 @@ export async function finishDefense(
       steel: added.steel,
       gold: wanted.gold,
       diamonds: wanted.diamonds,
-      gearNames: gearDrops.map((token) => gearRewardLabel(token)).filter(Boolean),
     }),
     state: await getYardState(userId),
   };

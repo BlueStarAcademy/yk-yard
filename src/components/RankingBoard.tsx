@@ -3,10 +3,12 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { difficultyMeta, type DefenseDifficulty } from "@/src/lib/defense";
+import { ProfileAvatar } from "./ProfileAvatar";
 
 export type RankRow = {
   rank: number;
   nickname: string;
+  profileImage?: string | null;
   totalScore: number;
   bestScore: number;
   bestWaves: number;
@@ -20,6 +22,24 @@ export type RankingState = {
   rows: RankRow[];
   error?: string;
 };
+
+const TROPHY_SRC: Record<number, string> = {
+  1: "/images/ui/rank-trophy-gold.webp",
+  2: "/images/ui/rank-trophy-silver.webp",
+  3: "/images/ui/rank-trophy-bronze.webp",
+};
+
+function RankMark({ rank }: { rank: number }) {
+  const trophy = TROPHY_SRC[rank];
+  if (trophy) {
+    return (
+      <span className={`yk-rank-trophy is-${rank}`} aria-label={`${rank}위`}>
+        <img src={trophy} alt="" width={42} height={42} />
+      </span>
+    );
+  }
+  return <span className="yk-rank-place">{rank}</span>;
+}
 
 export function RankingBoard({ compact = false }: { compact?: boolean }) {
   const router = useRouter();
@@ -45,36 +65,42 @@ export function RankingBoard({ compact = false }: { compact?: boolean }) {
   return (
     <div className={compact ? "yk-rank-board is-compact" : "yk-rank-board"}>
       {state?.me ? (
-        <section className={compact ? "yk-rank-me" : "yk-panel px-4 py-3"}>
-          <p className="text-xs font-black">내 순위 {state.me.rank}위</p>
-          <p className="text-sm font-bold">
-            누적 {state.me.totalScore.toLocaleString("ko-KR")} · 최고 {state.me.bestScore.toLocaleString("ko-KR")} ·{" "}
-            {difficultyMeta(state.me.bestDifficulty).name} {state.me.bestWaves}웨이브
-          </p>
-        </section>
-      ) : state ? (
-        <section className={compact ? "yk-rank-me" : "yk-panel px-4 py-3"}>
-          <p className="text-sm font-bold">아직 긴급현장 기록이 없습니다. 긴급현장을 마치면 순위가 생깁니다.</p>
+        <section className="yk-rank-me">
+          <ProfileAvatar nickname={state.me.nickname} image={state.me.profileImage} size={34} />
+          <div>
+            <p>내 순위 {state.me.rank}위</p>
+            <strong>{state.me.nickname}</strong>
+          </div>
+          <span>
+            <em>최고</em>
+            <b>{state.me.bestScore.toLocaleString("ko-KR")}</b>
+          </span>
         </section>
       ) : null}
 
-      <section className={compact ? "yk-rank-board-list" : "yk-panel px-3 py-3"}>
-        {error ? <p className="text-sm font-bold text-red-700">{error}</p> : null}
-        {!state && !error ? <p className="text-sm font-bold">랭킹 불러오는 중...</p> : null}
-        {state && !state.rows.length ? (
-          <p className="text-sm font-bold text-slate-700">아직 등록된 긴급현장 기록이 없습니다.</p>
-        ) : null}
+      <section className="yk-rank-board-list">
+        {error ? <p className="yk-rank-empty">{error}</p> : null}
+        {!state && !error ? <p className="yk-rank-empty">랭킹 불러오는 중...</p> : null}
+        {state && !state.rows.length ? <p className="yk-rank-empty">아직 등록된 긴급현장 기록이 없습니다.</p> : null}
         <ol className="yk-rank-list">
           {(state?.rows ?? []).map((row) => (
-            <li key={`${row.rank}-${row.nickname}`} className={`yk-rank-row${row.me ? " is-me" : ""}`}>
-              <span className="yk-rank-place">{row.rank}</span>
-              <span>
+            <li
+              key={`${row.rank}-${row.nickname}`}
+              className={`yk-rank-row${row.me ? " is-me" : ""}${row.rank <= 3 ? ` is-top is-${row.rank}` : ""}`}
+            >
+              <RankMark rank={row.rank} />
+              <ProfileAvatar nickname={row.nickname} image={row.profileImage} size={38} />
+              <span className="yk-rank-copy">
                 <strong>{row.nickname}</strong>
-                <small>
-                  {difficultyMeta(row.bestDifficulty).name} 최고 {row.bestWaves}웨이브 · {row.runs}회
-                </small>
+                <span className="yk-rank-meta">
+                  <em>{difficultyMeta(row.bestDifficulty).name}</em>
+                  <em>{row.bestWaves}웨이브</em>
+                </span>
               </span>
-              <span className="yk-rank-score">{row.totalScore.toLocaleString("ko-KR")}</span>
+              <span className="yk-rank-score">
+                <em>최고</em>
+                <b>{row.bestScore.toLocaleString("ko-KR")}</b>
+              </span>
             </li>
           ))}
         </ol>

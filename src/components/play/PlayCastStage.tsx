@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, type MutableRefObject } from "react";
 import { Canvas } from "@react-three/fiber";
 import { ContactShadows } from "@react-three/drei";
 import { CuteMachine } from "@/src/game/models/CuteMachines";
@@ -12,28 +12,58 @@ export function PlayCastStage({
   working = true,
   className,
   yaw,
+  view = "threeQuarter",
+  scale,
+  scoopPhase,
+  scoopPhaseRef,
+  scoopFillRef,
+  tone = "day",
+  close = false,
 }: {
   brandId: string;
   driving?: boolean;
   working?: boolean;
   className?: string;
   yaw?: number;
+  view?: "threeQuarter" | "rear";
+  scale?: number;
+  scoopPhase?: "idle" | "dig" | "dump";
+  scoopPhaseRef?: MutableRefObject<"idle" | "dig" | "dump">;
+  scoopFillRef?: MutableRefObject<number>;
+  tone?: "day" | "night";
+  close?: boolean;
 }) {
+  const rear = view === "rear";
+  const modelScale = scale ?? (rear ? 0.92 : 0.9);
+  const night = tone === "night";
   return (
     <div className={className ?? "yk-play-cast"} aria-hidden="true">
       <Canvas
         shadows
-        camera={{ position: [3.35, 2.05, 3.55], fov: 32, near: 0.1, far: 30 }}
+        camera={
+          rear
+            ? { position: [0.05, close ? 1.58 : 1.72, close ? 3.85 : 4.35], fov: 28, near: 0.1, far: 30 }
+            : { position: [4.15, 2.45, 4.35], fov: 30, near: 0.1, far: 30 }
+        }
         gl={{ alpha: true, antialias: true }}
-        onCreated={({ camera }) => camera.lookAt(0.08, 0.7, 0)}
-        style={{ width: "100%", height: "100%", background: "transparent", pointerEvents: "none" }}
+        onCreated={({ camera }) => camera.lookAt(rear ? 0 : 0.04, rear ? (close ? 0.58 : 0.62) : 0.68, 0)}
+        style={{ width: "100%", height: "100%", background: "transparent", pointerEvents: "none", overflow: "visible" }}
       >
-        <hemisphereLight args={["#fff6dd", "#8fd36a", 1.05]} />
-        <directionalLight position={[3.2, 5.1, 2.4]} intensity={1.7} castShadow />
-        <ambientLight intensity={0.42} />
+        <hemisphereLight args={[night ? "#d7e6ff" : "#fff6dd", night ? "#1c2838" : "#8fd36a", night ? 1.25 : 1.05]} />
+        <directionalLight position={[3.2, 5.1, 2.4]} intensity={night ? 2.15 : 1.7} castShadow />
+        <ambientLight intensity={night ? 0.62 : 0.42} />
+        {night ? <pointLight position={[0.4, 1.8, 1.6]} intensity={1.4} color="#ffd27a" distance={8} /> : null}
         <Suspense fallback={null}>
-          <group rotation={[0, yaw ?? trialYaw(brandId) + 1.55, 0]}>
-            <CuteMachine brandId={brandId} driving={driving} working={working} scale={1.05} />
+          <group rotation={[0, yaw ?? (rear ? Math.PI / 2 : trialYaw(brandId) + 1.55), 0]}>
+            <CuteMachine
+              brandId={brandId}
+              driving={driving}
+              working={working}
+              scale={modelScale}
+              scoopPhase={scoopPhase}
+              scoopPhaseRef={scoopPhaseRef}
+              scoopFillRef={scoopFillRef}
+            />
           </group>
         </Suspense>
         <ContactShadows opacity={0.28} scale={5} blur={2.1} far={2.6} />

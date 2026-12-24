@@ -1,7 +1,8 @@
 "use client";
 
-import { GroundMat, YARD_MAPS, useYardMap } from "../look/yardMaps";
+import { SeasonGroundMat, YARD_MAPS, useYardMap } from "../look/yardMaps";
 import { Barrier, Bush, Cone, Drum, Rock } from "./Props";
+import { YARD_MAP_WORLD } from "../look/yardSeason";
 import { YARD_RIM } from "./yardRimBounds";
 
 const SKIP = () => null;
@@ -34,45 +35,23 @@ export function YardRim() {
 
   return (
     <group>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[midX, 0.012, YARD_RIM.maxZ - 0.55]} receiveShadow raycast={SKIP}>
-        <planeGeometry args={[spanX, 1.15]} />
-        <GroundMat src={YARD_MAPS.dirt} repeat={[spanX / 6, 0.4]} />
-      </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[YARD_RIM.maxX - 0.55, 0.012, midZ]} receiveShadow raycast={SKIP}>
-        <planeGeometry args={[1.15, spanZ]} />
-        <GroundMat src={YARD_MAPS.gravel} repeat={[0.4, spanZ / 6]} />
-      </mesh>
-
       <CliffFace width={spanX + 260} position={[midX, faceY, YARD_RIM.maxZ + 0.02]} rotationY={0} />
       <CliffFace width={spanZ + 260} position={[YARD_RIM.maxX + 0.02, faceY, midZ]} rotationY={Math.PI / 2} />
 
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[midX, floorY - 0.04, midZ]} receiveShadow raycast={SKIP}>
-        <planeGeometry args={[920, 920]} />
-        <GroundMat src={YARD_MAPS.grass} repeat={[78, 78]} />
-      </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[midX, floorY + 0.02, YARD_RIM.maxZ + 5.2]} receiveShadow raycast={SKIP}>
-        <planeGeometry args={[spanX + 280, 7.2]} />
-        <GroundMat src={YARD_MAPS.gravel} repeat={[22, 1.1]} />
-      </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[midX, floorY + 0.03, YARD_RIM.maxZ + 9.4]} receiveShadow raycast={SKIP}>
-        <planeGeometry args={[spanX + 320, 3.4]} />
-        <meshStandardMaterial color="#4B5160" roughness={0.88} metalness={0.02} />
-      </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[midX, floorY + 0.04, YARD_RIM.maxZ + 9.4]} receiveShadow raycast={SKIP}>
-        <planeGeometry args={[spanX + 320, 0.18]} />
-        <meshStandardMaterial color="#E2C15A" roughness={0.7} metalness={0} />
-      </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[YARD_RIM.maxX + 8.2, floorY, midZ]} receiveShadow raycast={SKIP}>
-        <planeGeometry args={[5.2, spanZ + 280]} />
-        <GroundMat src={YARD_MAPS.dirt} repeat={[0.8, 22]} />
-      </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[YARD_RIM.maxX + 4.6, floorY + 0.02, midZ]} receiveShadow raycast={SKIP}>
-        <planeGeometry args={[6.4, spanZ + 280]} />
-        <GroundMat src={YARD_MAPS.gravel} repeat={[1, 22]} />
-      </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[YARD_RIM.maxX + 28, floorY + 0.03, midZ]} receiveShadow raycast={SKIP}>
-        <planeGeometry args={[3.2, spanZ + 320]} />
-        <meshStandardMaterial color="#4B5160" roughness={0.88} metalness={0.02} />
+      <mesh
+        rotation={[-Math.PI / 2, 0, 0]}
+        position={[
+          (YARD_MAP_WORLD.minX + YARD_MAP_WORLD.maxX) / 2,
+          floorY - 0.04,
+          (YARD_MAP_WORLD.minZ + YARD_MAP_WORLD.maxZ) / 2,
+        ]}
+        receiveShadow
+        raycast={SKIP}
+      >
+        <planeGeometry
+          args={[YARD_MAP_WORLD.maxX - YARD_MAP_WORLD.minX, YARD_MAP_WORLD.maxZ - YARD_MAP_WORLD.minZ]}
+        />
+        <SeasonGroundMat />
       </mesh>
 
       {[

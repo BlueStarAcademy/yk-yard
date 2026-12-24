@@ -60,6 +60,7 @@ export async function defenseRanking(userId: string) {
   const rows = ranked.map((player, index) => ({
     rank: index + 1,
     nickname: player.nickname,
+    profileImage: player.profileImage ?? null,
     totalScore: player.totalScore,
     bestScore: player.bestScore,
     bestWaves: player.bestWaves,

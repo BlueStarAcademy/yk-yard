@@ -86,6 +86,10 @@ export const GEAR_GRADE_IMAGE: Record<GearGrade, string> = {
 export const GEAR_BOX_IDS = ["standard", "premium"] as const;
 export type GearBoxId = (typeof GEAR_BOX_IDS)[number];
 
+export const GEAR_BOX_PACKS = ["one", "ten"] as const;
+export type GearBoxPack = (typeof GEAR_BOX_PACKS)[number];
+export type GearBoxPay = "gold" | "diamond";
+
 export const GEAR_BOXES: Record<
   GearBoxId,
   {
@@ -94,8 +98,9 @@ export const GEAR_BOXES: Record<
     hint: string;
     image: string;
     dirtCost: Cost;
-    goldCost: number;
-    diamondCost: number;
+    payWith: GearBoxPay;
+    priceOne: number;
+    priceTen: number;
     grades: Array<{ grade: GearGrade; weight: number }>;
   }
 > = {
@@ -105,13 +110,14 @@ export const GEAR_BOXES: Record<
     hint: "일반이 가장 많이 나오고, 고급·희귀·에픽·전설도 섞여 있습니다.",
     image: "/images/shop/gacha-standard.webp",
     dirtCost: cost(14),
-    goldCost: 18,
-    diamondCost: 2,
+    payWith: "gold",
+    priceOne: 100,
+    priceTen: 1000,
     grades: [
-      { grade: "normal", weight: 58 },
-      { grade: "advanced", weight: 24 },
-      { grade: "rare", weight: 12 },
-      { grade: "epic", weight: 5 },
+      { grade: "normal", weight: 60 },
+      { grade: "advanced", weight: 20 },
+      { grade: "rare", weight: 15 },
+      { grade: "epic", weight: 4 },
       { grade: "legendary", weight: 1 },
     ],
   },
@@ -121,13 +127,14 @@ export const GEAR_BOXES: Record<
     hint: "희귀 이상이 나오며, 초월 부품도 들어 있습니다.",
     image: "/images/shop/gacha-premium.webp",
     dirtCost: cost(0),
-    goldCost: 72,
-    diamondCost: 5,
+    payWith: "diamond",
+    priceOne: 10,
+    priceTen: 100,
     grades: [
-      { grade: "rare", weight: 38 },
-      { grade: "epic", weight: 32 },
-      { grade: "legendary", weight: 22 },
-      { grade: "transcendent", weight: 8 },
+      { grade: "rare", weight: 48 },
+      { grade: "epic", weight: 41 },
+      { grade: "legendary", weight: 10 },
+      { grade: "transcendent", weight: 1 },
     ],
   },
 };
@@ -206,21 +213,21 @@ export const GEAR_CATALOG: Record<
     id: "boom",
     name: "붐",
     effect: "노란 구간이 넓어집니다",
-    defenseEffect: "전 중장비 공격력 증가",
+    defenseEffect: "전 중장비 작업능력 증가",
     image: "/images/gear/boom-normal.webp",
     price: cost(14),
     bonus: { window: 1, slow: 0, load: 0, harvest: 0, collect: 0, idle: 0, speed: 0, storage: 0 },
-    special: "전설부터 자원수집 판정이 더 넓어지고, 초월은 긴급현장 공격력이 크게 오릅니다",
+    special: "전설부터 자원수집 판정이 더 넓어지고, 초월은 긴급현장 작업능력이 크게 오릅니다",
   },
   arm: {
     id: "arm",
     name: "암",
     effect: "게이지 속도가 느려집니다",
-    defenseEffect: "전 중장비 공격 주기 단축",
+    defenseEffect: "전 중장비 작업효율 향상",
     image: "/images/gear/arm-normal.webp",
     price: cost(14),
     bonus: { window: 0, slow: 1, load: 0, harvest: 0, collect: 0, idle: 0, speed: 0, storage: 0 },
-    special: "전설부터 생산 속도가 붙고, 초월은 긴급현장 재공격이 크게 빨라집니다",
+    special: "전설부터 생산 속도가 붙고, 초월은 긴급현장 작업효율이 크게 좋아집니다",
   },
   bucket: {
     id: "bucket",
@@ -256,7 +263,7 @@ export const GEAR_CATALOG: Record<
     id: "track",
     name: "트랙",
     effect: "자동 수확량이 늘어납니다",
-    defenseEffect: "전 중장비 재공격 가속",
+    defenseEffect: "전 중장비 작업효율 향상",
     image: "/images/gear/track-normal.webp",
     price: cost(12),
     bonus: { window: 0, slow: 0, load: 0, harvest: 0, collect: 0, idle: 1, speed: 1, storage: 0 },
@@ -266,11 +273,11 @@ export const GEAR_CATALOG: Record<
     id: "drum",
     name: "다짐 드럼",
     effect: "다짐 현장의 성공 구간이 넓어집니다",
-    defenseEffect: "롤러 계열 공격 주기 단축",
+    defenseEffect: "롤러 계열 작업효율 향상",
     image: "/images/gear/drum-normal.webp",
     price: cost(14, 4),
     bonus: { window: 1, slow: 0, load: 0, harvest: 0, collect: 0, idle: 0, speed: 0, storage: 0 },
-    special: "에픽부터 긴급현장 공격 주기가 줄고, 초월은 다짐 판정이 크게 넓어집니다",
+    special: "에픽부터 긴급현장 작업효율이 좋아지고, 초월은 다짐 판정이 크게 넓어집니다",
   },
   fork: {
     id: "fork",
@@ -286,17 +293,17 @@ export const GEAR_CATALOG: Record<
     id: "blade",
     name: "블레이드",
     effect: "밭길 수확량과 골재 생산이 늘어납니다",
-    defenseEffect: "트랙터 공격력 증가",
+    defenseEffect: "트랙터 작업능력 증가",
     image: "/images/gear/blade-normal.webp",
     price: cost(14, 4),
     bonus: { window: 0, slow: 0, load: 0, harvest: 1, collect: 0, idle: 1, speed: 0, storage: 0 },
-    special: "전설부터 골재 자동생산이 붙고, 초월은 수확량과 공격력이 함께 크게 오릅니다",
+    special: "전설부터 골재 자동생산이 붙고, 초월은 수확량과 작업능력이 함께 크게 오릅니다",
   },
   cutter: {
     id: "cutter",
     name: "절삭날",
     effect: "절삭 깊이 판정이 느긋해집니다",
-    defenseEffect: "절삭기 공격 주기 단축",
+    defenseEffect: "절삭기 작업효율 향상",
     image: "/images/gear/cutter-normal.webp",
     price: cost(16, 6),
     bonus: { window: 0, slow: 1, load: 0, harvest: 0, collect: 0, idle: 0, speed: 0, storage: 0 },
@@ -326,7 +333,7 @@ export const GEAR_CATALOG: Record<
     id: "loader",
     name: "로더 버켓",
     effect: "잔해 운반 보상과 수거 한도가 늘어납니다",
-    defenseEffect: "스키드 로더 재공격 가속",
+    defenseEffect: "스키드 로더 작업효율 향상",
     image: "/images/gear/loader-normal.webp",
     price: cost(12, 4),
     bonus: { window: 0, slow: 0, load: 1, harvest: 0, collect: 1, idle: 0, speed: 0, storage: 1 },
@@ -344,6 +351,19 @@ export function isGearGrade(value: string): value is GearGrade {
 
 export function isGearBoxId(value: string): value is GearBoxId {
   return (GEAR_BOX_IDS as readonly string[]).includes(value);
+}
+
+export function isGearBoxPack(value: string): value is GearBoxPack {
+  return (GEAR_BOX_PACKS as readonly string[]).includes(value);
+}
+
+export function gearBoxPullCount(pack: GearBoxPack) {
+  return pack === "ten" ? 11 : 1;
+}
+
+export function gearBoxPrice(boxId: GearBoxId, pack: GearBoxPack) {
+  const box = GEAR_BOXES[boxId];
+  return pack === "ten" ? box.priceTen : box.priceOne;
 }
 
 export function normalizeGearGrade(value: string | undefined | null): GearGrade {
@@ -445,8 +465,8 @@ export function gearEffectMarkers(gearId: GearId, grade: GearGrade, level: numbe
   pushMarker(markers, "idle", "자동생산", now.idle * 0.014 * 60, next ? next.idle * 0.014 * 60 : null, 2, "/분");
   pushMarker(markers, "speed", "작업속도", now.speed * 4, next ? next.speed * 4 : null, 1, "%");
   pushMarker(markers, "storage", "창고", now.storage, next ? next.storage : null, 1);
-  pushMarker(markers, "power", "공격력", (nowDefense.powerMul - 1) * 100, nextDefense ? (nextDefense.powerMul - 1) * 100 : null, 1, "%");
-  pushMarker(markers, "interval", "공격주기", (nowDefense.intervalMul - 1) * 100, nextDefense ? (nextDefense.intervalMul - 1) * 100 : null, 1, "%");
+  pushMarker(markers, "power", "작업능력", (nowDefense.powerMul - 1) * 100, nextDefense ? (nextDefense.powerMul - 1) * 100 : null, 1, "%");
+  pushMarker(markers, "interval", "작업효율", (nowDefense.intervalMul - 1) * 100, nextDefense ? (nextDefense.intervalMul - 1) * 100 : null, 1, "%");
   pushMarker(markers, "reach", "사거리", nowDefense.reachAdd, nextDefense ? nextDefense.reachAdd : null, 2);
   pushMarker(markers, "boss", "보스피해", (nowDefense.bossMul - 1) * 100, nextDefense ? (nextDefense.bossMul - 1) * 100 : null, 1, "%");
   pushMarker(markers, "fieldSlow", "둔화", nowDefense.slowAdd * 100, nextDefense ? nextDefense.slowAdd * 100 : null, 1, "%");

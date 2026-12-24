@@ -32,6 +32,7 @@ export function defenseScore(input: DefenseScoreInput) {
 export type RankedPlayer = {
   userId: string;
   nickname: string;
+  profileImage?: string | null;
   totalScore: number;
   bestScore: number;
   bestWaves: number;
@@ -41,8 +42,8 @@ export type RankedPlayer = {
 
 export function rankPlayers(players: RankedPlayer[]) {
   return [...players].sort((a, b) => {
-    if (b.totalScore !== a.totalScore) return b.totalScore - a.totalScore;
     if (b.bestScore !== a.bestScore) return b.bestScore - a.bestScore;
+    if (b.bestWaves !== a.bestWaves) return b.bestWaves - a.bestWaves;
     return a.nickname.localeCompare(b.nickname, "ko");
   });
 }

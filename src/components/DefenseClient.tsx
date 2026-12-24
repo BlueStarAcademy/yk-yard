@@ -13,6 +13,7 @@ import {
   type DefenseDifficulty,
   CALL_BOSSES,
   CALL_BOSS_REWARDS,
+  DEFENSE_SHOT_MS,
   callBossRewardLabel,
   FIELD_BUFFS,
   LEVEL_NAMES,
@@ -20,14 +21,14 @@ import {
   defenseGradeClass,
   REPLACE_COST,
   STRENGTHEN_MAX,
-  activeFieldBuffSummary,
   roleOf,
   sellRefund,
   strengthenCost,
   summonCost,
   upgradeCost,
-  waveMatchupHint,
   WORK_META,
+  waveKinds,
+  isBossWave,
   applyDefenseAction,
   createDefenseBattle,
   defenseBackgroundOf,
@@ -38,9 +39,11 @@ import {
   stepDefense,
   type DefenseAction,
   type DefenseBattle,
+  type DefenseFailGuide,
   type DefenseLoadout,
   type DefenseMachine,
   type FieldBuffId,
+  defenseFailGuide,
 } from "@/src/lib/defense";
 
 const SLOT_HINT = "빈 칸은 소환, 배치된 중장비는 강화·판매·교체하세요";
@@ -79,6 +82,7 @@ type FinishResult = {
   unlockedNext?: DefenseDifficulty | null;
   score?: number;
   rewardLabel?: string;
+  gearNames?: string[];
   refundedTicket?: boolean;
   error?: string;
 };
@@ -159,6 +163,77 @@ function placeSlotBubble(
   };
 }
 
+type WorkFx = {
+  key: string;
+  id: number;
+  progress: number;
+  lane: number;
+  damage: number;
+  showAt: number;
+  until: number;
+  kill: boolean;
+};
+
+const SHOT_ART: Record<string, string> = {
+  yanmar: "/images/gear/bucket-normal.webp",
+  gehl: "/images/gear/bucket-normal.webp",
+  hamm: "/images/gear/drum-normal.webp",
+  manitou: "/images/gear/fork-normal.webp",
+  johndeere: "/images/gear/blade-normal.webp",
+  wirtgen: "/images/gear/blade-normal.webp",
+  voegle: "/images/gear/blade-normal.webp",
+  kleemann: "/images/gear/drum-normal.webp",
+};
+
+function workLane(work: { id: number; boss: boolean }) {
+  return work.boss ? 0 : ((work.id % 3) - 1) * 1.6;
+}
+
+function noteWorkHits(
+  battle: DefenseBattle,
+  seen: Map<number, { hp: number; progress: number; lane: number }>,
+  fx: WorkFx[],
+) {
+  const live = new Set<number>();
+  for (const work of battle.works) {
+    live.add(work.id);
+    const lane = workLane(work);
+    const prev = seen.get(work.id);
+    if (prev && work.hp < prev.hp - 0.05) {
+      fx.push({
+        key: `${work.id}-${battle.timeMs}-${fx.length}`,
+        id: work.id,
+        progress: work.progress,
+        lane,
+        damage: Math.max(1, Math.round(prev.hp - work.hp)),
+        showAt: battle.timeMs + DEFENSE_SHOT_MS,
+        until: battle.timeMs + DEFENSE_SHOT_MS + 460,
+        kill: false,
+      });
+    }
+    seen.set(work.id, { hp: work.hp, progress: work.progress, lane });
+  }
+  for (const [id, prev] of seen) {
+    if (live.has(id)) continue;
+    if (prev.progress < 98 && prev.hp > 0) {
+      fx.push({
+        key: `kill-${id}-${battle.timeMs}`,
+        id,
+        progress: prev.progress,
+        lane: prev.lane,
+        damage: Math.max(1, Math.round(prev.hp)),
+        showAt: battle.timeMs + DEFENSE_SHOT_MS,
+        until: battle.timeMs + DEFENSE_SHOT_MS + 520,
+        kill: true,
+      });
+    }
+    seen.delete(id);
+  }
+  for (let index = fx.length - 1; index >= 0; index -= 1) {
+    if (fx[index].until <= battle.timeMs) fx.splice(index, 1);
+  }
+}
+
 function snapshot(battle: DefenseBattle): DefenseBattle {
   return {
     ...battle,
@@ -168,6 +243,7 @@ function snapshot(battle: DefenseBattle): DefenseBattle {
     works: battle.works.map((work) => ({ ...work })),
     catalog: battle.catalog.map((machine) => ({ ...machine })),
     units: battle.units.map((unit) => ({ ...unit })),
+    shots: battle.shots.map((shot) => ({ ...shot })),
     backgroundId: battle.backgroundId,
     roadId: battle.roadId,
   };
@@ -178,13 +254,11 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
   const [loadout, setLoadout] = useState<DefenseLoadout | null>(null);
   const [battle, setBattle] = useState<DefenseBattle | null>(null);
   const [result, setResult] = useState<FinishResult | null>(null);
+  const [failGuide, setFailGuide] = useState<DefenseFailGuide | null>(null);
   const [leaveConfirm, setLeaveConfirm] = useState(false);
   const [error, setError] = useState("");
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
   const [selectedBrandId, setSelectedBrandId] = useState<string | null>(null);
-  const [dragFrom, setDragFrom] = useState<number | null>(null);
-  const [dragMoved, setDragMoved] = useState(false);
-  const [dragPoint, setDragPoint] = useState<{ x: number; y: number } | null>(null);
   const [buffMenuOpen, setBuffMenuOpen] = useState(false);
   const [bossMenuOpen, setBossMenuOpen] = useState(false);
   const [speed, setSpeed] = useState(1);
@@ -201,26 +275,8 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
   const finishing = useRef(false);
   const started = useRef(false);
   const startingRef = useRef(false);
-  const skipClick = useRef(false);
-  const dragFromRef = useRef<number | null>(null);
-  const dragOriginRef = useRef<{ x: number; y: number } | null>(null);
-  const dragMovedRef = useRef(false);
-
-  function clearDrag() {
-    dragFromRef.current = null;
-    dragOriginRef.current = null;
-    dragMovedRef.current = false;
-    setDragFrom(null);
-    setDragMoved(false);
-    setDragPoint(null);
-  }
-
-  function pointInField(clientX: number, clientY: number) {
-    const field = fieldRef.current;
-    if (!field) return null;
-    const rect = field.getBoundingClientRect();
-    return { x: clientX - rect.left, y: clientY - rect.top };
-  }
+  const workSeen = useRef(new Map<number, { hp: number; progress: number; lane: number }>());
+  const workFx = useRef<WorkFx[]>([]);
 
   useEffect(() => {
     if (started.current) return;
@@ -281,6 +337,8 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
     sessionId.current = data.sessionId;
     window.sessionStorage.setItem("yk-defense-session", data.sessionId);
     const next = createDefenseBattle(data.loadout);
+    workSeen.current.clear();
+    workFx.current = [];
     battleRef.current = next;
     setLoadout(data.loadout);
     setBattle(snapshot(next));
@@ -292,6 +350,12 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
   const finishBattle = useCallback(async (navigate = false, abandon = false) => {
     if (!sessionId.current || finishing.current) return;
     finishing.current = true;
+    const ended = battleRef.current;
+    if (!abandon && ended && ended.done && !ended.success) {
+      setFailGuide(defenseFailGuide(ended));
+    } else {
+      setFailGuide(null);
+    }
     const res = await fetch("/api/defense/finish", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -325,6 +389,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
         stepDefense(current, 50);
         acc -= 50;
       }
+      noteWorkHits(current, workSeen.current, workFx.current);
       setBattle(snapshot(current));
       if (current.done) {
         void finishBattle();
@@ -604,8 +669,6 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
     return () => document.removeEventListener("pointerdown", onPointerDown, true);
   }, [selectedSlot, result]);
 
-  const dragUnit =
-    dragFrom != null ? (battle?.units.find((unit) => unit.slot === dragFrom) ?? null) : null;
   const countdownSec =
     battle?.wavePhase === "countdown"
       ? Math.max(0, Math.ceil(((battle.waveStartsAt ?? 0) - (battle.timeMs ?? 0)) / 1000))
@@ -616,51 +679,69 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
       battle.timeMs < battle.waveAnnounceUntil &&
       !result,
   );
-  const activeBuffs = battle ? activeFieldBuffSummary(battle.buffs) : [];
-
   return (
     <main
       className="yk-defense-screen"
+      data-hint={hint}
       style={{
         backgroundImage: `linear-gradient(180deg, rgba(46, 150, 220, 0.2), rgba(70, 140, 60, 0.08)), url("${mapBackground.src}")`,
       }}
     >
       <div className="yk-defense-top">
-        <div className="yk-hud px-3 py-2">
-          <p className="text-xs font-black text-[var(--yk-red)]">
-            YK건기 긴급 현장
-            {` · ${difficultyMeta(
-              loadout?.difficulty && isDefenseDifficulty(loadout.difficulty)
-                ? loadout.difficulty
-                : difficulty,
-            ).name}`}
-          </p>
-          <h1 className="text-base font-black leading-tight">
-            웨이브 {battle?.wave ?? 1}/{DEFENSE_WAVES}
-            {battle?.waveThemeLabel ? ` · ${battle.waveThemeLabel}` : ""}
-          </h1>
-          <p className="text-[11px] font-bold leading-snug text-slate-700">
-            {waveMatchupHint(battle?.wave ?? 1)}
-          </p>
-          <p className="text-xs font-bold leading-snug">
-            배치 {battle?.units.length ?? 0}/{SLOT_COUNT}
-            {activeBuffs.length
-              ? ` · ${activeBuffs.map((buff) => `${buff.name} ${buff.level}`).join(" · ")}`
-              : " · 현장 버프 없음"}
-          </p>
-          <p className="mt-0.5 min-h-4 text-xs font-black text-[var(--yk-blue)]">
-            {waveStarting
-              ? `웨이브 ${battle?.wave} 시작!`
-              : battle?.works.some((work) => work.called)
-                ? `소환 보스 · ${battle.works.find((work) => work.called)?.name}`
-                : "\u00a0"}
-          </p>
+        <div className="yk-defense-wavebar">
+          <div className="yk-defense-wavebar-main">
+            <p className="yk-defense-wavebar-kicker">
+              긴급 현장
+              <span>
+                {difficultyMeta(
+                  loadout?.difficulty && isDefenseDifficulty(loadout.difficulty)
+                    ? loadout.difficulty
+                    : difficulty,
+                ).name}
+              </span>
+            </p>
+            <h1>
+              WAVE <b>{battle?.wave ?? 1}</b>
+              <small>/{DEFENSE_WAVES}</small>
+            </h1>
+            <div className="yk-defense-wavebar-meta">
+              {battle?.waveThemeLabel ? <span>{battle.waveThemeLabel}</span> : null}
+              <span>
+                배치 {battle?.units.length ?? 0}/{SLOT_COUNT}
+              </span>
+            </div>
+          </div>
+          {battle?.wavePhase === "countdown" && !result ? (
+            <div className="yk-defense-wavebar-count" aria-live="polite">
+              <small>준비</small>
+              <strong>{countdownSec}</strong>
+            </div>
+          ) : waveStarting ? (
+            <div className="yk-defense-wavebar-count is-go" aria-live="polite">
+              <small>시작</small>
+              <strong>GO</strong>
+            </div>
+          ) : battle?.works.some((work) => work.called) ? (
+            <div className="yk-defense-wavebar-count is-boss" aria-live="polite">
+              <small>보스</small>
+              <strong>{battle.works.find((work) => work.called)?.name}</strong>
+            </div>
+          ) : null}
         </div>
         {battle?.wavePhase === "countdown" && !result ? (
-          <div className="yk-defense-prep" aria-live="polite">
-            <p className="yk-defense-prep-label">준비 · 배치·강화</p>
-            <p className="yk-defense-prep-count">{countdownSec}</p>
-            <p className="yk-defense-prep-sub">다음 웨이브까지</p>
+          <div className="yk-defense-nextwave" aria-live="polite">
+            <small>
+              다음 웨이브 일거리
+              <b>{battle.wave}</b>
+            </small>
+            <div>
+              {waveKinds(battle.wave).map((kind) => (
+                <span key={kind} className={`is-${kind}`}>
+                  {WORK_META[kind].name}
+                </span>
+              ))}
+              {isBossWave(battle.wave) ? <span className="is-boss">보스</span> : null}
+            </div>
           </div>
         ) : null}
       </div>
@@ -721,10 +802,14 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
         {battle?.works.map((work) => {
           const lane = work.boss ? 0 : ((work.id % 3) - 1) * 1.6;
           const point = pointOnPath(work.progress, lane, roadId);
+          const hits = workFx.current.filter(
+            (fx) => fx.id === work.id && !fx.kill && fx.showAt <= battle.timeMs && fx.until > battle.timeMs,
+          );
+          const slowed = battle.timeMs < work.slowUntil;
           return (
             <div
               key={work.id}
-              className={`yk-defense-work${work.boss ? " is-boss" : ""} is-${work.kind}`}
+              className={`yk-defense-work${work.boss ? " is-boss" : ""} is-${work.kind}${hits.length ? " is-hit" : ""}${slowed ? " is-slow" : ""}`}
               style={{
                 left: `${point.x}%`,
                 top: `${Math.max(4, Math.min(96, point.y))}%`,
@@ -735,90 +820,80 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
                 <span style={{ width: `${Math.max(0, Math.min(100, (work.hp / work.maxHp) * 100))}%` }} />
               </span>
               <DefenseWorkSprite kind={work.kind} boss={work.boss} />
+              {hits.length ? <span className="yk-defense-hitburst" aria-hidden="true" /> : null}
+              {hits.slice(-2).map((fx) => (
+                <span key={fx.key} className="yk-defense-dmg">
+                  -{fx.damage}
+                </span>
+              ))}
               <span className="yk-defense-work-name">{work.boss ? work.name : WORK_META[work.kind].name}</span>
             </div>
+          );
+        })}
+        {battle
+          ? workFx.current
+              .filter((fx) => fx.kill && fx.showAt <= battle.timeMs && fx.until > battle.timeMs)
+              .map((fx) => {
+                const point = pointOnPath(fx.progress, fx.lane, roadId);
+                return (
+                  <div
+                    key={fx.key}
+                    className="yk-defense-kill"
+                    style={{
+                      left: `${point.x}%`,
+                      top: `${Math.max(4, Math.min(96, point.y))}%`,
+                    }}
+                    aria-hidden="true"
+                  >
+                    <span className="yk-defense-dmg">-{fx.damage}</span>
+                  </div>
+                );
+              })
+          : null}
+        {battle?.shots.map((shot) => {
+          const slot = mapSlots.find((item) => item.id === shot.slot);
+          if (!slot) return null;
+          const live = battle.works.find((work) => work.id === shot.workId);
+          const lane = workLane({ id: shot.workId, boss: shot.boss });
+          const target = pointOnPath(live?.progress ?? shot.progress, lane, roadId);
+          const t = Math.max(0, Math.min(1, (battle.timeMs - shot.atMs) / DEFENSE_SHOT_MS));
+          const x = slot.x + (target.x - slot.x) * t;
+          const y = slot.y + (target.y - slot.y) * t - Math.sin(t * Math.PI) * 8;
+          const angle = (Math.atan2(target.y - slot.y, target.x - slot.x) * 180) / Math.PI;
+          return (
+            <span
+              key={shot.id}
+              className={`yk-defense-shot is-${shot.brandId}${shot.slow ? " is-slow" : ""}`}
+              style={{
+                left: `${x}%`,
+                top: `${y}%`,
+                transform: `translate(-50%, -50%) rotate(${angle}deg)`,
+              }}
+              aria-hidden="true"
+            >
+              <img src={SHOT_ART[shot.brandId] ?? SHOT_ART.yanmar} alt="" />
+            </span>
           );
         })}
         {!result && battle
           ? mapSlots.map((slot) => {
               const occupant = battle?.units.find((unit) => unit.slot === slot.id);
-              const draggingHere = dragFrom === slot.id && dragMoved;
               return (
                 <button
                   key={slot.id}
                   type="button"
                   className={`yk-defense-slot${occupant ? ` is-filled ${defenseGradeClass(occupant.level)}` : ""}${
-                    selectedSlot === slot.id && !dragMoved ? " is-selected" : ""
-                  }${draggingHere ? " is-dragging" : ""}`}
+                    selectedSlot === slot.id ? " is-selected" : ""
+                  }`}
                   data-slot={slot.id}
                   style={{ left: `${slot.x}%`, top: `${slot.y}%` }}
-                  onPointerDown={(event) => {
-                    event.preventDefault();
-                    event.currentTarget.setPointerCapture(event.pointerId);
-                    dragFromRef.current = occupant ? slot.id : null;
-                    dragOriginRef.current = { x: event.clientX, y: event.clientY };
-                    dragMovedRef.current = false;
-                    if (occupant) {
-                      setDragFrom(slot.id);
-                      setDragMoved(false);
-                      setDragPoint(pointInField(event.clientX, event.clientY));
-                      closeSlotMenu();
-                    }
-                  }}
-                  onPointerMove={(event) => {
-                    if (dragFromRef.current == null) return;
-                    const origin = dragOriginRef.current;
-                    const point = pointInField(event.clientX, event.clientY);
-                    if (point) setDragPoint(point);
-                    if (
-                      origin &&
-                      !dragMovedRef.current &&
-                      Math.hypot(event.clientX - origin.x, event.clientY - origin.y) >= 8
-                    ) {
-                      dragMovedRef.current = true;
-                      setDragMoved(true);
-                      setHint("배치한 중장비는 옮길 수 없습니다 · 강화로 레벨을 올리세요");
-                    }
-                  }}
-                  onPointerCancel={() => {
-                    clearDrag();
-                  }}
-                  onPointerUp={(event) => {
-                    skipClick.current = true;
-                    const from = dragFromRef.current;
-                    const moved = dragMovedRef.current;
-                    const hit = document.elementFromPoint(event.clientX, event.clientY);
-                    const target = hit instanceof Element ? hit.closest("[data-slot]") : null;
-                    const to = target ? Number(target.getAttribute("data-slot")) : slot.id;
-                    clearDrag();
-                    if (moved && from != null && Number.isInteger(to) && from !== to) {
-                      tapSlot(from);
-                      setHint("배치한 중장비는 옮길 수 없습니다 · 강화로 레벨을 올리세요");
-                      window.setTimeout(() => {
-                        skipClick.current = false;
-                      }, 400);
-                      return;
-                    }
-                    tapSlot(from ?? slot.id);
-                    window.setTimeout(() => {
-                      skipClick.current = false;
-                    }, 400);
-                  }}
-                  onClick={() => {
-                    if (skipClick.current) {
-                      skipClick.current = false;
-                      return;
-                    }
-                    tapSlot(slot.id);
-                  }}
+                  onClick={() => tapSlot(slot.id)}
                 >
-                  {occupant && !draggingHere ? (
+                  {occupant ? (
                     <>
                       <DefenseUnitSprite brandId={occupant.brandId} />
                       <span className="yk-defense-unit-lv">{occupant.level}</span>
                     </>
-                  ) : occupant && draggingHere ? (
-                    ""
                   ) : (
                     slot.id + 1
                   )}
@@ -826,17 +901,6 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
               );
             })
           : null}
-
-        {dragUnit && dragMoved && dragPoint ? (
-          <div
-            className={`yk-defense-drag-ghost ${defenseGradeClass(dragUnit.level)}`}
-            style={{ left: dragPoint.x, top: dragPoint.y }}
-            aria-hidden="true"
-          >
-            <DefenseUnitSprite brandId={dragUnit.brandId} />
-            <span className="yk-defense-unit-lv">{dragUnit.level}</span>
-          </div>
-        ) : null}
 
         {selectedSlotPos && !result && typeof document !== "undefined"
           ? createPortal(
@@ -865,14 +929,24 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
             aria-label={`${selectedSlot! + 1}번 슬롯 메뉴`}
             onPointerDown={(event) => event.stopPropagation()}
           >
-            <button
-              type="button"
-              className="yk-defense-bubble-close"
-              aria-label="닫기"
-              onClick={closeSlotMenu}
-            >
-              ×
-            </button>
+            <div className="yk-defense-bubble-head">
+              <div>
+                <p className="yk-defense-bubble-kicker">{selectedSlot! + 1}번 슬롯</p>
+                <h2>
+                  {selectedUnit
+                    ? `${selectedUnit.brandKo} · ${LEVEL_NAMES[selectedUnit.level]}`
+                    : "중장비 소환"}
+                </h2>
+              </div>
+              <button
+                type="button"
+                className="yk-defense-bubble-close"
+                aria-label="닫기"
+                onClick={closeSlotMenu}
+              >
+                ×
+              </button>
+            </div>
             {selectedEmpty ? (
             <div className="yk-defense-inv" aria-label="소환 중장비 인벤토리">
               {catalog.map((machine) => {
@@ -912,21 +986,21 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
             >
               {selectedUnit && selectedCatalog ? (
                 <>
-                  <p className="yk-defense-info-title">
-                    {selectedUnit.brandKo} · {LEVEL_NAMES[selectedUnit.level]} · {selectedSlot! + 1}
-                    번
-                  </p>
-                  <p className="yk-defense-info-body">
-                    {machineRole(selectedCatalog).title} · {machineRole(selectedCatalog).detail}
-                    {selectedCatalog.owned === false ? " · 기지 미보유 · 부품 1레벨" : ""}
-                  </p>
-                  <p className="yk-defense-info-body">
-                    {selectedUnit.skill} · {roleOf(selectedCatalog.brandId).trait}
-                  </p>
+                  <div className="yk-defense-bubble-unit">
+                    <DefenseUnitSprite brandId={selectedUnit.brandId} flat />
+                    <div>
+                      <p className="yk-defense-info-title">{machineRole(selectedCatalog).title}</p>
+                      <p className="yk-defense-info-body">{machineRole(selectedCatalog).detail}</p>
+                      <p className="yk-defense-info-body">
+                        {selectedUnit.skill} · {roleOf(selectedCatalog.brandId).trait}
+                        {selectedCatalog.owned === false ? " · 기지 미보유" : ""}
+                      </p>
+                    </div>
+                  </div>
                   {selectedStats ? (
                     <div className="yk-defense-stats">
                       <p className="yk-defense-stat">
-                        <span>공격</span>
+                        <span>작업능력</span>
                         <strong>
                           {selectedStats.power}
                           {nextStats ? ` → ${nextStats.power}` : ""}
@@ -940,40 +1014,52 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
                         </strong>
                       </p>
                       <p className="yk-defense-stat">
-                        <span>주기</span>
+                        <span>작업효율</span>
                         <strong>
                           {formatInterval(selectedStats.intervalMs)}
                           {nextStats ? ` → ${formatInterval(nextStats.intervalMs)}` : ""}
                         </strong>
                       </p>
-                      <p className="yk-defense-stat-note">
-                        {nextStats
-                          ? `${LEVEL_NAMES[selectedUnit.level + 1]} 강화 시 능력치`
-                          : "최대 강화"}
-                      </p>
                     </div>
                   ) : null}
+                  <p className="yk-defense-stat-note">
+                    {nextStats
+                      ? `${LEVEL_NAMES[selectedUnit.level + 1]} 강화 시 능력치`
+                      : "최대 강화"}
+                  </p>
                 </>
               ) : inventoryFocus ? (
                 <>
-                  <p className="yk-defense-info-title">
-                    {inventoryFocus.brandKo} · {inventoryFocus.category}
-                    {selectedEmpty ? ` → ${selectedSlot! + 1}번 소환` : ""}
-                  </p>
-                  <p className="yk-defense-info-body">
-                    {machineRole(inventoryFocus).title} · {machineRole(inventoryFocus).detail}
-                    {inventoryFocus.owned === false ? " · 기지 미보유 · 부품 1레벨" : ""}
-                  </p>
-                  <p className="yk-defense-info-body">
-                    소환 {inventoryFocus.cost} 중장비코인 · {inventoryFocus.skill} ·{" "}
-                    {roleOf(inventoryFocus.brandId).trait}
-                  </p>
+                  <div className="yk-defense-bubble-unit">
+                    <DefenseUnitSprite brandId={inventoryFocus.brandId} flat />
+                    <div>
+                      <p className="yk-defense-info-title">
+                        {inventoryFocus.brandKo} · {inventoryFocus.category}
+                      </p>
+                      <p className="yk-defense-info-body">{machineRole(inventoryFocus).detail}</p>
+                      <p className="yk-defense-info-body">
+                        {inventoryFocus.skill} · {roleOf(inventoryFocus.brandId).trait}
+                        {inventoryFocus.owned === false ? " · 기지 미보유" : ""}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="yk-defense-stats">
+                    <p className="yk-defense-stat">
+                      <span>작업능력</span>
+                      <strong>{unitLevelStats(inventoryFocus, 1).power}</strong>
+                    </p>
+                    <p className="yk-defense-stat">
+                      <span>사거리</span>
+                      <strong>{unitLevelStats(inventoryFocus, 1).reach.toFixed(1)}</strong>
+                    </p>
+                    <p className="yk-defense-stat">
+                      <span>작업효율</span>
+                      <strong>{formatInterval(unitLevelStats(inventoryFocus, 1).intervalMs)}</strong>
+                    </p>
+                  </div>
                 </>
               ) : (
-                <>
-                  <p className="yk-defense-info-title">중장비를 선택하세요</p>
-                  <p className="yk-defense-info-body">인벤토리에서 고른 뒤 소환할 수 있습니다</p>
-                </>
+                <p className="yk-defense-bubble-pick">위에서 중장비를 고르면 능력치가 나옵니다</p>
               )}
             </div>
 
@@ -986,6 +1072,12 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
                   onClick={summonSelected}
                 >
                   소환
+                  {inventoryFocus ? (
+                    <>
+                      {" "}
+                      <GameIcon id="heavyCoin" size={14} /> {inventoryFocus.cost}
+                    </>
+                  ) : null}
                 </button>
               ) : null}
               {selectedUnit ? (
@@ -1061,17 +1153,15 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
         <div className="yk-defense-row">
           <button
             type="button"
-            className={`yk-btn text-xs${buffMenuOpen ? " is-active" : ""}`}
+            className={`yk-defense-cmd${buffMenuOpen ? " is-on" : ""}`}
             disabled={!battle}
             onClick={() => setBuffMenuOpen((open) => !open)}
           >
             강화
-            <br />
-            현장 버프
           </button>
           <button
             type="button"
-            className="yk-btn text-xs"
+            className="yk-defense-cmd"
             disabled={!battle}
             onClick={() => {
               const next = speed >= DEFENSE_MAX_SPEED ? 1 : speed + 1;
@@ -1080,30 +1170,29 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
               setHint(`배속 x${next}`);
             }}
           >
-            배속
-            <br />
-            x{speed}
+            배속 x{speed}
           </button>
           <button
             type="button"
-            className="yk-btn yk-btn-red text-xs"
+            className="yk-defense-cmd is-boss"
             disabled={!battle}
             onClick={() => {
               setBuffMenuOpen(false);
               setBossMenuOpen(true);
             }}
           >
-            보스 소환
-            <br />
-            {(battle?.calledCleared ?? 0) >= CALL_BOSSES.length
-              ? "완료"
-              : (battle?.nextCallAt ?? 0) > (battle?.timeMs ?? 0)
-                ? `${Math.ceil(((battle?.nextCallAt ?? 0) - (battle?.timeMs ?? 0)) / 1000)}초`
-                : `${(battle?.calledCleared ?? 0) + 1}번`}
+            보스
+            <small>
+              {(battle?.calledCleared ?? 0) >= CALL_BOSSES.length
+                ? "완료"
+                : (battle?.nextCallAt ?? 0) > (battle?.timeMs ?? 0)
+                  ? `${Math.ceil(((battle?.nextCallAt ?? 0) - (battle?.timeMs ?? 0)) / 1000)}초`
+                  : `${(battle?.calledCleared ?? 0) + 1}번`}
+            </small>
           </button>
           <button
             type="button"
-            className="yk-btn text-xs"
+            className="yk-defense-cmd is-leave"
             onClick={() => {
               if (!sessionId.current && !battle) {
                 router.replace("/yard");
@@ -1115,8 +1204,6 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
             나가기
           </button>
         </div>
-
-        <p className="yk-defense-hint">{hint}</p>
       </div>
 
       {bossMenuOpen && battle && !result ? (
@@ -1278,7 +1365,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
       ) : null}
 
       {error && !battle && !result ? (
-        <div className="absolute inset-0 z-30 grid place-items-center bg-black/45 p-4">
+        <div className="yk-defense-modal">
           <div className="yk-panel w-full px-5 py-5">
             <h2 className="text-2xl font-black">출동 실패</h2>
             <p className="mt-2 text-sm">{error}</p>
@@ -1290,7 +1377,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
       ) : null}
 
       {leaveConfirm && !result ? (
-        <div className="absolute inset-0 z-40 grid place-items-center bg-black/45 p-4">
+        <div className="yk-defense-modal">
           <div className="yk-panel w-full px-5 py-5" role="dialog" aria-modal="true" aria-labelledby="yk-leave-title">
             <p className="text-xs font-black text-[var(--yk-red)]">YK건기 긴급 현장</p>
             <h2 id="yk-leave-title" className="text-xl font-black">
@@ -1319,21 +1406,50 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
       ) : null}
 
       {result ? (
-        <div className="absolute inset-0 z-30 grid place-items-center bg-black/45 p-4">
+        <div className="yk-defense-modal">
           <div className="yk-panel w-full px-5 py-5">
             <p className="text-xs font-black text-[var(--yk-red)]">YK건기 긴급 현장</p>
             <h2 className="text-2xl font-black">{result.success ? "긴급현장 성공" : "긴급현장 종료"}</h2>
             <p className="mt-2 text-sm">
               {result.difficulty ? `${difficultyMeta(result.difficulty).name} · ` : ""}
-              웨이브 {result.wavesCleared}/{DEFENSE_WAVES} · 사무소 {result.officeHp}
+              {failGuide && !result.success
+                ? `클리어 ${result.wavesCleared}/${DEFENSE_WAVES} · ${failGuide.wave}웨이브에서 실패`
+                : `웨이브 ${result.wavesCleared}/${DEFENSE_WAVES}`}
+              {" · "}사무소 {result.officeHp}
               {result.officeMax ? `/${result.officeMax}` : ""}
             </p>
             <p className="text-sm">보상 {result.rewardLabel ?? "없음"}</p>
+            {result.gearNames?.length ? (
+              <ul className="yk-defense-part-drops">
+                {result.gearNames.map((name, index) => (
+                  <li key={`${name}-${index}`}>{name}</li>
+                ))}
+              </ul>
+            ) : null}
             <p className="text-sm font-black">점수 {(result.score ?? 0).toLocaleString("ko-KR")}</p>
             {result.unlockedNext ? (
               <p className="text-sm font-black text-[var(--yk-blue)]">
                 {difficultyMeta(result.unlockedNext).name} 난이도가 열렸습니다
               </p>
+            ) : null}
+            {failGuide && !result.success ? (
+              <section className="yk-defense-fail-guide">
+                <p className="yk-defense-fail-kicker">{failGuide.wave}웨이브 · {failGuide.themeLabel}</p>
+                <h3>실패 지점</h3>
+                <p>{failGuide.cause}</p>
+                <h3>강해지는 방법</h3>
+                <ul>
+                  {failGuide.grow.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+                <h3>이 웨이브 클리어 방법</h3>
+                <ul>
+                  {failGuide.clear.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              </section>
             ) : null}
             {result.error ? <p className="text-sm">{result.error}</p> : null}
             <Link href="/ranking" className="yk-btn mt-3 flex items-center justify-center">

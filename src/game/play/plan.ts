@@ -7,22 +7,23 @@ export const PLAN_FARM = { w: 544, h: 966 } as const;
 
 export const PLAN_ART = {
   select: "/images/play/plan/jpg-0.webp",
-  scoopPlay: "/images/play/job-bg-load-dirt.webp?v=job1",
+  scoopPlay: "/images/play/job-bg-load-dirt.webp?v=casual1",
   scoopScreen: "/images/play/plan/jpg-1.webp",
-  puzzlePlay: "/images/play/job-bg-stack-steel.webp?v=job1",
-  farmPlay: "/images/play/job-bg-crush-gravel.webp?v=job1",
-  scoopMain: "/images/play/job-bg-load-dirt.webp?v=job1",
-  puzzleMain: "/images/play/job-bg-stack-steel.webp?v=job1",
-  farmMain: "/images/play/job-bg-crush-gravel.webp?v=job1",
-  brandField: "/images/play/job-bg-roll-grade.webp?v=job1",
-  compactField: "/images/play/job-bg-roll-grade.webp?v=job1",
-  millField: "/images/play/job-bg-mill-road.webp?v=job1",
-  paveField: "/images/play/job-bg-pave-asphalt.webp?v=job1",
-  haulField: "/images/play/job-bg-haul-rubble.webp?v=job1",
-  crushField: "/images/play/job-bg-crush-rock.webp?v=job1",
+  puzzlePlay: "/images/play/job-bg-stack-steel.webp?v=casual1",
+  farmPlay: "/images/play/job-bg-crush-gravel.webp?v=casual1",
+  scoopMain: "/images/play/job-bg-load-dirt.webp?v=casual1",
+  puzzleMain: "/images/play/job-bg-stack-steel.webp?v=casual1",
+  farmMain: "/images/play/job-bg-crush-gravel.webp?v=casual1",
+  brandField: "/images/play/job-bg-roll-grade.webp?v=casual1",
+  compactField: "/images/play/job-bg-roll-grade.webp?v=casual1",
+  millField: "/images/play/job-bg-mill-road.webp?v=casual1",
+  paveField: "/images/play/job-bg-pave-asphalt.webp?v=casual1",
+  haulField: "/images/play/job-bg-haul-rubble.webp?v=casual1",
+  crushField: "/images/play/job-bg-crush-rock.webp?v=casual1",
   scoopExcavator: "/images/play/plan/scoop-excavator.webp",
-  scoopTruck: "/images/play/plan/scoop-truck.webp",
+  scoopTruck: "/images/play/truck.webp?v=dump1",
   puzzleExcavator: "/images/play/plan/puzzle-excavator.webp",
+  puzzleManitou: "/images/play/plan/puzzle-manitou.webp",
   puzzleVan: "/images/play/plan/puzzle-van.webp",
   puzzleTractor: "/images/play/plan/puzzle-tractor.webp",
   puzzleRoller: "/images/play/plan/puzzle-roller.webp",
@@ -35,12 +36,12 @@ export const PLAN_ART = {
 } as const;
 
 export const SCOOP_LAYOUT = {
-  excavator: { x: 18, y: 430, w: 268, h: 200 },
-  truck: { x: 330, y: 498, w: 188, h: 114 },
+  excavator: { x: -22, y: 402, w: 318, h: 308 },
+  truck: { x: 258, y: 502, w: 226, h: 194 },
 } as const;
 
 export const FARM_LAYOUT = {
-  rig: { x: 169, y: 391, w: 204, h: 370 },
+  rig: { x: 176, y: 492, w: 192, h: 208 },
   hay: { x: 206, y: 318, w: 132, h: 69 },
   hayB: { x: 195, y: 241, w: 99, h: 88 },
   hayC: { x: 326, y: 241, w: 99, h: 88 },
@@ -50,15 +51,15 @@ export const FARM_LAYOUT = {
 } as const;
 
 export const PUZZLE_BOARD_PX = {
-  left: 34,
-  top: 294,
-  right: 446,
-  bottom: 719,
+  left: 22,
+  top: 322,
+  right: 442,
+  bottom: 742,
 } as const;
 
 export const PUZZLE_GRID4 = {
-  xs: [34, 142, 244, 348, 446],
-  ys: [294, 398, 513, 609, 719],
+  xs: [22, 127, 232, 337, 442],
+  ys: [322, 427, 532, 637, 742],
 } as const;
 
 export const JOB_MAIN_ART: Record<JobId, string> = {
@@ -108,30 +109,44 @@ export function puzzleEdges(size: number) {
   };
 }
 
+function puzzleAxis(edges: number[], index: number) {
+  if (index >= 0 && index < edges.length) return edges[index];
+  if (index < 0) {
+    const step = (edges[1] ?? edges[0]) - edges[0];
+    return edges[0] + step * index;
+  }
+  const last = edges.length - 1;
+  const step = edges[last] - (edges[last - 1] ?? edges[last]);
+  return edges[last] + step * (index - last);
+}
+
 export function puzzlePieceBox(piece: PuzzlePiece, size: number) {
   const { xs, ys } = puzzleEdges(size);
-  const x = xs[piece.x] ?? PUZZLE_BOARD_PX.left;
-  const y = ys[piece.y] ?? PUZZLE_BOARD_PX.top;
-  const x2 = piece.dir === "h" ? (xs[piece.x + piece.len] ?? PUZZLE_BOARD_PX.right) : (xs[piece.x + 1] ?? PUZZLE_BOARD_PX.right);
-  const y2 = piece.dir === "v" ? (ys[piece.y + piece.len] ?? PUZZLE_BOARD_PX.bottom) : (ys[piece.y + 1] ?? PUZZLE_BOARD_PX.bottom);
+  const x = puzzleAxis(xs, piece.x);
+  const y = puzzleAxis(ys, piece.y);
+  const x2 = piece.dir === "h" ? puzzleAxis(xs, piece.x + piece.len) : puzzleAxis(xs, piece.x + 1);
+  const y2 = piece.dir === "v" ? puzzleAxis(ys, piece.y + piece.len) : puzzleAxis(ys, piece.y + 1);
   return { x, y, w: x2 - x, h: y2 - y };
 }
 
-const PUZZLE_NATIVE_DIR: Record<string, "h" | "v"> = {
-  van: "h",
-  tractor: "v",
-  excavator: "h",
-  roller: "h",
-};
-
 export function puzzleSprite(piece: PuzzlePiece) {
-  if (piece.service || piece.id === "van") return { src: PLAN_ART.puzzleVan, native: "h" as const };
-  if (piece.id === "tractor" || piece.brandId === "johndeere") return { src: PLAN_ART.puzzleTractor, native: "v" as const };
-  if (piece.id === "excavator" || piece.brandId === "yanmar") return { src: PLAN_ART.puzzleExcavator, native: "h" as const };
-  if (piece.id === "roller" || piece.brandId === "hamm") return { src: PLAN_ART.puzzleRoller, native: "h" as const };
-  if (piece.dir === "v") return { src: PLAN_ART.puzzleTractor, native: "v" as const };
-  const fallback = piece.id.length % 2 === 0 ? PLAN_ART.puzzleExcavator : PLAN_ART.puzzleRoller;
-  return { src: fallback, native: PUZZLE_NATIVE_DIR[piece.id] ?? "h" };
+  return {
+    src: `/images/play/${piece.brandId}.webp`,
+    native: "h" as const,
+    label: puzzleLabel(piece),
+  };
+}
+
+export function puzzleLabel(piece: PuzzlePiece) {
+  if (piece.service || piece.brandId === "manitou") return "텔레핸들러";
+  if (piece.brandId === "yanmar") return "굴착기";
+  if (piece.brandId === "johndeere") return "트랙터";
+  if (piece.brandId === "hamm") return "롤러";
+  if (piece.brandId === "gehl") return "로더";
+  if (piece.brandId === "wirtgen") return "밀링";
+  if (piece.brandId === "voegle") return "페이버";
+  if (piece.brandId === "kleemann") return "크러셔";
+  return "장비";
 }
 
 export function scoopOrdinal(index: number) {

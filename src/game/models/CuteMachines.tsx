@@ -17,6 +17,9 @@ export function CuteMachine({
   turn = 0,
   turnRef,
   scale = 1,
+  scoopPhase,
+  scoopPhaseRef,
+  scoopFillRef,
 }: {
   brandId: string;
   driving?: boolean;
@@ -28,6 +31,9 @@ export function CuteMachine({
   turn?: number;
   turnRef?: NumRef;
   scale?: number;
+  scoopPhase?: "idle" | "dig" | "dump";
+  scoopPhaseRef?: MutableRefObject<"idle" | "dig" | "dump">;
+  scoopFillRef?: NumRef;
 }) {
   return (
     <Suspense fallback={null}>
@@ -42,6 +48,9 @@ export function CuteMachine({
         turn={turn}
         turnRef={turnRef}
         scale={scale}
+        scoopPhase={scoopPhase}
+        scoopPhaseRef={scoopPhaseRef}
+        scoopFillRef={scoopFillRef}
       />
     </Suspense>
   );

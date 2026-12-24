@@ -353,16 +353,23 @@ export const CALL_BOSSES = [
 ] as const;
 
 export const CALL_BOSS_REWARDS = [
-  { gold: 40, diamonds: 1 },
-  { gold: 58, diamonds: 2 },
-  { gold: 76, diamonds: 2 },
-  { gold: 98, diamonds: 3 },
-  { gold: 122, diamonds: 3 },
-  { gold: 150, diamonds: 4 },
+  { gold: 50, diamonds: 0 },
+  { gold: 0, diamonds: 50 },
+  { gold: 100, diamonds: 0 },
+  { gold: 0, diamonds: 75 },
+  { gold: 200, diamonds: 0 },
+  { gold: 0, diamonds: 100 },
 ] as const;
 
 export function callBossReward(index: number) {
   return CALL_BOSS_REWARDS[Math.max(0, Math.min(CALL_BOSS_REWARDS.length - 1, index))] ?? CALL_BOSS_REWARDS[0];
+}
+
+export function callBossRewardLabel(index: number) {
+  const reward = callBossReward(index);
+  if (reward.gold > 0) return `중장비코인 ${reward.gold}`;
+  if (reward.diamonds > 0) return `강화부품 ${reward.diamonds}`;
+  return "보상 없음";
 }
 
 const AFFINITY: Record<string, Record<WorkKind, number>> = {

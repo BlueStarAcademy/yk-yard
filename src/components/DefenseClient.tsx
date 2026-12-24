@@ -13,6 +13,7 @@ import {
   type DefenseDifficulty,
   CALL_BOSSES,
   CALL_BOSS_REWARDS,
+  callBossRewardLabel,
   FIELD_BUFFS,
   LEVEL_NAMES,
   MATCH_LEVEL_MAX,
@@ -510,7 +511,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
     setBossMenuOpen(false);
     setHint(
       reward
-        ? `${name} 소환 · 처치 보상 중장비코인 ${reward.gold} · 강화부품 ${reward.diamonds}`
+        ? `${name} 소환 · 처치 보상 ${callBossRewardLabel(current.calledCleared)}`
         : `${name} 소환`,
     );
   }
@@ -1172,8 +1173,16 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
                         {index + 1}번 · {name}
                       </p>
                       <p className="yk-defense-boss-reward">
-                        <GameIcon id="heavyCoin" size={14} /> {reward.gold}
-                        <GameIcon id="part" size={14} /> {reward.diamonds}
+                        {reward.gold > 0 ? (
+                          <>
+                            <GameIcon id="heavyCoin" size={14} /> 중장비코인 {reward.gold}
+                          </>
+                        ) : null}
+                        {reward.diamonds > 0 ? (
+                          <>
+                            <GameIcon id="part" size={14} /> 강화부품 {reward.diamonds}
+                          </>
+                        ) : null}
                       </p>
                     </div>
                     {canSummon ? (

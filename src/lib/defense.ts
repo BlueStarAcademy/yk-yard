@@ -352,6 +352,19 @@ export const CALL_BOSSES = [
   "준공반려 배수석",
 ] as const;
 
+export const CALL_BOSS_REWARDS = [
+  { gold: 40, diamonds: 1 },
+  { gold: 58, diamonds: 2 },
+  { gold: 76, diamonds: 2 },
+  { gold: 98, diamonds: 3 },
+  { gold: 122, diamonds: 3 },
+  { gold: 150, diamonds: 4 },
+] as const;
+
+export function callBossReward(index: number) {
+  return CALL_BOSS_REWARDS[Math.max(0, Math.min(CALL_BOSS_REWARDS.length - 1, index))] ?? CALL_BOSS_REWARDS[0];
+}
+
 const AFFINITY: Record<string, Record<WorkKind, number>> = {
   yanmar: { dirt: 2.15, rock: 0.95, steel: 0.52, pave: 0.62, rubble: 1.05 },
   hamm: { dirt: 0.72, rock: 0.62, steel: 0.58, pave: 1.18, rubble: 0.78 },
@@ -520,6 +533,7 @@ export type WorkItem = {
   name: string;
   boss: boolean;
   called: boolean;
+  callIndex: number;
   hp: number;
   maxHp: number;
   progress: number;
@@ -561,6 +575,7 @@ export type DefenseBattle = {
   queue: Array<{ kind: WorkKind; boss: boolean; name: string }>;
   nextCallAt: number;
   calledCount: number;
+  calledCleared: number;
   callName: string;
   nextSpawnAt: number;
   works: WorkItem[];
@@ -808,8 +823,9 @@ function waveQueue(wave: number, extraCount = 0) {
   );
 }
 
-export function nextCallBossName(calledCount: number) {
-  return CALL_BOSSES[Math.min(calledCount, CALL_BOSSES.length - 1)];
+export function nextCallBossName(calledCleared: number) {
+  if (calledCleared >= CALL_BOSSES.length) return "호출 보스 완료";
+  return CALL_BOSSES[calledCleared];
 }
 
 function nextRand(battle: DefenseBattle) {
@@ -854,6 +870,7 @@ export function createDefenseBattle(loadout: DefenseLoadout): DefenseBattle {
     queue: [],
     nextCallAt: 0,
     calledCount: 0,
+    calledCleared: 0,
     callName: nextCallBossName(0),
     nextSpawnAt: WAVE_COUNTDOWN_MS,
     works: [],
@@ -868,7 +885,10 @@ export function createDefenseBattle(loadout: DefenseLoadout): DefenseBattle {
   };
 }
 
-function spawnWork(battle: DefenseBattle, entry: { kind: WorkKind; boss: boolean; name: string; called?: boolean }) {
+function spawnWork(
+  battle: DefenseBattle,
+  entry: { kind: WorkKind; boss: boolean; name: string; called?: boolean; callIndex?: number },
+) {
   const wave = battle.wave;
   const diff = difficultyMeta(battle.difficulty);
   const pressure = wavePressure(wave);
@@ -895,6 +915,7 @@ function spawnWork(battle: DefenseBattle, entry: { kind: WorkKind; boss: boolean
     name: entry.name,
     boss: entry.boss,
     called,
+    callIndex: entry.callIndex ?? -1,
     hp: maxHp,
     maxHp,
     progress: 0,
@@ -926,11 +947,15 @@ function chooseWork(battle: DefenseBattle, unit: DefenseUnit) {
 
 function grantClear(battle: DefenseBattle, work: WorkItem) {
   battle.cleared += 1;
-  const base = work.called
-    ? 36 + battle.calledCount * 8
-    : work.boss
-      ? 28 + battle.wave
-      : 3 + Math.floor(battle.wave / 12);
+  if (work.called) {
+    const reward = callBossReward(work.callIndex);
+    battle.gold += reward.gold;
+    battle.diamonds += reward.diamonds;
+    battle.calledCleared = Math.max(battle.calledCleared, work.callIndex + 1);
+    battle.callName = nextCallBossName(battle.calledCleared);
+    return;
+  }
+  const base = work.boss ? 28 + battle.wave : 3 + Math.floor(battle.wave / 12);
   battle.gold += Math.max(1, Math.round(base * fieldGoldMul(battle)));
   if (work.boss) battle.diamonds += 2;
 }
@@ -988,16 +1013,19 @@ export function applyDefenseAction(battle: DefenseBattle, action: DefenseAction)
     return true;
   }
   if (action.type === "callBoss") {
+    if (battle.calledCleared >= CALL_BOSSES.length) return false;
     if (battle.timeMs < battle.nextCallAt) return false;
     if (battle.works.some((work) => work.called && work.hp > 0)) return false;
-    const name = nextCallBossName(battle.calledCount);
-    battle.calledCount += 1;
-    battle.callName = nextCallBossName(battle.calledCount);
+    const callIndex = battle.calledCleared;
+    const name = CALL_BOSSES[callIndex];
+    battle.calledCount = callIndex + 1;
+    battle.callName = name;
     battle.nextCallAt = battle.timeMs + BOSS_CALL_COOLDOWN_MS;
     spawnWork(battle, {
-      kind: KIND_CYCLE[battle.calledCount % KIND_CYCLE.length],
+      kind: KIND_CYCLE[callIndex % KIND_CYCLE.length],
       boss: true,
       called: true,
+      callIndex,
       name,
     });
     return true;

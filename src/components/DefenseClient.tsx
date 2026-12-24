@@ -11,6 +11,8 @@ import {
   difficultyMeta,
   isDefenseDifficulty,
   type DefenseDifficulty,
+  CALL_BOSSES,
+  CALL_BOSS_REWARDS,
   FIELD_BUFFS,
   LEVEL_NAMES,
   MATCH_LEVEL_MAX,
@@ -183,6 +185,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
   const [dragMoved, setDragMoved] = useState(false);
   const [dragPoint, setDragPoint] = useState<{ x: number; y: number } | null>(null);
   const [buffMenuOpen, setBuffMenuOpen] = useState(false);
+  const [bossMenuOpen, setBossMenuOpen] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [hint, setHint] = useState("입장하면 출동 티켓 1장을 사용합니다");
   const [lobby, setLobby] = useState<DefenseLobby | null>(null);
@@ -488,20 +491,28 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
     const current = battleRef.current;
     if (!current) return;
     const name = current.callName;
+    const reward = CALL_BOSS_REWARDS[current.calledCleared];
     if (!commit({ atMs: current.timeMs, type: "callBoss" })) {
       const wait = Math.max(
         0,
         Math.ceil(((battleRef.current?.nextCallAt ?? 0) - (battleRef.current?.timeMs ?? 0)) / 1000),
       );
       setHint(
-        current.works.some((work) => work.called)
-          ? "소환한 보스를 먼저 처리하세요"
-          : `보스 소환까지 ${Math.floor(wait / 60)}분 ${wait % 60}초`,
+        current.calledCleared >= CALL_BOSSES.length
+          ? "호출 보스 6명을 모두 처치했습니다"
+          : current.works.some((work) => work.called)
+            ? "소환한 보스를 먼저 처리하세요"
+            : `보스 소환까지 ${Math.floor(wait / 60)}분 ${wait % 60}초`,
       );
       setBattle(snapshot(current));
       return;
     }
-    setHint(`${name} 소환 · 처치하면 추가 중장비코인과 강화부품 · 다음 소환은 3분 뒤`);
+    setBossMenuOpen(false);
+    setHint(
+      reward
+        ? `${name} 소환 · 처치 보상 중장비코인 ${reward.gold} · 강화부품 ${reward.diamonds}`
+        : `${name} 소환`,
+    );
   }
 
   const roadId = battle?.roadId ?? loadout?.roadId ?? "normal-zigzag";
@@ -1072,12 +1083,22 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
             <br />
             x{speed}
           </button>
-          <button type="button" className="yk-btn yk-btn-red text-xs" onClick={callBoss}>
+          <button
+            type="button"
+            className="yk-btn yk-btn-red text-xs"
+            disabled={!battle}
+            onClick={() => {
+              setBuffMenuOpen(false);
+              setBossMenuOpen(true);
+            }}
+          >
             보스 소환
             <br />
-            {(battle?.nextCallAt ?? 0) > (battle?.timeMs ?? 0)
-              ? `${Math.ceil(((battle?.nextCallAt ?? 0) - (battle?.timeMs ?? 0)) / 1000)}초`
-              : battle?.callName ?? "3분마다"}
+            {(battle?.calledCleared ?? 0) >= CALL_BOSSES.length
+              ? "완료"
+              : (battle?.nextCallAt ?? 0) > (battle?.timeMs ?? 0)
+                ? `${Math.ceil(((battle?.nextCallAt ?? 0) - (battle?.timeMs ?? 0)) / 1000)}초`
+                : `${(battle?.calledCleared ?? 0) + 1}번`}
           </button>
           <button
             type="button"
@@ -1096,6 +1117,79 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
 
         <p className="yk-defense-hint">{hint}</p>
       </div>
+
+      {bossMenuOpen && battle && !result ? (
+        <div
+          className="yk-defense-modal"
+          role="presentation"
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => event.stopPropagation()}
+        >
+          <div
+            className="yk-panel yk-defense-buff-modal yk-defense-boss-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="호출 보스 목록"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="yk-defense-buff-head">
+              <p className="yk-defense-buff-title">호출 보스</p>
+              <button
+                type="button"
+                className="yk-defense-buff-close"
+                onClick={() => setBossMenuOpen(false)}
+              >
+                닫기
+              </button>
+            </div>
+            <p className="yk-defense-boss-lead">1번부터 6번까지 순서대로 처치합니다. 처치 보상은 보스마다 다릅니다.</p>
+            <div className="yk-defense-boss-list">
+              {CALL_BOSSES.map((name, index) => {
+                const reward = CALL_BOSS_REWARDS[index];
+                const cleared = index < battle.calledCleared;
+                const fighting = battle.works.some((work) => work.called && work.callIndex === index && work.hp > 0);
+                const current = index === battle.calledCleared;
+                const cooling = battle.nextCallAt > battle.timeMs;
+                const canSummon = current && !fighting && !cooling;
+                const state = cleared
+                  ? "처치"
+                  : fighting
+                    ? "전투 중"
+                    : current && cooling
+                      ? `${Math.ceil((battle.nextCallAt - battle.timeMs) / 1000)}초 뒤`
+                      : current
+                        ? "도전"
+                        : "잠금";
+                return (
+                  <div
+                    key={name}
+                    className={`yk-defense-boss-item${cleared ? " is-cleared" : ""}${current ? " is-current" : ""}${
+                      !cleared && !current ? " is-locked" : ""
+                    }`}
+                  >
+                    <div className="yk-defense-boss-copy">
+                      <p className="yk-defense-boss-name">
+                        {index + 1}번 · {name}
+                      </p>
+                      <p className="yk-defense-boss-reward">
+                        <GameIcon id="heavyCoin" size={14} /> {reward.gold}
+                        <GameIcon id="part" size={14} /> {reward.diamonds}
+                      </p>
+                    </div>
+                    {canSummon ? (
+                      <button type="button" className="yk-btn yk-btn-red text-xs" onClick={callBoss}>
+                        소환
+                      </button>
+                    ) : (
+                      <span className="yk-defense-boss-state">{state}</span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {buffMenuOpen && battle && !result ? (
         <div

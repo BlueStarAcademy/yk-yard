@@ -40,7 +40,7 @@ import {
   type FieldBuffId,
 } from "@/src/lib/defense";
 
-const SLOT_HINT = "슬롯을 눌러 소환·강화·판매·교체하세요";
+const SLOT_HINT = "빈 칸은 소환, 배치된 중장비는 강화·판매·교체하세요";
 
 function machineRole(machine: Pick<DefenseMachine, "brandId"> & Partial<DefenseMachine>) {
   const fallback = roleOf(machine.brandId);
@@ -49,6 +49,19 @@ function machineRole(machine: Pick<DefenseMachine, "brandId"> & Partial<DefenseM
     short: machine.roleShort ?? fallback.short,
     detail: machine.roleDetail ?? fallback.detail,
   };
+}
+
+function unitLevelStats(spec: DefenseMachine, level: number) {
+  const safe = Math.max(1, Math.trunc(level) || 1);
+  return {
+    power: Math.round(spec.power * (1 + (safe - 1) * 0.45)),
+    reach: spec.reach + (safe - 1) * 0.8,
+    intervalMs: Math.max(240, spec.intervalMs - (safe - 1) * 35),
+  };
+}
+
+function formatInterval(ms: number) {
+  return `${(ms / 1000).toFixed(2)}초`;
 }
 import { DefenseUnitSprite } from "@/src/components/DefenseUnitSprite";
 import { DefenseWorkSprite } from "@/src/components/DefenseWorkSprite";
@@ -348,7 +361,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
       setHint(`${occupant.brandKo} ${LEVEL_NAMES[occupant.level]} · ${role.title} · ${role.detail}`);
       return;
     }
-    setHint(`${slot + 1}번 칸 · 중장비를 고른 뒤 소환하세요`);
+    setHint(`${slot + 1}번 칸 · 중장비를 고른 뒤 소환 버튼을 누르세요`);
   }
 
   function closeSlotMenu() {
@@ -511,6 +524,12 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
       : null;
   const selectedSlotPos =
     selectedSlot != null ? mapSlots.find((slot) => slot.id === selectedSlot) : null;
+  const selectedStats =
+    selectedUnit && selectedCatalog ? unitLevelStats(selectedCatalog, selectedUnit.level) : null;
+  const nextStats =
+    selectedUnit && selectedCatalog && selectedUnit.level < MATCH_LEVEL_MAX
+      ? unitLevelStats(selectedCatalog, selectedUnit.level + 1)
+      : null;
 
   useLayoutEffect(() => {
     const field = fieldRef.current;
@@ -842,18 +861,19 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
             >
               ×
             </button>
+            {selectedEmpty ? (
             <div className="yk-defense-inv" aria-label="소환 중장비 인벤토리">
               {catalog.map((machine) => {
                 const price = machine.cost ?? summonCost(machine.brandId);
                 const gold = battle?.gold ?? 0;
-                const active = selectedBrandId === machine.brandId && !selectedUnit;
+                const active = selectedBrandId === machine.brandId;
                 const role = machineRole(machine);
                 return (
                   <button
                     key={machine.brandId}
                     type="button"
                     className={`yk-defense-inv-item is-grade-1${active ? " is-active" : ""}`}
-                    disabled={gold < price && selectedEmpty}
+                    disabled={gold < price}
                     onClick={() => {
                       setSelectedBrandId(machine.brandId);
                       setHint(
@@ -871,6 +891,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
                 );
               })}
             </div>
+            ) : null}
 
             <div
               className={`yk-defense-info ${
@@ -888,10 +909,38 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
                     {selectedCatalog.owned === false ? " · 기지 미보유 · 부품 1레벨" : ""}
                   </p>
                   <p className="yk-defense-info-body">
-                    공격 {Math.round(selectedCatalog.power + (selectedUnit.level - 1) * 2)} · 사거리{" "}
-                    {(selectedCatalog.reach + (selectedUnit.level - 1) * 0.8).toFixed(1)} ·{" "}
                     {selectedUnit.skill} · {roleOf(selectedCatalog.brandId).trait}
                   </p>
+                  {selectedStats ? (
+                    <div className="yk-defense-stats">
+                      <p className="yk-defense-stat">
+                        <span>공격</span>
+                        <strong>
+                          {selectedStats.power}
+                          {nextStats ? ` → ${nextStats.power}` : ""}
+                        </strong>
+                      </p>
+                      <p className="yk-defense-stat">
+                        <span>사거리</span>
+                        <strong>
+                          {selectedStats.reach.toFixed(1)}
+                          {nextStats ? ` → ${nextStats.reach.toFixed(1)}` : ""}
+                        </strong>
+                      </p>
+                      <p className="yk-defense-stat">
+                        <span>주기</span>
+                        <strong>
+                          {formatInterval(selectedStats.intervalMs)}
+                          {nextStats ? ` → ${formatInterval(nextStats.intervalMs)}` : ""}
+                        </strong>
+                      </p>
+                      <p className="yk-defense-stat-note">
+                        {nextStats
+                          ? `${LEVEL_NAMES[selectedUnit.level + 1]} 강화 시 능력치`
+                          : "최대 강화"}
+                      </p>
+                    </div>
+                  ) : null}
                 </>
               ) : inventoryFocus ? (
                 <>
@@ -916,53 +965,52 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
               )}
             </div>
 
-            <div className="yk-defense-row">
-              <button
-                type="button"
-                className="yk-btn yk-btn-red text-xs"
-                disabled={!selectedEmpty || !selectedBrandId}
-                onClick={summonSelected}
-              >
-                소환
-              </button>
-              <button
-                type="button"
-                className="yk-btn text-xs"
-                disabled={!selectedUnit || selectedUnit.level >= MATCH_LEVEL_MAX}
-                onClick={upgradeSelected}
-              >
-                강화
-                {selectedUnit && selectedUnit.level < MATCH_LEVEL_MAX ? (
-                  <>
-                    {" "}
-                    <GameIcon id="heavyCoin" size={14} /> {upgradeCost(selectedUnit.brandId, selectedUnit.level)}
-                  </>
-                ) : selectedUnit ? (
-                  " 최대"
-                ) : null}
-              </button>
-              <button
-                type="button"
-                className="yk-btn text-xs"
-                disabled={!selectedUnit}
-                onClick={sellSelected}
-              >
-                판매
-                {selectedUnit ? (
-                  <>
-                    {" "}
+            <div className={`yk-defense-row ${selectedUnit ? "is-unit" : "is-summon"}`}>
+              {selectedEmpty ? (
+                <button
+                  type="button"
+                  className="yk-btn yk-btn-red text-xs"
+                  disabled={!selectedBrandId}
+                  onClick={summonSelected}
+                >
+                  소환
+                </button>
+              ) : null}
+              {selectedUnit ? (
+                <>
+                  <button
+                    type="button"
+                    className="yk-btn text-xs"
+                    disabled={selectedUnit.level >= MATCH_LEVEL_MAX}
+                    onClick={upgradeSelected}
+                  >
+                    강화
+                    {selectedUnit.level < MATCH_LEVEL_MAX ? (
+                      <>
+                        {" "}
+                        <GameIcon id="heavyCoin" size={14} /> {upgradeCost(selectedUnit.brandId, selectedUnit.level)}
+                      </>
+                    ) : (
+                      " 최대"
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    className="yk-btn text-xs"
+                    onClick={sellSelected}
+                  >
+                    판매{" "}
                     <GameIcon id="heavyCoin" size={14} /> {sellRefund(selectedUnit.brandId, selectedUnit.level)}
-                  </>
-                ) : null}
-              </button>
-              <button
-                type="button"
-                className="yk-btn text-xs"
-                disabled={!selectedUnit}
-                onClick={replaceSelected}
-              >
-                교체 <GameIcon id="part" size={14} /> {REPLACE_COST}
-              </button>
+                  </button>
+                  <button
+                    type="button"
+                    className="yk-btn text-xs"
+                    onClick={replaceSelected}
+                  >
+                    교체 <GameIcon id="part" size={14} /> {REPLACE_COST}
+                  </button>
+                </>
+              ) : null}
             </div>
           </div>
           </div>,

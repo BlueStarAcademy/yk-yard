@@ -2374,11 +2374,48 @@ body:has(.yk-defense-bubble-layer) .yk-machine-stage {
   line-height: 1.25;
 }
 
+.yk-defense-stats {
+  display: grid;
+  gap: 2px;
+  margin-top: 4px;
+}
+
+.yk-defense-stat {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  font-size: 11px;
+  font-weight: 800;
+  color: #334155;
+}
+
+.yk-defense-stat strong {
+  color: #1f2937;
+  font-weight: 900;
+}
+
+.yk-defense-stat-note {
+  margin: 2px 0 0;
+  font-size: 10px;
+  font-weight: 800;
+  color: #9a3412;
+}
+
 .yk-defense-row {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 5px;
   flex: 0 0 auto;
+}
+
+.yk-defense-bubble .yk-defense-row.is-summon {
+  grid-template-columns: 1fr;
+}
+
+.yk-defense-bubble .yk-defense-row.is-unit {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .yk-defense-row .yk-btn {

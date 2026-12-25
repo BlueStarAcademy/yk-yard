@@ -786,8 +786,8 @@ export const YardCanvas = memo(function YardCanvas({
             cap={harvest.dirt.cap}
             label="흙"
             height={6.35}
-            offsetX={-1.15}
-            offsetZ={0.15}
+            offsetX={0}
+            offsetZ={0}
             kind="dirt"
             pops={harvestPops.filter((pop) => pop.kind === "dirt")}
             onHarvest={onHarvest}
@@ -838,8 +838,8 @@ export const YardCanvas = memo(function YardCanvas({
               cap={harvest.gravel.cap}
               label="골재"
               height={3.85}
-              offsetX={-2.35}
-              offsetZ={0.55}
+              offsetX={0}
+              offsetZ={0}
               kind="gravel"
               pops={harvestPops.filter((pop) => pop.kind === "gravel")}
               onHarvest={onHarvest}
@@ -864,8 +864,8 @@ export const YardCanvas = memo(function YardCanvas({
               cap={harvest.steel.cap}
               label="철근"
               height={3.35}
-              offsetX={-1.55}
-              offsetZ={0.7}
+              offsetX={0}
+              offsetZ={0}
               kind="steel"
               pops={harvestPops.filter((pop) => pop.kind === "steel")}
               onHarvest={onHarvest}
@@ -882,8 +882,8 @@ export const YardCanvas = memo(function YardCanvas({
               cap={Math.max(1, harvest.gold.cap)}
               label="골드"
               height={4.4}
-              offsetX={1.7}
-              offsetZ={0.4}
+              offsetX={0}
+              offsetZ={0}
               kind="gold"
               pops={harvestPops.filter((pop) => pop.kind === "gold")}
               onHarvest={onHarvest}
@@ -900,8 +900,8 @@ export const YardCanvas = memo(function YardCanvas({
               cap={Math.max(1, harvest.diamond.cap)}
               label="다이아"
               height={4.4}
-              offsetX={1.7}
-              offsetZ={0.4}
+              offsetX={0}
+              offsetZ={0}
               kind="diamond"
               pops={harvestPops.filter((pop) => pop.kind === "diamond")}
               onHarvest={onHarvest}
@@ -930,7 +930,8 @@ export const YardCanvas = memo(function YardCanvas({
                 cap={harvest.salvage.cap}
                 label="부품"
                 height={3.15}
-                offsetX={0.9}
+                offsetX={0}
+                offsetZ={0}
                 kind="salvage"
                 pops={harvestPops.filter((pop) => pop.kind === "salvage")}
                 onHarvest={onHarvest}

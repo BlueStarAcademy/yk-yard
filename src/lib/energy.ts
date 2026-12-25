@@ -1,6 +1,5 @@
 export const STAMINA_MAX = 24;
 export const STAMINA_REGEN_MS = 3 * 60 * 1000;
-export const STAMINA_COLLECT_COST = 1;
 export const STAMINA_JOB_COST = 3;
 
 export const TICKET_MAX = 5;

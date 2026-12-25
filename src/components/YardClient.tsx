@@ -9,7 +9,7 @@ import { BUILDING_MARKS, BUILDING_META, isWarehouseId, warehouseMaterial, type B
 import { GEAR_GRADES } from "@/src/lib/gear";
 import { BRAND_LINEUP, COMPANY } from "@/src/lib/company";
 import { LOTS, REGION_META, type RegionId, type RegionStatus } from "@/src/lib/layout";
-import { MATERIAL_META, canAfford, collectUsesStamina, type CollectKind, type Cost } from "@/src/lib/materials";
+import { MATERIAL_META, canAfford, type CollectKind, type Cost } from "@/src/lib/materials";
 import { clearPlayHistoryBlock } from "@/src/lib/play-history";
 import type { CameraCue } from "@/src/game/yard/YardCamera";
 import type { SelectTarget } from "@/src/game/yard/YardCanvas";
@@ -387,6 +387,8 @@ function buildPreviewSrc(id: BuildingId) {
   if (id === "office" || id === "exchange") return "/images/play/office.webp";
   if (id === "hangar") return "/images/play/hangar.webp";
   if (id === "workshop") return "/images/play/workshop.webp";
+  if (id === "goldPlant") return "/images/icons/gold.webp";
+  if (id === "diamondPlant") return "/images/icons/diamond.webp";
   return "/images/play/warehouse.webp";
 }
 
@@ -1216,10 +1218,6 @@ export function YardClient({
 
   async function collect(kind: CollectKind) {
     if (collectingRef.current) return 0;
-    if (collectUsesStamina(kind) && state && state.energy.stamina < Math.max(1, state.energy.collectCost)) {
-      showToast("행동력이 부족합니다.");
-      return 0;
-    }
     collectingRef.current = true;
     try {
       const data = await post("/api/yard/collect", { kind });

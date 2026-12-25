@@ -15,7 +15,7 @@ import {
   type Texture,
 } from "three";
 import { useYardMonth } from "./yardMonthView";
-import { YARD_MAP_WORLD, YARD_MONTH_FRAME, yardMonthMap } from "./yardSeason";
+import { YARD_MONTH_FRAME, YARD_MONTH_WORLD, yardMonthMap } from "./yardSeason";
 import { YARD_SITE_MAP, YARD_SITE_WORLD } from "./yardSite";
 
 export const YARD_MAPS = {
@@ -157,6 +157,9 @@ export function SiteGroundMat() {
       map,
       roughness: 0.94,
       metalness: 0.01,
+      transparent: true,
+      alphaTest: 0.06,
+      depthWrite: true,
     });
     mat.customProgramCacheKey = () => "yard-site-ground";
     mat.onBeforeCompile = (shader) => {
@@ -211,13 +214,10 @@ export function SeasonGroundMat() {
     });
     mat.customProgramCacheKey = () => `yard-month-ground-${month}`;
     mat.onBeforeCompile = (shader) => {
-      shader.uniforms.uWorldMin = { value: new Vector2(YARD_MAP_WORLD.minX, YARD_MAP_WORLD.minZ) };
-      shader.uniforms.uWorldSpan = {
-        value: new Vector2(
-          YARD_MAP_WORLD.maxX - YARD_MAP_WORLD.minX,
-          YARD_MAP_WORLD.maxZ - YARD_MAP_WORLD.minZ,
-        ),
-      };
+      shader.uniforms.uCenter = { value: new Vector2(YARD_MONTH_WORLD.centerX, YARD_MONTH_WORLD.centerZ) };
+      shader.uniforms.uSpan = { value: YARD_MONTH_WORLD.span };
+      shader.uniforms.uRight = { value: new Vector2(YARD_MONTH_WORLD.rightX, YARD_MONTH_WORLD.rightZ) };
+      shader.uniforms.uUp = { value: new Vector2(YARD_MONTH_WORLD.upX, YARD_MONTH_WORLD.upZ) };
       shader.uniforms.uFrame = { value: new Vector4(frame.u0, frame.u1, frame.top, frame.bottom) };
       shader.vertexShader = shader.vertexShader
         .replace("#include <common>", "#include <common>\nvarying vec3 vYardWorld;")
@@ -228,13 +228,14 @@ export function SeasonGroundMat() {
       shader.fragmentShader = shader.fragmentShader
         .replace(
           "#include <common>",
-          "#include <common>\nuniform vec2 uWorldMin;\nuniform vec2 uWorldSpan;\nuniform vec4 uFrame;\nvarying vec3 vYardWorld;",
+          "#include <common>\nuniform vec2 uCenter;\nuniform float uSpan;\nuniform vec2 uRight;\nuniform vec2 uUp;\nuniform vec4 uFrame;\nvarying vec3 vYardWorld;",
         )
         .replace(
           "#include <map_fragment>",
           `#ifdef USE_MAP
-	float yardNx = clamp((vYardWorld.x - uWorldMin.x) / max(uWorldSpan.x, 0.001), 0.0, 1.0);
-	float yardNz = clamp((vYardWorld.z - uWorldMin.y) / max(uWorldSpan.y, 0.001), 0.0, 1.0);
+	vec2 yardDelta = vec2(vYardWorld.x - uCenter.x, vYardWorld.z - uCenter.y);
+	float yardNx = clamp(0.5 + dot(yardDelta, uRight) / max(uSpan, 0.001), 0.0, 1.0);
+	float yardNz = clamp(0.5 - dot(yardDelta, uUp) / max(uSpan, 0.001), 0.0, 1.0);
 	float yardU = mix(uFrame.x, uFrame.y, yardNx);
 	float yardFromTop = mix(uFrame.z, uFrame.w, yardNz);
 	vec4 sampledDiffuseColor = texture2D(map, vec2(yardU, 1.0 - yardFromTop));

@@ -2,7 +2,7 @@
 
 import { visualTier } from "@/src/lib/balance";
 import { PALETTE } from "../look/palette";
-import { SurfaceMat, YARD_MAPS } from "../look/yardMaps";
+import { SurfaceMat, YARD_MAPS, YardSprite } from "../look/yardMaps";
 import { FrameWindow, PitchRoof, Plinth, SawtoothRoof, SoftBox } from "./CuteBits";
 import { Flag } from "./Props";
 import { ToonMat } from "./ToonMat";
@@ -340,7 +340,6 @@ export function PlantBuilding({
   const tier = visualTier(level);
   const wall = kind === "gold" ? (tier >= 3 ? "#FDE68A" : "#FEF3C7") : tier >= 3 ? "#BAE6FD" : "#E0F2FE";
   const accent = kind === "gold" ? "#B45309" : "#0369A1";
-  const gem = kind === "gold" ? "#F59E0B" : "#38BDF8";
   return (
     <group scale={1.18}>
       <Plinth w={2.45} d={2.1} />
@@ -357,19 +356,23 @@ export function PlantBuilding({
         <boxGeometry args={[0.72, 0.86, 0.05]} />
         <ToonMat color="#0F172A" />
       </mesh>
-      <mesh position={[0.72, 0.42, 0.95]} castShadow>
-        <cylinderGeometry args={[0.2, 0.24, 0.42, 10]} />
-        <ToonMat color={gem} />
-      </mesh>
-      <mesh position={[-0.7, 0.36, 0.98]} castShadow>
-        <cylinderGeometry args={[0.16, 0.18, 0.3, 10]} />
-        <ToonMat color={accent} />
-      </mesh>
+      <YardSprite
+        src={kind === "gold" ? "/images/icons/gold.webp" : "/images/icons/diamond.webp"}
+        position={[0, 0.92, 0.84]}
+        scale={0.78}
+      />
+      <YardSprite
+        src={kind === "gold" ? "/images/icons/gold.webp" : "/images/icons/diamond.webp"}
+        position={[0.78, 0.48, 1.02]}
+        scale={0.42}
+        anchor="bottom"
+      />
       {tier >= 2 ? (
-        <mesh position={[0, 1.92, 0]} castShadow>
-          <boxGeometry args={[0.42, 0.42, 0.42]} />
-          <ToonMat color={gem} />
-        </mesh>
+        <YardSprite
+          src={kind === "gold" ? "/images/icons/gold.webp" : "/images/icons/diamond.webp"}
+          position={[0, 2.05, 0.12]}
+          scale={0.52}
+        />
       ) : null}
       {tier >= 3 ? (
         <mesh position={[0.86, 0.62, -0.2]} castShadow>

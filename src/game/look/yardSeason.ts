@@ -63,6 +63,21 @@ export const YARD_MAP_WORLD = {
   maxZ: 210,
 } as const;
 
+/**
+ * 월별 그림은 화면에서 바로 선 채로 보이게 두고,
+ * 작업장 둘레의 들판과 숲이 건물보다 과하게 커지지 않게 깐다.
+ * right/up은 아이소 카메라의 화면 오른쪽·위쪽을 땅 위에 투영한 방향이다.
+ */
+export const YARD_MONTH_WORLD = {
+  centerX: 11,
+  centerZ: 4.2,
+  span: 250,
+  rightX: 0.70710678,
+  rightZ: -0.70710678,
+  upX: -0.70710678,
+  upZ: -0.70710678,
+} as const;
+
 /** 새 월별 맵은 화면 전체를 쓰도록 맞춰 두었다. */
 export const YARD_MONTH_FRAME = { u0: 0, u1: 1, top: 0, bottom: 1 } as const;
 

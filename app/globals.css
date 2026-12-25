@@ -10579,10 +10579,13 @@ body:has(.yk-login) {
 .yk-harvest-anchor .yk-harvest.is-full:not(.yk-truck-cue) {
   position: relative;
   display: grid;
+  grid-template-columns: 1fr;
   place-items: center;
+  justify-items: center;
+  align-items: center;
   min-width: 52px;
   min-height: 58px;
-  padding: 5px 7px 6px;
+  padding: 5px 6px 6px;
   border: 2px solid #e0c27a;
   border-radius: 16px;
   background: linear-gradient(180deg, #fffdf8, #f3e0b4);
@@ -10630,13 +10633,19 @@ body:has(.yk-login) {
 
 .yk-harvest-bob {
   display: grid;
+  width: 100%;
   justify-items: center;
+  justify-content: center;
   gap: 3px;
 }
 
 .yk-harvest-anchor .yk-harvest-icon {
+  display: block;
   width: 36px;
   height: 36px;
+  margin-inline: auto;
+  object-fit: contain;
+  object-position: center;
   filter: drop-shadow(0 2px 2px rgba(40, 24, 8, 0.35));
 }
 
@@ -10645,6 +10654,7 @@ body:has(.yk-login) {
   left: auto;
   right: auto;
   bottom: auto;
+  margin-inline: auto;
   width: 34px;
   height: 6px;
   overflow: hidden;

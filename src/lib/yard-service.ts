@@ -1,7 +1,6 @@
 import type { Machine, Yard } from "@/src/generated/prisma/client";
 import { prisma } from "./prisma";
 import {
-  STAMINA_COLLECT_COST,
   STAMINA_JOB_COST,
   STAMINA_MAX,
   STAMINA_REGEN_MS,
@@ -142,7 +141,6 @@ import {
 } from "./layout";
 import {
   canAfford,
-  collectUsesStamina,
   cost,
   formatCost,
   isCollectKind,
@@ -1795,9 +1793,6 @@ export async function collectYard(userId: string, kind: CollectKind = "dirt") {
     const gravel = addCapped(yard.gravel, reward.gravel, caps.gravel);
     const steel = addCapped(yard.steel, reward.steel, caps.steel);
     const added = cost(dirt.added, gravel.added, steel.added);
-    if (added.dirt + added.gravel + added.steel > 0 && collectUsesStamina(kind)) {
-      await spendStamina(yard, STAMINA_COLLECT_COST, now);
-    }
     await prisma.yard.update({
       where: { id: yard.id },
       data: {

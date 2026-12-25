@@ -16,7 +16,6 @@ import {
   Rock,
 } from "./Props";
 import { ToonMat } from "./ToonMat";
-import { YARD_MAP_WORLD } from "../look/yardSeason";
 import { YARD_SITE_WORLD } from "../look/yardSite";
 import { YARD_RIM } from "./yardRimBounds";
 
@@ -176,23 +175,21 @@ export function YardWorld({
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}
         position={[
-          (YARD_MAP_WORLD.minX + YARD_RIM.maxX) / 2,
-          -0.04,
-          (YARD_MAP_WORLD.minZ + YARD_RIM.maxZ) / 2,
+          (YARD_RIM.minX + YARD_RIM.maxX) / 2,
+          0,
+          (YARD_RIM.minZ + YARD_RIM.maxZ) / 2,
         ]}
         receiveShadow
         raycast={() => null}
       >
-        <planeGeometry
-          args={[YARD_RIM.maxX - YARD_MAP_WORLD.minX, YARD_RIM.maxZ - YARD_MAP_WORLD.minZ]}
-        />
+        <planeGeometry args={[YARD_RIM.maxX - YARD_RIM.minX, YARD_RIM.maxZ - YARD_RIM.minZ]} />
         <SeasonGroundMat />
       </mesh>
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}
         position={[
           (YARD_SITE_WORLD.minX + YARD_SITE_WORLD.maxX) / 2,
-          0.008,
+          0.014,
           (YARD_SITE_WORLD.minZ + YARD_SITE_WORLD.maxZ) / 2,
         ]}
         receiveShadow

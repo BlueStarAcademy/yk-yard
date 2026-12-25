@@ -70,6 +70,9 @@ function Harvest({
       <span>
         {shown}/{cap}
       </span>
+      <span className="yk-meter" aria-hidden="true">
+        <i style={{ width: `${Math.round((shown / Math.max(1, cap)) * 100)}%` }} />
+      </span>
     </button>
   );
 }

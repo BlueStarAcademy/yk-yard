@@ -755,12 +755,12 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
             label={`중장비코인 ${battle?.gold ?? loadout?.startGold ?? 0}`}
           />
         </div>
-        <div className="yk-defense-currency-item is-diamond">
+        <div className="yk-defense-currency-item is-part">
           <IconCount
             id="part"
-            value={battle?.diamonds ?? loadout?.startDiamonds ?? "—"}
+            value={battle?.parts ?? loadout?.startParts ?? loadout?.startDiamonds ?? "—"}
             size={28}
-            label={`강화부품 ${battle?.diamonds ?? loadout?.startDiamonds ?? 0}`}
+            label={`강화부품 ${battle?.parts ?? loadout?.startParts ?? loadout?.startDiamonds ?? 0}`}
           />
         </div>
       </div>
@@ -1265,9 +1265,9 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
                             <GameIcon id="heavyCoin" size={14} /> 중장비코인 {reward.gold}
                           </>
                         ) : null}
-                        {reward.diamonds > 0 ? (
+                        {reward.parts > 0 ? (
                           <>
-                            <GameIcon id="part" size={14} /> 강화부품 {reward.diamonds}
+                            <GameIcon id="part" size={14} /> 강화부품 {reward.parts}
                           </>
                         ) : null}
                       </p>
@@ -1316,7 +1316,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
                 const level = battle.buffs[buff.id] ?? 0;
                 const price = strengthenCost(buff.id, level);
                 const maxed = level >= STRENGTHEN_MAX;
-                const canBuy = !maxed && battle.diamonds >= price;
+                const canBuy = !maxed && battle.parts >= price;
                 return (
                   <button
                     key={buff.id}

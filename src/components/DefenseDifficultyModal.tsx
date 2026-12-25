@@ -7,6 +7,8 @@ import { GameIcon, IconCount } from "@/src/components/GameIcon";
 type DefenseLobby = {
   tickets: number;
   ticketMax?: number;
+  enhanceParts?: number;
+  startParts?: number;
   difficulties: Array<{
     id: DefenseDifficulty;
     name: string;
@@ -26,7 +28,7 @@ const REWARD_ROWS = [
   { key: "gravel", icon: "gravel", label: "골재" },
   { key: "steel", icon: "steel", label: "철근" },
   { key: "gold", icon: "gold", label: "골드" },
-  { key: "diamonds", icon: "diamond", label: "다이아" },
+  { key: "parts", icon: "part", label: "강화부품" },
 ] as const;
 
 const DIFF_ART: Record<DefenseDifficulty, string> = {
@@ -122,7 +124,10 @@ export function DefenseDifficultyModal({
             </button>
           </div>
         </div>
-        <p className="yk-diff-lead">난이도를 고르고 출동하세요. 클리어 보상은 최대치입니다.</p>
+        <p className="yk-diff-lead">
+          난이도를 고르고 출동하세요. 클리어 보상은 최대치입니다.
+          {lobby ? ` 보유 강화부품 ${lobby.enhanceParts ?? 0} · 시작 ${lobby.startParts ?? 1}` : ""}
+        </p>
         {lobby ? (
           <div className="yk-diff-grid">
             {lobby.difficulties.map((item) => {

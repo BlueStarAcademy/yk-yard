@@ -8,6 +8,14 @@ const ISO = new Vector3(1, 1.18, 1).normalize();
 /** 화면 1px당 시점 이동. 거리와 곱해 확대 상태에서도 같은 손맛을 유지한다. */
 const PAN_PER_PIXEL = 0.00058;
 
+/** 연출 거리는 전체 맵 최대치가 아니라 플레이 기본 거리를 기준으로 잡는다. */
+function cueDistance(limits: CameraLimits, factor: number) {
+  const clamped = Math.min(1, Math.max(0, factor));
+  const close = Math.max(limits.minDistance, limits.defaultDistance * 0.58);
+  const far = Math.min(limits.maxDistance, limits.defaultDistance * 1.32);
+  return close + (far - close) * clamped;
+}
+
 export type CameraLimits = {
   minDistance: number;
   maxDistance: number;
@@ -57,17 +65,15 @@ export function YardCamera({
     lastCue.current = cue.token;
     cinematic.current = true;
     desired.current.set(cue.lookAt[0], 0, cue.lookAt[1]);
-    const span = limits.maxDistance - limits.minDistance;
-    desiredDist.current = limits.minDistance + span * Math.min(1, Math.max(0, cue.distanceFactor));
+    desiredDist.current = cueDistance(limits, cue.distanceFactor);
   }, [cue, limits.defaultDistance, limits.maxDistance, limits.minDistance]);
 
   useEffect(() => {
     if (cue) {
       desired.current.set(cue.lookAt[0], 0, cue.lookAt[1]);
-      const span = limits.maxDistance - limits.minDistance;
-      desiredDist.current = limits.minDistance + span * Math.min(1, Math.max(0, cue.distanceFactor));
+      desiredDist.current = cueDistance(limits, cue.distanceFactor);
     }
-  }, [cue?.lookAt, cue?.distanceFactor, cue, limits.maxDistance, limits.minDistance]);
+  }, [cue?.lookAt, cue?.distanceFactor, cue, limits.defaultDistance, limits.maxDistance, limits.minDistance]);
 
   useEffect(() => {
     const el = gl.domElement;

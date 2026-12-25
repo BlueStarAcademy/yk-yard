@@ -97,7 +97,7 @@ export const DEFENSE_MAX_MS = 12 * 60 * 1000;
 export const DEFENSE_MIN_WIN_MS = 90000;
 export const OFFICE_BASE_HP = 80;
 export const START_GOLD = 50;
-export const START_DIAMONDS = 1;
+export const START_PARTS = 1;
 export const SUMMON_COST = 20;
 
 export const SUMMON_COSTS: Record<string, number> = {
@@ -358,12 +358,12 @@ export const CALL_BOSSES = [
 ] as const;
 
 export const CALL_BOSS_REWARDS = [
-  { gold: 50, diamonds: 0 },
-  { gold: 0, diamonds: 50 },
-  { gold: 100, diamonds: 0 },
-  { gold: 0, diamonds: 75 },
-  { gold: 200, diamonds: 0 },
-  { gold: 0, diamonds: 100 },
+  { gold: 50, parts: 0 },
+  { gold: 0, parts: 50 },
+  { gold: 100, parts: 0 },
+  { gold: 0, parts: 75 },
+  { gold: 200, parts: 0 },
+  { gold: 0, parts: 100 },
 ] as const;
 
 export function callBossReward(index: number) {
@@ -373,7 +373,7 @@ export function callBossReward(index: number) {
 export function callBossRewardLabel(index: number) {
   const reward = callBossReward(index);
   if (reward.gold > 0) return `중장비코인 ${reward.gold}`;
-  if (reward.diamonds > 0) return `강화부품 ${reward.diamonds}`;
+  if (reward.parts > 0) return `강화부품 ${reward.parts}`;
   return "보상 없음";
 }
 
@@ -530,6 +530,8 @@ export type DefenseLoadout = {
   officeHp: number;
   machines: DefenseMachine[];
   startGold?: number;
+  startParts?: number;
+  /** 예전 출동 기록. 새 출동은 startParts만 쓴다. */
   startDiamonds?: number;
   seed?: number;
   difficulty?: DefenseDifficulty;
@@ -583,7 +585,7 @@ export type DefenseBattle = {
   officeHp: number;
   officeMax: number;
   gold: number;
-  diamonds: number;
+  parts: number;
   /** 이름 있는 전역 버프 단계. 소환 장비·중장비코인·보스 피해·일거리에 적용. */
   buffs: FieldBuffLevels;
   difficulty: DefenseDifficulty;
@@ -886,7 +888,7 @@ export function createDefenseBattle(loadout: DefenseLoadout): DefenseBattle {
     officeHp: loadout.officeHp,
     officeMax: loadout.officeHp,
     gold: loadout.startGold ?? START_GOLD,
-    diamonds: loadout.startDiamonds ?? START_DIAMONDS,
+    parts: loadout.startParts ?? loadout.startDiamonds ?? START_PARTS,
     buffs: emptyFieldBuffs(),
     difficulty,
     backgroundId: map.backgroundId,
@@ -984,14 +986,14 @@ function grantClear(battle: DefenseBattle, work: WorkItem) {
   if (work.called) {
     const reward = callBossReward(work.callIndex);
     battle.gold += reward.gold;
-    battle.diamonds += reward.diamonds;
+    battle.parts += reward.parts;
     battle.calledCleared = Math.max(battle.calledCleared, work.callIndex + 1);
     battle.callName = nextCallBossName(battle.calledCleared);
     return;
   }
   const base = work.boss ? 28 + battle.wave : 3 + Math.floor(battle.wave / 12);
   battle.gold += Math.max(1, Math.round(base * fieldGoldMul(battle)));
-  if (work.boss) battle.diamonds += 2;
+  if (work.boss) battle.parts += 2;
 }
 
 export function applyDefenseAction(battle: DefenseBattle, action: DefenseAction) {
@@ -1038,9 +1040,9 @@ export function applyDefenseAction(battle: DefenseBattle, action: DefenseAction)
   }
   if (action.type === "replace") {
     const unit = unitAt(battle, action.slot);
-    if (!unit || battle.diamonds < REPLACE_COST) return false;
+    if (!unit || battle.parts < REPLACE_COST) return false;
     const rolled = randomBrand(battle);
-    battle.diamonds -= REPLACE_COST;
+    battle.parts -= REPLACE_COST;
     unit.brandId = rolled.brandId;
     unit.brandKo = rolled.brandKo;
     unit.skill = rolled.skill;
@@ -1068,8 +1070,8 @@ export function applyDefenseAction(battle: DefenseBattle, action: DefenseAction)
     if (!isFieldBuffId(action.buffId)) return false;
     const level = buffLevel(battle, action.buffId);
     const price = strengthenCost(action.buffId, level);
-    if (level >= STRENGTHEN_MAX || battle.diamonds < price) return false;
-    battle.diamonds -= price;
+    if (level >= STRENGTHEN_MAX || battle.parts < price) return false;
+    battle.parts -= price;
     battle.buffs[action.buffId] = level + 1;
     return true;
   }
@@ -1226,7 +1228,7 @@ export function stepDefense(battle: DefenseBattle, dtMs: number) {
       }
       battle.wavesCleared = battle.wave;
       battle.gold += 8 + Math.floor(battle.wave / 4);
-      if (battle.wave % 10 === 0) battle.diamonds += 1;
+      if (battle.wave % 10 === 0) battle.parts += 1;
       repairOfficeAfterWave(battle);
       battle.done = true;
       battle.success = true;
@@ -1234,7 +1236,7 @@ export function stepDefense(battle: DefenseBattle, dtMs: number) {
     }
     battle.wavesCleared = battle.wave;
     battle.gold += 8 + Math.floor(battle.wave / 4);
-    if (battle.wave % 10 === 0) battle.diamonds += 1;
+    if (battle.wave % 10 === 0) battle.parts += 1;
     repairOfficeAfterWave(battle);
     battle.wave += 1;
     battle.wavePhase = "countdown";
@@ -1277,7 +1279,7 @@ export function simulateDefense(loadout: DefenseLoadout, actions: DefenseAction[
     wavesCleared: battle.wavesCleared,
     cleared: battle.cleared,
     gold: battle.gold,
-    diamonds: battle.diamonds,
+    parts: battle.parts,
     clearedMs: battle.timeMs,
   };
 }
@@ -1314,16 +1316,16 @@ export function defenseReward(
   const waves = Math.max(0, Math.floor(wavesCleared));
   const ratio = officeMax > 0 ? Math.max(0, officeHp) / officeMax : 0;
   const goldBase = waves * 2 + (success ? 24 + Math.round(ratio * 16) : waves > 0 ? 2 : 0);
-  const diamondStep = difficulty === "hell" ? 8 : difficulty === "hard" ? 12 : 16;
-  const diamondBase =
-    Math.floor(waves / diamondStep) +
+  const partStep = difficulty === "hell" ? 8 : difficulty === "hard" ? 12 : 16;
+  const partBase =
+    Math.floor(waves / partStep) +
     (success ? (difficulty === "hell" ? 3 : difficulty === "hard" ? 2 : 1) : 0);
   return {
     dirt: scaleReward(materials.dirt, meta.reward),
     gravel: scaleReward(materials.gravel, meta.reward),
     steel: scaleReward(materials.steel, meta.reward),
     gold: scaleReward(goldBase, meta.reward),
-    diamonds: diamondBase,
+    parts: partBase,
   };
 }
 
@@ -1334,7 +1336,7 @@ export function defenseMaxClearReward(difficulty: DefenseDifficulty) {
 
 export function defenseRewardHint(difficulty: DefenseDifficulty) {
   const clear = defenseMaxClearReward(difficulty);
-  return `클리어 시 골드 ${clear.gold} · 다이아 ${clear.diamonds}`;
+  return `클리어 시 골드 ${clear.gold} · 강화부품 ${clear.parts}`;
 }
 
 /** 10웨이브마다 부품 1개. 80웨이브 클리어 시 1개 추가. */

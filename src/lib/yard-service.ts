@@ -976,6 +976,19 @@ export async function settleYard(yardId: string) {
       if (!working[builtField[id]]) {
         data[builtField[id]] = true;
         data[levelField[id]] = 1;
+        if (id === "workshop") {
+          data.idleGravel = 0;
+          data.lastGravelAt = now;
+        } else if (id === "hangar") {
+          data.idleSteel = 0;
+          data.lastSteelAt = now;
+        } else if (id === "goldPlant") {
+          data.idleGold = 0;
+          data.lastGoldAt = now;
+        } else if (id === "diamondPlant") {
+          data.idleDiamonds = 0;
+          data.lastDiamondAt = now;
+        }
       } else {
         data[levelField[id]] = working[levelField[id]] + 1;
       }
@@ -1049,6 +1062,11 @@ export async function settleYard(yardId: string) {
   if (idle.gold.bank !== afterBuild.idleGold || idle.gold.lastAt.getTime() !== afterBuild.lastGoldAt.getTime()) {
     data.idleGold = idle.gold.bank;
     data.lastGoldAt = idle.gold.lastAt;
+  }
+  const settledGold = typeof data.idleGold === "number" ? data.idleGold : afterBuild.idleGold;
+  if (afterBuild.goldPlantBuilt && settledGold > 0) {
+    data.gold = (typeof data.gold === "number" ? data.gold : afterBuild.gold) + settledGold;
+    data.idleGold = 0;
   }
   if (
     idle.diamond.bank !== afterBuild.idleDiamonds ||
@@ -1223,6 +1241,7 @@ export async function getYardState(userId: string) {
       steel: yard.steel,
       gold: yard.gold,
       diamonds: yard.diamonds,
+      enhanceParts: yard.enhanceParts ?? 0,
       cap,
       caps,
       officeLevel: yard.officeLevel,
@@ -1731,7 +1750,7 @@ export async function rushConstruction(userId: string, buildingIdRaw: string) {
   if (remain <= 0) return getYardState(userId);
   const need = rushDiamondCost(remain);
   if (yard.diamonds < need) {
-    throw new Error(`다이아가 ${need}개 필요합니다. 긴급 현장을 마치면 들어옵니다.`);
+    throw new Error(`다이아가 ${need}개 필요합니다. 다이아 생산소나 트럭 보상으로 모을 수 있습니다.`);
   }
   await prisma.yard.update({
     where: { id: yard.id },
@@ -2327,7 +2346,7 @@ export async function buyGearBox(userId: string, boxIdRaw: string, packRaw: stri
   const price = gearBoxPrice(boxIdRaw, pack);
   const count = gearBoxPullCount(pack);
   if (box.payWith === "diamond") {
-    if (yard.diamonds < price) throw new Error("다이아가 부족합니다. 긴급 현장을 마치면 들어옵니다.");
+    if (yard.diamonds < price) throw new Error("다이아가 부족합니다. 다이아 생산소나 트럭 보상으로 모을 수 있습니다.");
   } else if (yard.gold < price) {
     throw new Error("골드가 부족합니다.");
   }

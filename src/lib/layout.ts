@@ -475,15 +475,33 @@ export const YARD_ZOOM = {
   default: 0.9,
 } as const;
 
+const HOME_FRAME_REGIONS = ["starter", "workshop", "hangar"] as const;
+
+function boundsTouch(
+  a: { minX: number; maxX: number; minZ: number; maxZ: number },
+  b: { minX: number; maxX: number; minZ: number; maxZ: number },
+  gap = 1.6,
+) {
+  return a.minX <= b.maxX + gap && a.maxX >= b.minX - gap && a.minZ <= b.maxZ + gap && a.maxZ >= b.minZ - gap;
+}
+
+/** 열린 땅과 맞닿은 잠긴 구역만 현장 팻말을 세운다. */
+export function regionOnUnlockFrontier(id: RegionId, unlocked: readonly string[]) {
+  if (unlocked.includes(id)) return false;
+  const bounds = REGION_META[id].bounds;
+  return unlocked.some((other) => isRegionId(other) && boundsTouch(bounds, REGION_META[other].bounds));
+}
+
 export function cameraLimits(regions: readonly string[]) {
-  const b = unlockedBounds(regions);
-  const openSpan = Math.max(b.maxX - b.minX, b.maxZ - b.minZ);
+  const framed = HOME_FRAME_REGIONS.filter((id) => regions.includes(id));
+  const b = unlockedBounds(framed.length ? framed : regions);
+  const frameSpan = Math.max(b.maxX - b.minX, b.maxZ - b.minZ);
   const peek = worldBounds();
   const worldSpan = Math.max(peek.maxX - peek.minX, peek.maxZ - peek.minZ);
   return {
     minDistance: 9.5,
     maxDistance: Math.min(240, 110 + worldSpan * 1.2),
-    defaultDistance: Math.min(128, 56 + openSpan * 1.35),
+    defaultDistance: Math.min(64, Math.max(32, 26 + frameSpan * 1.02)),
     pan: {
       minX: peek.minX - 2.2,
       maxX: peek.maxX + 2.2,

@@ -28,6 +28,7 @@ model Yard {
   steel              Int        @default(0)
   gold               Int        @default(0)
   diamonds           Int        @default(0)
+  enhanceParts       Int        @default(0)
   officeLevel        Int        @default(1)
   hangarLevel        Int        @default(1)
   workshopLevel      Int        @default(1)
@@ -167,6 +168,7 @@ model DefenseRun {
   rewardSteel  Int       @default(0)
   rewardGold   Int       @default(0)
   rewardDiamonds Int     @default(0)
+  rewardParts  Int       @default(0)
   rewardGear   String    @default("")
   score        Int       @default(0)
   loadout      Json

@@ -19,6 +19,7 @@ import { Vector3, type Group } from "three";
 type OverlaySpec = {
   group: RefObject<Group | null>;
   center: boolean;
+  clamp: boolean;
   pointerEvents: CSSProperties["pointerEvents"];
   children: ReactNode;
 };
@@ -27,6 +28,8 @@ type OverlaySlot = {
   group: RefObject<Group | null>;
   el: HTMLDivElement | null;
   center: boolean;
+  clamp: boolean;
+  pointerEvents: CSSProperties["pointerEvents"];
 };
 
 type OverlayApi = {
@@ -56,9 +59,13 @@ function OverlayLayer({ api }: { api: OverlayApi }) {
               group: spec.group,
               el: null,
               center: spec.center,
+              clamp: spec.clamp,
+              pointerEvents: spec.pointerEvents,
             };
             slot.group = spec.group;
             slot.center = spec.center;
+            slot.clamp = spec.clamp;
+            slot.pointerEvents = spec.pointerEvents;
             slot.el = el;
             if (el) api.slots.current.set(id, slot);
             else api.slots.current.delete(id);
@@ -114,11 +121,13 @@ export function CanvasOverlay({ children }: { children: ReactNode }) {
 export function CanvasHtml({
   position = [0, 0, 0],
   center = false,
-  pointerEvents = "auto",
+  clamp = false,
+  pointerEvents = "none",
   children,
 }: {
   position?: [number, number, number];
   center?: boolean;
+  clamp?: boolean;
   pointerEvents?: CSSProperties["pointerEvents"];
   children?: ReactNode;
 }) {
@@ -127,7 +136,7 @@ export function CanvasHtml({
   const group = useRef<Group>(null);
 
   useLayoutEffect(() => {
-    api?.upsert(id, { group, center, pointerEvents, children });
+    api?.upsert(id, { group, center, clamp, pointerEvents, children });
   });
 
   useLayoutEffect(() => {
@@ -142,11 +151,17 @@ export function CanvasHtml({
     node.getWorldPosition(worldPos);
     worldPos.project(camera);
     const behind = worldPos.z < -1 || worldPos.z > 1;
-    const x = (worldPos.x * 0.5 + 0.5) * size.width;
-    const y = (-worldPos.y * 0.5 + 0.5) * size.height;
+    let x = (worldPos.x * 0.5 + 0.5) * size.width;
+    let y = (-worldPos.y * 0.5 + 0.5) * size.height;
     const origin = slot.center ? "translate(-50%, -50%)" : "translate(0, 0)";
-    dom.style.visibility = behind ? "hidden" : "visible";
-    dom.style.transform = `translate3d(${x}px, ${y}px, 0) ${origin}`;
+    const apply = (px: number, py: number) => {
+      dom.style.transform = `translate3d(${px}px, ${py}px, 0) ${origin}`;
+    };
+    apply(x, y);
+    const offscreen = x < -24 || y < -24 || x > size.width + 24 || y > size.height + 24;
+    const hidden = behind || offscreen;
+    dom.style.visibility = hidden ? "hidden" : "visible";
+    dom.style.pointerEvents = hidden ? "none" : String(slot.pointerEvents ?? "none");
   });
 
   return <group ref={group} position={position} />;

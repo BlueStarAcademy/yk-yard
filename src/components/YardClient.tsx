@@ -9,6 +9,7 @@ import { BUILDING_MARKS, BUILDING_META, isWarehouseId, warehouseMaterial, type B
 import { GEAR_GRADES } from "@/src/lib/gear";
 import { BRAND_LINEUP, COMPANY } from "@/src/lib/company";
 import { LOTS, REGION_META, type RegionId, type RegionStatus } from "@/src/lib/layout";
+import { TRUCK_RETURN_MS } from "@/src/lib/truck";
 import { MATERIAL_META, canAfford, collectUsesStamina, type CollectKind, type Cost } from "@/src/lib/materials";
 import { clearPlayHistoryBlock } from "@/src/lib/play-history";
 import type { CameraCue } from "@/src/game/yard/YardCamera";
@@ -83,6 +84,7 @@ type YardState = {
     steel: number;
     gold: number;
     diamonds: number;
+    enhanceParts: number;
     cap: number;
     caps: { dirt: number; gravel: number; steel: number };
     officeLevel: number;
@@ -450,9 +452,12 @@ function BuildingCostRow({
             className={`yk-build-cost-item${short ? " is-short" : ""}`}
             aria-label={`${MATERIAL_META[id].name} ${stock[id]} / ${cost[id]}`}
           >
-            <img src={materialIcon(id)} alt="" />
-            <strong>{stock[id]}</strong>
-            <em>{cost[id]}</em>
+            <span className="yk-build-cost-copy">
+              <img src={materialIcon(id)} alt="" />
+              <strong>{stock[id]}</strong>
+              <em>{cost[id]}</em>
+            </span>
+            <MeterBar ratio={Math.min(1, stock[id] / Math.max(1, cost[id]))} />
           </span>
         );
       })}
@@ -476,6 +481,15 @@ function formatHudAmount(value: number) {
 function chargeRatio(nextMs: number, intervalMs: number) {
   if (intervalMs <= 0) return 1;
   return Math.min(1, Math.max(0, 1 - nextMs / intervalMs));
+}
+
+function MeterBar({ ratio, className }: { ratio: number; className?: string }) {
+  const pct = Math.round(Math.min(1, Math.max(0, ratio)) * 100);
+  return (
+    <span className={`yk-meter${className ? ` ${className}` : ""}`} aria-hidden>
+      <i style={{ width: `${pct}%` }} />
+    </span>
+  );
 }
 
 const PART_LABEL: Record<string, string> = {
@@ -528,6 +542,7 @@ export function YardClient({
   const [now, setNow] = useState(Date.now());
   const [celebrate, setCelebrate] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [unlockFocusId, setUnlockFocusId] = useState<RegionId | null>(null);
   const [shopOpen, setShopOpen] = useState(false);
   const [fleetOpen, setFleetOpen] = useState(false);
   const [fleetFocusId, setFleetFocusId] = useState<string | null>(null);
@@ -606,6 +621,13 @@ export function YardClient({
     );
   }, []);
 
+  const closeUnlockSheet = useCallback(() => {
+    setSheetOpen(false);
+    setUnlockFocusId(null);
+    bumpCue([0.2, 0.6], 0.42, true);
+    releaseCue(900);
+  }, [bumpCue, releaseCue]);
+
   const playPeekSequence = useCallback(
     (regionId: RegionId) => {
       clearTimers();
@@ -620,7 +642,13 @@ export function YardClient({
         }, 900),
       );
 
-      releaseCue(2800);
+      timers.current.push(
+        window.setTimeout(() => {
+          bumpCue([0.2, 0.6], 0.42, true);
+        }, 2100),
+      );
+
+      releaseCue(3200);
     },
     [bumpCue, clearTimers, releaseCue, showToast],
   );
@@ -632,6 +660,7 @@ export function YardClient({
       setEmphasizeRegion(region.unlockable || region.status === "locked" ? region.id : null);
       bumpCue(center, region.unlocked ? 0.46 : 0.82, true);
       if (region.unlockable) {
+        setUnlockFocusId(region.id);
         setSheetOpen(true);
       } else if (region.status === "locked") {
         showToast(region.hint);
@@ -893,10 +922,18 @@ export function YardClient({
     [selected, state],
   );
 
-  const unlockTarget = useMemo(() => {
+  const suggestedUnlock = useMemo(() => {
     if (!state?.unlockableRegion) return null;
     return state.regions.find((r) => r.id === state.unlockableRegion) ?? null;
   }, [state]);
+
+  const unlockTarget = useMemo(() => {
+    if (!state) return null;
+    const focused = unlockFocusId
+      ? state.regions.find((region) => region.id === unlockFocusId && region.unlockable)
+      : null;
+    return focused ?? suggestedUnlock;
+  }, [state, suggestedUnlock, unlockFocusId]);
 
   const selectedMachine = useMemo(() => {
     if (!state || !selectedMachineId) return null;
@@ -1007,6 +1044,7 @@ export function YardClient({
     }
     closeSheets();
     setSheetOpen(false);
+    setUnlockFocusId(null);
     setEmergencyOpen(true);
   }
 
@@ -1018,6 +1056,7 @@ export function YardClient({
   function openRanking() {
     closeSheets();
     setSheetOpen(false);
+    setUnlockFocusId(null);
     setRankingOpen(true);
   }
 
@@ -1060,7 +1099,10 @@ export function YardClient({
     if (jump.kind === "salvage") {
       if (!state.salvage.open) {
         showToast("외곽 부지를 먼저 여세요");
-        if (state.unlockableRegion === "outer") setSheetOpen(true);
+        if (state.unlockableRegion === "outer") {
+          setUnlockFocusId("outer");
+          setSheetOpen(true);
+        }
         return;
       }
       void collect("salvage");
@@ -1270,14 +1312,17 @@ export function YardClient({
     setUnlocking(false);
     if (!data) return;
     setSheetOpen(false);
+    setUnlockFocusId(null);
     setCelebrate(true);
     applyState(data, { skipUnlockToast: true });
     playUnlockSequence(regionId, foundation);
   }
 
   const onSelectRef = useRef<(id: SelectTarget) => void>(() => {});
+  const onSelectRegionRef = useRef<(id: RegionId) => void>(() => {});
   const onHarvestRef = useRef<(kind: CollectKind) => Promise<number>>(async () => 0);
   const stableSelect = useCallback((id: SelectTarget) => onSelectRef.current(id), []);
+  const stableSelectRegion = useCallback((id: RegionId) => onSelectRegionRef.current(id), []);
   const stableHarvest = useCallback((kind: CollectKind) => onHarvestRef.current(kind), []);
   const ownedBrandKey = (state?.fleet ?? [])
     .filter((brand) => brand.owned)
@@ -1401,6 +1446,10 @@ export function YardClient({
     setSelected(id);
   }
   onSelectRef.current = onSelect;
+  onSelectRegionRef.current = (id) => {
+    const region = state?.regions.find((item) => item.id === id);
+    if (region) focusRegionView(region);
+  };
   onHarvestRef.current = (kind) => collect(kind);
 
   if (!state) {
@@ -1482,6 +1531,20 @@ export function YardClient({
                   : `골드 ${state.truck.rewardGold}`
                 : "주문"
           }
+          truckProgress={
+            state.truck.phase === "away"
+              ? 1 -
+                Math.min(
+                  1,
+                  Math.max(
+                    0,
+                    (state.truck.returnAt ? Date.parse(state.truck.returnAt) - now : state.truck.waitMs) /
+                      TRUCK_RETURN_MS,
+                  ),
+                )
+              : undefined
+          }
+          upgradeDurations={Object.fromEntries(state.buildings.map((building) => [building.id, building.durationMs]))}
           gravelFill={liveGravel / Math.max(1, state.gravelIdle.pileCap)}
           steelFill={liveSteel / Math.max(1, state.steelIdle.pileCap)}
           salvageReady={state.salvage.ready || salvageWait <= 0}
@@ -1513,6 +1576,7 @@ export function YardClient({
               sheetOpen,
           )}
           onSelect={stableSelect}
+          onSelectRegion={stableSelectRegion}
         />
       </div>
 
@@ -1587,7 +1651,7 @@ export function YardClient({
                 YK건기 홈페이지
               </a>
               <p className="yk-play-menu-note">
-                <GameIcon id="diamond" size={14} /> 다이아는 긴급현장 · 생산소 · 상자 · 즉시 완료
+                <GameIcon id="diamond" size={14} /> 다이아는 생산소 · 트럭 · 상자 · 즉시 완료
               </p>
               <button
                 type="button"
@@ -1620,6 +1684,7 @@ export function YardClient({
                   size={20}
                   label={`흙 ${state.yard.dirt}/${state.yard.caps.dirt}`}
                 />
+                <MeterBar ratio={state.yard.dirt / Math.max(1, state.yard.caps.dirt)} />
             </span>
             <span className="yk-res-slot">
                 <IconCount
@@ -1629,6 +1694,7 @@ export function YardClient({
                   size={20}
                   label={`골재 ${state.yard.gravel}/${state.yard.caps.gravel}`}
                 />
+                <MeterBar ratio={state.yard.gravel / Math.max(1, state.yard.caps.gravel)} />
             </span>
             <span className="yk-res-slot">
                 <IconCount
@@ -1638,6 +1704,7 @@ export function YardClient({
                   size={20}
                   label={`철근 ${state.yard.steel}/${state.yard.caps.steel}`}
                 />
+                <MeterBar ratio={state.yard.steel / Math.max(1, state.yard.caps.steel)} />
             </span>
             <span className="yk-res-slot is-stamina">
                 <IconCount
@@ -1812,23 +1879,23 @@ export function YardClient({
       <div className="yk-bottom-stack pointer-events-none absolute inset-x-0 bottom-0 p-3">
         {!selected && !selectedMachineId && !missionsOpen && !shopOpen && !fleetOpen && !marketOpen && !exchangeOpen && !jobsOpen && !emergencyOpen ? (
           <div className="pointer-events-auto mb-2">
-            {unlockTarget ? (
+            {suggestedUnlock ? (
               <button
                 type="button"
-                className={`yk-unlock-banner${unlockTarget.affordable ? " is-ready" : ""}`}
+                className={`yk-unlock-banner${suggestedUnlock.affordable ? " is-ready" : ""}`}
                 onClick={() => {
-                  focusRegionView(unlockTarget);
+                  focusRegionView(suggestedUnlock);
                 }}
               >
                 <span className="yk-unlock-banner-top">
                   <span>
                     <span className="yk-unlock-eyebrow">새 구역 개방</span>
-                    <span className="yk-unlock-title">{unlockTarget.name}</span>
+                    <span className="yk-unlock-title">{suggestedUnlock.name}</span>
                   </span>
-                  <span className="yk-unlock-go">{unlockTarget.affordable ? "개방" : "재료 부족"}</span>
+                  <span className="yk-unlock-go">{suggestedUnlock.affordable ? "개방" : "재료 부족"}</span>
                 </span>
                 <span className="yk-build-marks">
-                  {unlockTarget.opens.map((item) => (
+                  {suggestedUnlock.opens.map((item) => (
                     <span key={item} className="yk-build-mark">
                       {item}
                     </span>
@@ -1836,17 +1903,17 @@ export function YardClient({
                 </span>
                 <span className="yk-unlock-costs">
                   {(["dirt", "gravel", "steel"] as const)
-                    .filter((id) => unlockTarget.cost[id] > 0)
+                    .filter((id) => suggestedUnlock.cost[id] > 0)
                     .map((id) => {
-                      const short = stock[id] < unlockTarget.cost[id];
+                      const short = stock[id] < suggestedUnlock.cost[id];
                       return (
                         <span
                           key={id}
                           className={`yk-unlock-cost${short ? " is-short" : ""}`}
-                          aria-label={`${MATERIAL_META[id].name} ${unlockTarget.cost[id]}`}
+                          aria-label={`${MATERIAL_META[id].name} ${suggestedUnlock.cost[id]}`}
                         >
                           <img src={materialIcon(id)} alt="" />
-                          <strong>{unlockTarget.cost[id]}</strong>
+                          <strong>{suggestedUnlock.cost[id]}</strong>
                         </span>
                       );
                     })}
@@ -1931,6 +1998,21 @@ export function YardClient({
                       : `${state.truck.trip === "skip" ? "새 주문을 받으러 갔습니다" : "재료를 싣고 골드를 벌러 갔습니다"} · ${waitLabel(
                           Math.max(0, state.truck.returnAt ? Date.parse(state.truck.returnAt) - now : state.truck.waitMs),
                         )} 뒤 돌아옵니다`}
+                    {state.truck.phase === "away" ? (
+                      <MeterBar
+                        ratio={
+                          1 -
+                          Math.min(
+                            1,
+                            Math.max(
+                              0,
+                              (state.truck.returnAt ? Date.parse(state.truck.returnAt) - now : state.truck.waitMs) /
+                                TRUCK_RETURN_MS,
+                            ),
+                          )
+                        }
+                      />
+                    ) : null}
                   </p>
                 )}
               </div>
@@ -2015,6 +2097,7 @@ export function YardClient({
                 <div className="yk-build-time">
                   <span>건설 시간</span>
                   <strong>{waitLabel(selectedBuilding.durationMs)}</strong>
+                  <MeterBar ratio={0} />
                 </div>
               </div>
             </div>
@@ -2067,8 +2150,17 @@ export function YardClient({
                   <h2>{BUILDING_META[selectedBuilding.id].name}</h2>
                   {selectedBuilding.upgradingUntil ? (
                     <p className="yk-hall-work-chip">
-                      <span>{selectedBuilding.constructing ? "건설중" : "업그레이드중"}</span>
+                      <span>{selectedBuilding.constructing ? "건설 중" : "레벨업 중"}</span>
                       <strong>{waitLabel(Math.max(0, Date.parse(selectedBuilding.upgradingUntil) - now))}</strong>
+                      <MeterBar
+                        ratio={
+                          selectedBuilding.durationMs > 0
+                            ? 1 -
+                              Math.max(0, Date.parse(selectedBuilding.upgradingUntil) - now) /
+                                selectedBuilding.durationMs
+                            : 0
+                        }
+                      />
                     </p>
                   ) : null}
                 </div>
@@ -2102,9 +2194,22 @@ export function YardClient({
                           : state.yard.dirt}
                       /{state.yard.caps[warehouseMaterial(selectedBuilding.id)]}
                     </strong>
+                    <MeterBar
+                      ratio={
+                        (warehouseMaterial(selectedBuilding.id) === "gravel"
+                          ? state.yard.gravel
+                          : warehouseMaterial(selectedBuilding.id) === "steel"
+                            ? state.yard.steel
+                            : state.yard.dirt) / Math.max(1, state.yard.caps[warehouseMaterial(selectedBuilding.id)])
+                      }
+                    />
                   </div>
                 ) : null}
-                {preview && selectedBuilding.built && !selectedBuilding.atMax ? (
+                {preview &&
+                selectedBuilding.built &&
+                !selectedBuilding.atMax &&
+                selectedBuilding.id !== "goldPlant" &&
+                selectedBuilding.id !== "diamondPlant" ? (
                   <div className="yk-hall-fact">
                     <span>다음 레벨</span>
                     <strong>
@@ -2121,45 +2226,35 @@ export function YardClient({
                     한 줄 다짐을 끝내면 골재 생산이 시작됩니다. 햄 롤러가 없으면 렌탈 햄 롤러로 출동합니다.
                   </p>
                 ) : null}
+                {selectedBuilding.id === "goldPlant" && selectedBuilding.built ? (
+                  <div className="yk-plant-stats">
+                    <div className="yk-plant-stat">
+                      <span>하루 생산</span>
+                      <strong>
+                        <GameIcon id="gold" size={15} /> {state.goldIdle.perDay}
+                      </strong>
+                    </div>
+                  </div>
+                ) : null}
+                {selectedBuilding.id === "diamondPlant" && selectedBuilding.built ? (
+                  <div className="yk-plant-stats">
+                    <div className="yk-plant-stat">
+                      <span>하루 생산</span>
+                      <strong>
+                        <GameIcon id="diamond" size={15} /> {state.diamondIdle.perDay}
+                      </strong>
+                    </div>
+                    <div className="yk-plant-stat">
+                      <span>쌓인 다이아</span>
+                      <strong>
+                        <GameIcon id="diamond" size={15} /> {liveDiamond}/{Math.max(1, state.diamondIdle.pileCap)}
+                      </strong>
+                      <MeterBar ratio={liveDiamond / Math.max(1, state.diamondIdle.pileCap)} />
+                    </div>
+                  </div>
+                ) : null}
               </div>
             </div>
-
-            {selectedBuilding.id === "goldPlant" || selectedBuilding.id === "diamondPlant" ? (
-            <div className="yk-hall-facts">
-              {selectedBuilding.id === "goldPlant" && selectedBuilding.built ? (
-                <>
-                  <div className="yk-hall-fact">
-                    <span>하루 생산</span>
-                    <strong>
-                      <GameIcon id="gold" size={16} /> {state.goldIdle.perDay}
-                    </strong>
-                  </div>
-                  <div className="yk-hall-fact">
-                    <span>쌓인 골드</span>
-                    <strong>
-                      {liveGold}/{state.goldIdle.pileCap}
-                    </strong>
-                  </div>
-                </>
-              ) : null}
-              {selectedBuilding.id === "diamondPlant" && selectedBuilding.built ? (
-                <>
-                  <div className="yk-hall-fact">
-                    <span>하루 생산</span>
-                    <strong>
-                      <GameIcon id="diamond" size={16} /> {state.diamondIdle.perDay}
-                    </strong>
-                  </div>
-                  <div className="yk-hall-fact">
-                    <span>쌓인 다이아</span>
-                    <strong>
-                      {liveDiamond}/{state.diamondIdle.pileCap}
-                    </strong>
-                  </div>
-                </>
-              ) : null}
-            </div>
-            ) : null}
 
             {selectedBuilding.built && selectedBuilding.reqs.some((req) => !req.met) ? (
               <div className="yk-hall-reqs">
@@ -2176,6 +2271,21 @@ export function YardClient({
 
             {selectedBuilding.upgradingUntil ? (
               <div className="yk-hall-work">
+                <div className="yk-hall-work-time">
+                  <div>
+                    <span>{selectedBuilding.constructing ? "건설 남은 시간" : "레벨업 남은 시간"}</span>
+                    <strong>{waitLabel(Math.max(0, Date.parse(selectedBuilding.upgradingUntil) - now))}</strong>
+                  </div>
+                  <MeterBar
+                    ratio={
+                      selectedBuilding.durationMs > 0
+                        ? 1 -
+                          Math.max(0, Date.parse(selectedBuilding.upgradingUntil) - now) /
+                            selectedBuilding.durationMs
+                        : 0
+                    }
+                  />
+                </div>
                 <button
                   className="yk-hall-rush"
                   type="button"
@@ -2206,7 +2316,14 @@ export function YardClient({
                     </button>
                   ) : (
                     <button
-                      className="yk-build-go"
+                      className={`yk-build-go${
+                        !selectedBuilding.atMax &&
+                        selectedBuilding.reqsMet &&
+                        selectedBuilding.affordable &&
+                        !workBusy
+                          ? " is-levelup"
+                          : ""
+                      }`}
                       type="button"
                       disabled={
                         selectedBuilding.atMax ||
@@ -2216,27 +2333,35 @@ export function YardClient({
                       }
                       onClick={() => void upgrade()}
                     >
-                      {selectedBuilding.atMax
-                        ? selectedBuilding.id === "office" || selectedBuilding.id === "diamondPlant"
+                      {selectedBuilding.atMax ? (
+                        selectedBuilding.id === "office" || selectedBuilding.id === "diamondPlant"
                           ? `최대 레벨 Lv.${selectedBuilding.maxLevel}`
                           : `사무소 한도 · Lv.${selectedBuilding.maxLevel}`
-                        : workBusy
-                          ? "다른 작업 진행 중"
-                          : !selectedBuilding.reqsMet
-                            ? "연계 조건 필요"
-                            : !selectedBuilding.affordable
-                              ? "재료 부족"
-                              : `레벨업 · ${waitLabel(selectedBuilding.durationMs)}`}
+                      ) : workBusy ? (
+                        "다른 작업 진행 중"
+                      ) : !selectedBuilding.reqsMet ? (
+                        "연계 조건 필요"
+                      ) : !selectedBuilding.affordable ? (
+                        "재료 부족"
+                      ) : (
+                        <>
+                          <span>레벨업</span>
+                          <em>{waitLabel(selectedBuilding.durationMs)}</em>
+                        </>
+                      )}
                     </button>
                   )}
                 </div>
-                {selectedBuilding.id === "goldPlant" || selectedBuilding.id === "diamondPlant" ? (
+                {selectedBuilding.id === "diamondPlant" ? (
                   <button
-                    className="yk-hall-sub"
+                    className="yk-hall-sub yk-hall-collect"
                     type="button"
-                    onClick={() => void collect(selectedBuilding.id === "goldPlant" ? "gold" : "diamond")}
+                    onClick={() => void collect("diamond")}
                   >
-                    {selectedBuilding.id === "goldPlant" ? "골드 수거" : "다이아 수거"}
+                    <span>
+                      <GameIcon id="diamond" size={16} /> 다이아 수거 {liveDiamond}/{Math.max(1, state.diamondIdle.pileCap)}
+                    </span>
+                    <MeterBar ratio={liveDiamond / Math.max(1, state.diamondIdle.pileCap)} />
                   </button>
                 ) : null}
               </>
@@ -2435,6 +2560,7 @@ export function YardClient({
                     size={18}
                     label={`행동력 ${state.energy.stamina}/${state.energy.staminaMax}`}
                   />
+                  <MeterBar ratio={state.energy.stamina / Math.max(1, state.energy.staminaMax)} />
                 </span>
                 <button className="yk-hall-close" type="button" aria-label="닫기" onClick={() => setJobsOpen(false)}>
                   ×
@@ -2455,8 +2581,14 @@ export function YardClient({
                         <em>{job.nextStage ?? 1}스테이지</em>
                       </span>
                       <span className="yk-job-card-meta">
-                        <span>클리어 {job.clearedStage ?? 0}/{job.stageMax ?? 30}</span>
-                        <span>{job.level >= job.maxLevel ? "XP 최대" : `XP ${job.xp}/${job.xpNeed}`}</span>
+                        <span className="yk-job-meter">
+                          클리어 {job.clearedStage ?? 0}/{job.stageMax ?? 30}
+                          <MeterBar ratio={(job.clearedStage ?? 0) / Math.max(1, job.stageMax ?? 30)} />
+                        </span>
+                        <span className="yk-job-meter">
+                          {job.level >= job.maxLevel ? "XP 최대" : `XP ${job.xp}/${job.xpNeed}`}
+                          <MeterBar ratio={job.level >= job.maxLevel ? 1 : job.xp / Math.max(1, job.xpNeed)} />
+                        </span>
                         <JobRewardRange min={job.rewardMin} max={job.rewardMax} />
                       </span>
                       <span className="yk-job-dispatch">
@@ -2968,7 +3100,10 @@ export function YardClient({
                 <img src="/images/ui/dock-emergency.webp?v=premium1" alt="" />
               </span>
               <span className="yk-dock-label">긴급현장</span>
-              <span className="yk-dock-wait">{waitLabel(state.energy.ticketNextMs)}</span>
+              <span className="yk-dock-wait">
+                {waitLabel(state.energy.ticketNextMs)}
+                <MeterBar ratio={chargeRatio(state.energy.ticketNextMs, 15 * 60 * 1000)} />
+              </span>
             </button>
           )}
           <button
@@ -3021,9 +3156,9 @@ export function YardClient({
                     <strong>{price}</strong>
                   </p>
                   <p className="yk-shop-buy-hint">
-                    {currencyName} {price}을 사용합니다.
+                    <GameIcon id={box.payWith} size={16} /> {currencyName} {price}을 사용합니다.
                     <br />
-                    보유 {balance}
+                    <GameIcon id={box.payWith} size={16} /> 보유 {balance}
                     {enough ? ` · 사용 후 ${balance - price}` : ` · ${currencyName} 부족`}
                   </p>
                   {error ? <p className="yk-market-error">{error}</p> : null}
@@ -3190,7 +3325,14 @@ export function YardClient({
       ) : null}
 
       {sheetOpen && unlockTarget ? (
-        <div className="yk-unlock-backdrop" role="presentation" onClick={() => !unlocking && setSheetOpen(false)}>
+        <div
+          className="yk-unlock-backdrop"
+          role="presentation"
+          onClick={() => {
+            if (unlocking) return;
+            closeUnlockSheet();
+          }}
+        >
           <div
             className="yk-panel yk-hall-panel yk-unlock-panel"
             role="dialog"
@@ -3208,7 +3350,7 @@ export function YardClient({
                 type="button"
                 aria-label="닫기"
                 disabled={unlocking}
-                onClick={() => setSheetOpen(false)}
+                onClick={() => closeUnlockSheet()}
               >
                 ×
               </button>
@@ -3378,6 +3520,11 @@ function MachineUpgradePanel({
               <>
                 <span>업그레이드중</span>
                 <b>{waitLabel(remain)}</b>
+                <MeterBar
+                  ratio={
+                    picked.durationMs > 0 ? 1 - remain / Math.max(1, picked.durationMs) : 0
+                  }
+                />
               </>
             ) : (
               "업그레이드"
@@ -3389,6 +3536,15 @@ function MachineUpgradePanel({
               <strong>
                 {picked?.upgradingUntil ? waitLabel(remain) : picked ? waitLabel(picked.durationMs) : "—"}
               </strong>
+              {picked ? (
+                <MeterBar
+                  ratio={
+                    picked.upgradingUntil && picked.durationMs > 0
+                      ? 1 - remain / Math.max(1, picked.durationMs)
+                      : 0
+                  }
+                />
+              ) : null}
             </span>
             <span className="yk-upgrade-bill-cost">
               <em>재료</em>

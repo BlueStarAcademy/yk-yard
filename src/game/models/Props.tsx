@@ -349,10 +349,12 @@ export function LockedSign({
   position,
   ready = false,
   label,
+  onSelect,
 }: {
   position: [number, number, number];
   ready?: boolean;
   label: string;
+  onSelect?: () => void;
 }) {
   return (
     <group position={position}>
@@ -363,8 +365,22 @@ export function LockedSign({
         aspect={260 / 280}
         anchor="bottom"
       />
-      <CanvasHtml position={[0, 0.88, 0]} center pointerEvents="none">
-        <div className={`yk-region-sign${ready ? " is-ready" : ""}`}>{label}</div>
+      <CanvasHtml position={[0, 0.88, 0]} center pointerEvents={ready && onSelect ? "auto" : "none"}>
+        {ready && onSelect ? (
+          <button
+            type="button"
+            className="yk-region-sign is-ready"
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={(event) => {
+              event.stopPropagation();
+              onSelect();
+            }}
+          >
+            {label}
+          </button>
+        ) : (
+          <div className={`yk-region-sign${ready ? " is-ready" : ""}`}>{label}</div>
+        )}
       </CanvasHtml>
     </group>
   );

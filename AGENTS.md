@@ -15,3 +15,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## 로컬 작업
+
+이 저장소의 수정과 확인은 로컬에서 합니다. 로컬 실행은 `npm run local`, 주소는 http://localhost:3001 입니다.
+확인이 끝난 커밋만 `main`에 푸시합니다. `main` 푸시가 Railway 배포입니다. PR 없이 `main`에 올립니다.

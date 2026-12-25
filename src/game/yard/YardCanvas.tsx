@@ -106,6 +106,7 @@ function HarvestBadge({
   pops,
   onHarvest,
   onHarvestPop,
+  showEmpty = false,
 }: {
   amount: number;
   cap: number;
@@ -117,12 +118,14 @@ function HarvestBadge({
   pops: Array<{ id: number; amount: number }>;
   onHarvest: (kind: CollectKind) => void | Promise<number>;
   onHarvestPop: (kind: CollectKind, amount: number) => number;
+  showEmpty?: boolean;
 }) {
   const shown = shownHarvest(amount, cap);
   const ratio = shown / Math.max(1, cap);
   const tone = ratio >= 1 ? " is-full" : ratio >= 0.7 ? " is-high" : "";
 
   const pressRef = useRef<{ id: number; x: number; y: number } | null>(null);
+  if (shown <= 0 && pops.length === 0 && !showEmpty) return null;
 
   async function collect() {
     const preview = shown;
@@ -146,9 +149,10 @@ function HarvestBadge({
               : "/images/ui/icon-dirt.webp";
 
   return (
-    <CanvasHtml position={[offsetX, height, offsetZ]} center>
+    <CanvasHtml position={[offsetX, height, offsetZ]} center clamp pointerEvents={shown > 0 ? "auto" : "none"}>
       <div className="yk-harvest-anchor">
-        {shown > 0 ? (
+        {shown > 0 || showEmpty ? (
+          shown > 0 ? (
           <button
             type="button"
             className={`yk-harvest${tone}`}
@@ -175,11 +179,27 @@ function HarvestBadge({
           >
             <span className="yk-harvest-bob">
               <img className="yk-harvest-icon" src={icon} alt="" width={36} height={36} />
+              <span className="yk-harvest-count">
+                {shown}/{Math.max(1, cap)}
+              </span>
               <span className="yk-harvest-meter" aria-hidden="true">
                 <i style={{ width: `${Math.round(ratio * 100)}%` }} />
               </span>
             </span>
           </button>
+          ) : (
+          <div className="yk-harvest is-empty" aria-label={`${label} ${shown}/${Math.max(1, cap)}`}>
+            <span className="yk-harvest-bob">
+              <img className="yk-harvest-icon" src={icon} alt="" width={36} height={36} />
+              <span className="yk-harvest-count">
+                {shown}/{Math.max(1, cap)}
+              </span>
+              <span className="yk-harvest-meter" aria-hidden="true">
+                <i style={{ width: `${Math.round(ratio * 100)}%` }} />
+              </span>
+            </span>
+          </div>
+          )
         ) : null}
         {pops.map((pop) => (
           <span key={pop.id} className="yk-harvest-pop">
@@ -194,10 +214,12 @@ function HarvestBadge({
 function TruckCueButton({
   label,
   away,
+  progress,
   onSelect,
 }: {
   label: string;
   away: boolean;
+  progress?: number;
   onSelect: () => void;
 }) {
   const pressRef = useRef<{ id: number; x: number; y: number } | null>(null);
@@ -227,8 +249,15 @@ function TruckCueButton({
         if (event.detail === 0) onSelect();
       }}
     >
-      <img className="yk-harvest-icon" src="/images/ui/icon-truck.webp" alt="" width={28} height={28} />
-      <strong>{label}</strong>
+      <span className="yk-truck-cue-body">
+        <img className="yk-harvest-icon" src="/images/ui/icon-truck.webp" alt="" width={28} height={28} />
+        <strong>{label}</strong>
+      </span>
+      {away || progress != null ? (
+        <span className="yk-harvest-meter" aria-hidden="true">
+          <i style={{ width: `${Math.round(Math.min(1, Math.max(0, progress ?? 0)) * 100)}%` }} />
+        </span>
+      ) : null}
     </button>
   );
 }
@@ -258,8 +287,9 @@ function UpgradeMark({
 }) {
   const lot = LOTS[buildingId];
   const mark = UPGRADE_MARK[buildingId];
+  if (!visible) return null;
   return (
-    <CanvasHtml position={[lot.x + mark.x, mark.y, lot.z + mark.z]} center>
+    <CanvasHtml position={[lot.x + mark.x, mark.y, lot.z + mark.z]} center pointerEvents="auto">
       {visible ? (
         <button
           type="button"
@@ -288,7 +318,15 @@ function buildRemainLabel(ms: number) {
   return min > 0 ? `${min}분 ${rest}초` : `${rest}초`;
 }
 
-function BuildTimer({ until, constructing }: { until: string; constructing: boolean }) {
+function BuildTimer({
+  until,
+  constructing,
+  durationMs,
+}: {
+  until: string;
+  constructing: boolean;
+  durationMs: number;
+}) {
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -296,10 +334,16 @@ function BuildTimer({ until, constructing }: { until: string; constructing: bool
     return () => window.clearInterval(id);
   }, []);
 
+  const remain = Math.max(0, Date.parse(until) - now);
+  const progress = durationMs > 0 ? Math.min(1, Math.max(0, 1 - remain / durationMs)) : 0;
+
   return (
     <div className="yk-build-timer">
-      <span>{constructing ? "건설중" : "업그레이드중"}</span>
-      <strong>{buildRemainLabel(Math.max(0, Date.parse(until) - now))}</strong>
+      <span>{constructing ? "건설 중" : "레벨업 중"}</span>
+      <strong>{buildRemainLabel(remain)}</strong>
+      <span className="yk-meter" aria-hidden="true">
+        <i style={{ width: `${Math.round(progress * 100)}%` }} />
+      </span>
     </div>
   );
 }
@@ -573,6 +617,7 @@ function LotBuilding({
   view,
   nextBuild,
   highlightLot,
+  durationMs,
   onSelect,
   draggedRef,
 }: {
@@ -580,6 +625,7 @@ function LotBuilding({
   view: YardView;
   nextBuild: BuildingId | null;
   highlightLot: BuildingId | null;
+  durationMs: number;
   onSelect: (id: SelectTarget) => void;
   draggedRef: MutableRefObject<boolean>;
 }) {
@@ -606,13 +652,17 @@ function LotBuilding({
         onSelect(id);
       }}
     >
+      <mesh position={[0, 1.15, 0]}>
+        <boxGeometry args={[2.9, 2.5, 2.7]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
       {!present ? (
         <EmptyLot highlight={nextBuild === id || highlightLot === id} />
       ) : null}
       {constructing || upgrading ? <Scaffolding /> : null}
       {until ? (
-        <CanvasHtml position={[0, buildTimerHeight(id, level), 0]} center>
-          <BuildTimer until={until} constructing={constructing} />
+        <CanvasHtml position={[0, buildTimerHeight(id, level), 0]} center clamp pointerEvents="none">
+          <BuildTimer until={until} constructing={constructing} durationMs={durationMs} />
         </CanvasHtml>
       ) : null}
       {present && id === "office" ? <OfficeBuilding level={level} /> : null}
@@ -640,6 +690,8 @@ export const YardCanvas = memo(function YardCanvas({
   truckDeparting = false,
   onTruckDeparted,
   truckCue = "",
+  truckProgress,
+  upgradeDurations,
   gravelFill = 0,
   steelFill = 0,
   salvageReady = false,
@@ -656,6 +708,7 @@ export const YardCanvas = memo(function YardCanvas({
   worldUiHidden = false,
   bgMonth = null,
   onSelect,
+  onSelectRegion,
   onHarvest,
   harvestPops: harvestPopsProp,
   onHarvestPop,
@@ -668,6 +721,8 @@ export const YardCanvas = memo(function YardCanvas({
   truckDeparting?: boolean;
   onTruckDeparted?: () => void;
   truckCue?: string;
+  truckProgress?: number;
+  upgradeDurations?: Partial<Record<BuildingId, number>>;
   gravelFill?: number;
   steelFill?: number;
   salvageReady?: boolean;
@@ -691,6 +746,7 @@ export const YardCanvas = memo(function YardCanvas({
   worldUiHidden?: boolean;
   bgMonth?: YardMonth | null;
   onSelect: (id: SelectTarget) => void;
+  onSelectRegion?: (id: RegionId) => void;
   onHarvest?: (kind: CollectKind) => void | Promise<number>;
   harvestPops?: Array<{ id: number; kind: CollectKind; amount: number }>;
   onHarvestPop?: (kind: CollectKind, amount: number) => number;
@@ -727,6 +783,7 @@ export const YardCanvas = memo(function YardCanvas({
           unlockableRegions={unlockableRegions}
           revealRegion={revealRegion}
           emphasizeRegion={emphasizeRegion}
+          onSelectRegion={onSelectRegion}
         />
       {BUILDING_IDS.map((id) => (
         <LotBuilding
@@ -735,6 +792,7 @@ export const YardCanvas = memo(function YardCanvas({
           view={yard}
           nextBuild={nextBuild}
           highlightLot={highlightLot}
+          durationMs={upgradeDurations?.[id] ?? 0}
           onSelect={onSelect}
           draggedRef={draggedRef}
         />
@@ -786,8 +844,8 @@ export const YardCanvas = memo(function YardCanvas({
             cap={harvest.dirt.cap}
             label="흙"
             height={6.35}
-            offsetX={-1.15}
-            offsetZ={0.15}
+            offsetX={0}
+            offsetZ={0.1}
             kind="dirt"
             pops={harvestPops.filter((pop) => pop.kind === "dirt")}
             onHarvest={onHarvest}
@@ -810,11 +868,12 @@ export const YardCanvas = memo(function YardCanvas({
             </group>
           )}
           {!worldUiHidden && truckCue ? (
-            <CanvasHtml position={[4.15, 4.7, 0.35]} center>
+            <CanvasHtml position={[0.15, 3.55, 0.2]} center clamp pointerEvents="auto">
               <div className="yk-harvest-anchor">
                 <TruckCueButton
                   label={truckCue}
                   away={truckAway}
+                  progress={truckAway ? truckProgress : undefined}
                   onSelect={() => onSelect("truck")}
                 />
               </div>
@@ -838,12 +897,13 @@ export const YardCanvas = memo(function YardCanvas({
               cap={harvest.gravel.cap}
               label="골재"
               height={3.85}
-              offsetX={-2.35}
-              offsetZ={0.55}
+              offsetX={0}
+              offsetZ={0.2}
               kind="gravel"
               pops={harvestPops.filter((pop) => pop.kind === "gravel")}
               onHarvest={onHarvest}
               onHarvestPop={showHarvestPop}
+              showEmpty={yard.workshopBuilt}
             />
           ) : null}
         </group>
@@ -864,30 +924,13 @@ export const YardCanvas = memo(function YardCanvas({
               cap={harvest.steel.cap}
               label="철근"
               height={3.35}
-              offsetX={-1.55}
-              offsetZ={0.7}
+              offsetX={0}
+              offsetZ={0.2}
               kind="steel"
               pops={harvestPops.filter((pop) => pop.kind === "steel")}
               onHarvest={onHarvest}
               onHarvestPop={showHarvestPop}
-            />
-          ) : null}
-        </group>
-      ) : null}
-      {yard.goldPlantBuilt ? (
-        <group position={[LOTS.goldPlant.x, 0, LOTS.goldPlant.z]}>
-          {!worldUiHidden && harvest && onHarvest ? (
-            <HarvestBadge
-              amount={harvest.gold.amount}
-              cap={Math.max(1, harvest.gold.cap)}
-              label="골드"
-              height={4.4}
-              offsetX={1.7}
-              offsetZ={0.4}
-              kind="gold"
-              pops={harvestPops.filter((pop) => pop.kind === "gold")}
-              onHarvest={onHarvest}
-              onHarvestPop={showHarvestPop}
+              showEmpty={yard.hangarBuilt}
             />
           ) : null}
         </group>
@@ -900,19 +943,31 @@ export const YardCanvas = memo(function YardCanvas({
               cap={Math.max(1, harvest.diamond.cap)}
               label="다이아"
               height={4.4}
-              offsetX={1.7}
-              offsetZ={0.4}
+              offsetX={0}
+              offsetZ={0.15}
               kind="diamond"
               pops={harvestPops.filter((pop) => pop.kind === "diamond")}
               onHarvest={onHarvest}
               onHarvestPop={showHarvestPop}
+              showEmpty
             />
           ) : null}
         </group>
       ) : null}
       {yard.unlockedRegions.includes("outer") ? (
         <>
-          <group position={[OUTER_DISPLAY.x, 0, OUTER_DISPLAY.z]}>
+          <group
+            position={[OUTER_DISPLAY.x, 0, OUTER_DISPLAY.z]}
+            onClick={(event) => {
+              event.stopPropagation();
+              if (draggedRef.current) return;
+              onSelect("hangar");
+            }}
+          >
+            <mesh position={[0, 1.15, 0]}>
+              <boxGeometry args={[3.1, 2.6, 2.8]} />
+              <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+            </mesh>
             <HangarBuilding level={Math.max(2, yard.hangarLevel)} />
           </group>
           <group
@@ -930,7 +985,7 @@ export const YardCanvas = memo(function YardCanvas({
                 cap={harvest.salvage.cap}
                 label="부품"
                 height={3.15}
-                offsetX={0.9}
+                offsetX={0}
                 kind="salvage"
                 pops={harvestPops.filter((pop) => pop.kind === "salvage")}
                 onHarvest={onHarvest}

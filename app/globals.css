@@ -159,6 +159,7 @@ body {
   left: 0;
   visibility: hidden;
   will-change: transform;
+  pointer-events: none;
 }
 
 .yk-harvest-anchor {
@@ -481,6 +482,13 @@ body {
   white-space: nowrap;
   box-shadow: 0 1px 0 rgba(48, 32, 12, 0.35);
   pointer-events: none;
+}
+
+button.yk-region-sign {
+  appearance: none;
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
 }
 
 .yk-region-sign.is-ready {
@@ -2574,7 +2582,8 @@ body {
   background: #fef3c7;
 }
 
-.yk-defense-currency-item.is-diamond {
+.yk-defense-currency-item.is-diamond,
+.yk-defense-currency-item.is-part {
   background: #e0f2fe;
 }
 
@@ -5158,7 +5167,8 @@ body:has(.yk-login) {
 }
 
 .yk-defense-currency-item.is-gold,
-.yk-defense-currency-item.is-diamond {
+.yk-defense-currency-item.is-diamond,
+.yk-defense-currency-item.is-part {
   background: rgba(16, 22, 34, 0.82);
 }
 
@@ -6847,6 +6857,18 @@ body:has(.yk-login) {
   opacity: 0.78;
 }
 
+.yk-harvest-count {
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
+
+.yk-harvest.is-empty {
+  pointer-events: none;
+  opacity: 0.82;
+}
+
 .yk-harvest-meter {
   position: absolute;
   left: 8px;
@@ -7278,6 +7300,7 @@ body:has(.yk-login) {
 .yk-hall-panel .yk-hall-head {
   grid-template-columns: 124px minmax(0, 1fr);
   gap: 10px;
+  align-items: start;
 }
 
 .yk-hall-panel .yk-build-side {
@@ -7302,6 +7325,9 @@ body:has(.yk-login) {
 }
 
 .yk-hall-panel .yk-build-copy {
+  height: auto;
+  min-height: 100%;
+  overflow: visible;
   padding: 9px 10px;
   border-color: rgba(184, 146, 62, 0.35);
   background: rgba(255, 255, 255, 0.72);
@@ -7387,6 +7413,36 @@ body:has(.yk-login) {
     0 4px 0 #7a5410,
     inset 0 1px 0 rgba(255, 255, 255, 0.55);
   color: #2a1c08;
+}
+
+.yk-hall-panel .yk-build-go.is-levelup {
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 12px 0 16px;
+  text-align: left;
+}
+
+.yk-hall-panel .yk-build-go.is-levelup span {
+  font-size: 16px;
+  font-weight: 900;
+  letter-spacing: -0.03em;
+}
+
+.yk-hall-panel .yk-build-go.is-levelup em {
+  display: inline-flex;
+  min-height: 28px;
+  align-items: center;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: rgba(42, 28, 8, 0.14);
+  color: #2a1c08;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 900;
+  letter-spacing: -0.02em;
 }
 
 .yk-hall-panel .yk-build-go:active:not(:disabled) {
@@ -7605,6 +7661,55 @@ body:has(.yk-login) {
 
 .yk-build-copy .yk-hall-fact {
   margin-top: 8px;
+}
+
+.yk-plant-stats {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.yk-plant-stat {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 5px;
+  min-width: 0;
+  padding: 7px 8px 8px;
+  border: 1px solid rgba(184, 146, 62, 0.32);
+  border-radius: 10px;
+  background: linear-gradient(180deg, #fffefb, #fff4d4);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+.yk-plant-stat span {
+  min-width: 0;
+  color: #6b5428;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.2;
+  word-break: keep-all;
+}
+
+.yk-plant-stat strong {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  color: #2a1d08;
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.yk-plant-stat .yk-meter {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 6px;
+  margin-top: 0;
 }
 
 .yk-hall-panel .yk-hall-note {
@@ -9824,28 +9929,37 @@ body:has(.yk-login) {
 .yk-build-timer {
   display: grid;
   justify-items: center;
-  min-width: 84px;
-  padding: 4px 8px 5px;
-  border: 2px solid #d4ae58;
-  border-radius: 12px;
-  background: linear-gradient(180deg, #fffdf6, #f6e7c4);
-  box-shadow: 0 3px 0 rgba(122, 84, 16, 0.28);
+  gap: 1px;
+  min-width: 96px;
+  padding: 6px 10px 7px;
+  border: 2px solid #f0d48a;
+  border-radius: 14px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.7), transparent 48%),
+    linear-gradient(180deg, #fff8e8, #f0d48a);
+  box-shadow:
+    0 3px 0 #8a6418,
+    0 7px 12px rgba(72, 46, 8, 0.16);
   color: #3f2d12;
   text-align: center;
+  white-space: nowrap;
   pointer-events: none;
-  transform: translateY(calc(-100% - 4px));
+  transform: translateY(calc(-100% - 6px));
 }
 
 .yk-build-timer span {
-  font-size: 10px;
+  color: #9a3412;
+  font-size: 11px;
   font-weight: 900;
   letter-spacing: 0.04em;
 }
 
 .yk-build-timer strong {
-  font-size: 13px;
+  color: #2a1c08;
+  font-size: 14px;
   font-weight: 900;
-  line-height: 1.15;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
 }
 
 .yk-hall-banner {
@@ -9869,28 +9983,68 @@ body:has(.yk-login) {
 }
 
 .yk-hall-work-chip {
-  display: grid;
+  display: flex;
   flex: 0 0 auto;
-  justify-items: end;
+  align-items: center;
+  gap: 6px;
   margin: 0 0 0 auto;
-  padding: 4px 8px;
-  border: 1px solid #e0c27a;
-  border-radius: 10px;
-  background: rgba(255, 248, 230, 0.92);
+  padding: 5px 9px;
+  border: 1.5px solid #e0c27a;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fffdf6, #f6e3b0);
+  box-shadow: 0 2px 0 rgba(138, 100, 24, 0.2);
   color: #7a5410;
   text-align: right;
   white-space: nowrap;
 }
 
 .yk-hall-work-chip span {
+  color: #9a3412;
   font-size: 10px;
   font-weight: 900;
+  letter-spacing: 0.03em;
 }
 
 .yk-hall-work-chip strong {
+  color: #2a1c08;
   font-size: 13px;
   font-weight: 900;
-  line-height: 1.15;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.yk-hall-work-time {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1.5px solid rgba(184, 146, 62, 0.42);
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.88), rgba(255, 244, 214, 0.92));
+}
+
+.yk-hall-work-time > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.yk-hall-work-time span {
+  color: #6b5428;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.yk-hall-work-time strong {
+  color: #2a1c08;
+  font-size: 18px;
+  font-weight: 900;
+  letter-spacing: -0.03em;
+}
+
+.yk-hall-work-time .yk-meter {
+  width: 100%;
+  margin-top: 0;
 }
 
 .yk-upgrade-summary {
@@ -10580,9 +10734,9 @@ body:has(.yk-login) {
   position: relative;
   display: grid;
   place-items: center;
-  min-width: 52px;
-  min-height: 58px;
-  padding: 5px 7px 6px;
+  min-width: 58px;
+  min-height: 68px;
+  padding: 6px 7px 7px;
   border: 2px solid #e0c27a;
   border-radius: 16px;
   background: linear-gradient(180deg, #fffdf8, #f3e0b4);
@@ -14803,4 +14957,429 @@ body:has(.yk-login) {
   height: 24%;
   top: 50%;
   z-index: 16;
+}
+
+.yk-meter {
+  display: block;
+  width: 100%;
+  height: 5px;
+  margin-top: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(92, 64, 22, 0.2);
+}
+
+.yk-meter > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #e0a61a, #ffe7a0);
+}
+
+.yk-yard-shell button,
+.yk-yard-shell .yk-btn,
+.yk-yard-shell .yk-build-go,
+.yk-yard-shell .yk-unlock-go,
+.yk-yard-shell .yk-upgrade-go,
+.yk-yard-shell .yk-info-action {
+  text-align: center;
+}
+
+.yk-yard-shell .yk-work-row,
+.yk-yard-shell .yk-mission-card-hud,
+.yk-yard-shell .yk-upgrade-kind {
+  align-items: center;
+  text-align: center;
+}
+
+.yk-yard-shell .yk-work-row-line,
+.yk-yard-shell .yk-mission-marks {
+  justify-content: center;
+}
+
+.yk-res-slot .yk-meter {
+  width: min(100%, 52px);
+  height: 4px;
+  margin-top: 3px;
+  background: rgba(255, 246, 220, 0.18);
+}
+
+.yk-harvest-anchor .yk-harvest:not(.yk-truck-cue) {
+  display: grid;
+  place-items: center;
+  justify-items: center;
+  text-align: center;
+}
+
+.yk-harvest-bob {
+  display: grid;
+  width: 100%;
+  justify-items: center;
+  align-items: center;
+  gap: 3px;
+  text-align: center;
+}
+
+.yk-harvest-bob .yk-harvest-icon,
+.yk-harvest-bob .yk-harvest-count,
+.yk-harvest-bob .yk-harvest-meter {
+  justify-self: center;
+  margin-inline: auto;
+}
+
+.yk-harvest-count {
+  display: block;
+  color: inherit;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  text-align: center;
+}
+
+.yk-harvest-anchor .yk-harvest-meter {
+  width: 42px;
+  margin-inline: auto;
+}
+
+.yk-harvest-anchor .yk-truck-cue {
+  display: grid;
+  justify-items: center;
+  align-items: center;
+  gap: 3px;
+  min-width: 78px;
+  padding: 5px 8px 6px;
+  text-align: center;
+}
+
+.yk-truck-cue-body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.yk-truck-cue strong {
+  text-align: center;
+}
+
+.yk-harvest-anchor .yk-truck-cue .yk-harvest-meter {
+  width: 100%;
+}
+
+.yk-harvest-2d {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+}
+
+.yk-build-timer {
+  display: grid;
+  justify-items: center;
+  align-items: center;
+  gap: 2px;
+  min-width: 92px;
+  padding: 5px 10px 7px;
+  border-radius: 14px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.yk-build-timer .yk-meter {
+  width: 100%;
+  margin-top: 2px;
+}
+
+.yk-hall-work-chip {
+  display: grid;
+  justify-items: center;
+  align-items: center;
+  gap: 2px;
+  min-width: 88px;
+  padding: 6px 10px 7px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.yk-hall-work-chip .yk-meter {
+  width: 100%;
+  margin-top: 2px;
+}
+
+.yk-hall-fact .yk-meter,
+.yk-build-time .yk-meter,
+.yk-upgrade-bill-time .yk-meter,
+.yk-truck-status .yk-meter,
+.yk-job-meter .yk-meter {
+  width: 100%;
+}
+
+.yk-build-time {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+}
+
+.yk-hall-panel .yk-build-go.is-levelup {
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 12px 0 16px;
+  text-align: left;
+}
+
+.yk-hall-panel .yk-build-go.is-levelup em {
+  margin-left: auto;
+}
+
+.yk-machine-upgrade .yk-upgrade-go.is-busy {
+  display: grid;
+  place-items: center;
+  height: auto;
+  min-height: 52px;
+  text-align: center;
+}
+
+.yk-machine-upgrade .yk-upgrade-go .yk-meter {
+  width: 100%;
+}
+
+.yk-upgrade-bill-time {
+  display: grid;
+  justify-items: start;
+}
+
+.yk-job-meter {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  min-width: 72px;
+  text-align: center;
+}
+
+.yk-job-meter .yk-meter {
+  width: 72px;
+  height: 5px;
+  margin-top: 1px;
+}
+
+.yk-job-card-top,
+.yk-job-dispatch {
+  justify-content: center;
+  text-align: center;
+}
+
+.yk-job-card-meta > .yk-job-meter + .yk-job-meter::before,
+.yk-job-card-meta > .yk-job-meter + span::before {
+  content: none;
+}
+
+.yk-dock-wait {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  text-align: center;
+}
+
+.yk-dock-wait .yk-meter {
+  width: 42px;
+  height: 4px;
+  margin-top: 1px;
+}
+
+.yk-truck-status {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+}
+
+.yk-truck-panel .yk-truck-status {
+  text-align: center;
+}
+
+.yk-yard-shell button,
+.yk-yard-shell button *,
+.yk-yard-shell .yk-btn,
+.yk-yard-shell .yk-build-go,
+.yk-yard-shell .yk-unlock-go,
+.yk-yard-shell .yk-upgrade-go,
+.yk-yard-shell .yk-info-action,
+.yk-yard-shell .yk-hall-sub,
+.yk-yard-shell .yk-hall-rush,
+.yk-yard-shell .yk-dock-btn,
+.yk-yard-shell .yk-work-row,
+.yk-yard-shell .yk-harvest,
+.yk-yard-shell .yk-mission-claim,
+.yk-yard-shell .yk-mission-req,
+.yk-yard-shell .yk-gear-upgrade {
+  text-align: center;
+}
+
+.yk-yard-shell .yk-hall-fleet button,
+.yk-yard-shell .yk-upgrade-kind,
+.yk-yard-shell .yk-work-row,
+.yk-yard-shell .yk-hall-sub,
+.yk-yard-shell .yk-hall-collect {
+  justify-content: center;
+  align-items: center;
+}
+
+.yk-jobs-stamina {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  padding: 4px 9px 5px;
+}
+
+.yk-jobs-stamina .yk-meter {
+  width: 52px;
+  height: 4px;
+  margin-top: 0;
+}
+
+.yk-job-card {
+  min-height: 88px;
+}
+
+.yk-job-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 6px 10px;
+}
+
+.yk-job-meter {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  min-width: 78px;
+  text-align: center;
+}
+
+.yk-job-meter .yk-meter {
+  width: 78px;
+  height: 5px;
+  margin-top: 0;
+}
+
+.yk-build-cost-item {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-width: 72px;
+  padding: 5px 8px 6px;
+}
+
+.yk-build-cost-copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+}
+
+.yk-build-cost-item .yk-meter {
+  width: 100%;
+  height: 5px;
+  margin-top: 0;
+}
+
+.yk-hall-fact,
+.yk-build-time,
+.yk-upgrade-bill-time {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+}
+
+.yk-hall-fact strong,
+.yk-build-time strong {
+  justify-content: center;
+}
+
+.yk-hall-fact .yk-meter,
+.yk-build-time .yk-meter,
+.yk-upgrade-bill-time .yk-meter {
+  width: min(100%, 120px);
+}
+
+.yk-hall-collect {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-height: 52px;
+  padding: 7px 10px 8px;
+  text-align: center;
+}
+
+.yk-hall-collect span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.yk-hall-collect .yk-meter {
+  width: min(100%, 120px);
+  margin-top: 0;
+}
+
+.yk-hall-work-chip {
+  border-radius: 14px;
+}
+
+.yk-harvest-2d {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+}
+
+.yk-harvest-2d .yk-meter {
+  width: 42px;
+  height: 5px;
+  margin-top: 3px;
+}
+
+.yk-hall-panel .yk-build-go.is-levelup {
+  display: grid;
+  min-height: 56px;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  padding: 6px 12px 8px;
+  text-align: center;
+}
+
+.yk-hall-panel .yk-build-go.is-levelup em {
+  margin-left: 0;
+}
+
+.yk-hall-panel .yk-build-go.is-levelup .yk-meter {
+  width: min(100%, 108px);
+  margin-top: 2px;
+}
+
+.yk-plant-stat {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  justify-items: stretch;
+  text-align: left;
+}
+
+.yk-plant-stat span {
+  justify-self: start;
+  text-align: left;
+}
+
+.yk-plant-stat strong {
+  justify-self: end;
+}
+
+.yk-plant-stat .yk-meter {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin-top: 0;
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { CircleGeometry } from "three";
-import { REGION_IDS, REGION_META, regionLockedSignLabel, type RegionId } from "@/src/lib/layout";
+import { REGION_IDS, REGION_META, regionLockedSignLabel, regionOnUnlockFrontier, type RegionId } from "@/src/lib/layout";
 import { SeasonGroundMat, SiteGroundMat, YARD_TREE_KINDS, YARD_TREES, YardSprite, type YardTreeKind } from "../look/yardMaps";
 import { PALETTE } from "../look/palette";
 import {
@@ -98,14 +98,18 @@ function GroundPatch({
   region,
   unlocked,
   unlockable,
+  showSign,
   reveal,
   emphasize,
+  onSelectRegion,
 }: {
   region: RegionId;
   unlocked: boolean;
   unlockable: boolean;
+  showSign: boolean;
   reveal: boolean;
   emphasize: boolean;
+  onSelectRegion?: (id: RegionId) => void;
 }) {
   const b = REGION_META[region].bounds;
   const cx = (b.minX + b.maxX) / 2;
@@ -128,11 +132,14 @@ function GroundPatch({
           ))}
           <Bush position={[signX - 2.4, 0, signZ + 1.6]} />
           <Rock position={[signX + 2.2, 0.1, signZ - 1.2]} scale={1.1} rot={0.6} />
-          <LockedSign
-            position={[signX, 0, signZ + 0.2]}
-            ready={unlockable}
-            label={unlockable ? "개방 가능" : regionLockedSignLabel(region)}
-          />
+          {showSign ? (
+            <LockedSign
+              position={[signX, 0, signZ + 0.2]}
+              ready={unlockable}
+              label={unlockable ? "개방 가능" : regionLockedSignLabel(region)}
+              onSelect={unlockable && onSelectRegion ? () => onSelectRegion(region) : undefined}
+            />
+          ) : null}
           {unlockable || emphasize ? (
             <mesh rotation={[-Math.PI / 2, 0, 0]} position={[signX, 0.035, signZ]} raycast={() => null}>
               <ringGeometry args={[2.5, 3.15, 32]} />
@@ -162,12 +169,14 @@ export function YardWorld({
   unlockableRegions = [],
   revealRegion = null,
   emphasizeRegion = null,
+  onSelectRegion,
 }: {
   officeLevel: number;
   unlockedRegions: string[];
   unlockableRegions?: string[];
   revealRegion?: string | null;
   emphasizeRegion?: string | null;
+  onSelectRegion?: (id: RegionId) => void;
 }) {
   const lampsOn = officeLevel >= 2;
   const starter = REGION_META.starter.bounds;
@@ -209,8 +218,10 @@ export function YardWorld({
           region={id}
           unlocked={unlockedRegions.includes(id)}
           unlockable={unlockableRegions.includes(id)}
+          showSign={unlockableRegions.includes(id) || regionOnUnlockFrontier(id, unlockedRegions)}
           reveal={revealRegion === id}
           emphasize={emphasizeRegion === id}
+          onSelectRegion={onSelectRegion}
         />
       ))}
 

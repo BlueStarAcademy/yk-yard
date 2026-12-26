@@ -31,8 +31,8 @@ export function CuteMachine({
   turn?: number;
   turnRef?: NumRef;
   scale?: number;
-  scoopPhase?: "idle" | "dig" | "dump";
-  scoopPhaseRef?: MutableRefObject<"idle" | "dig" | "dump">;
+  scoopPhase?: "idle" | "dig" | "carry" | "dump";
+  scoopPhaseRef?: MutableRefObject<"idle" | "dig" | "carry" | "dump">;
   scoopFillRef?: NumRef;
 }) {
   return (

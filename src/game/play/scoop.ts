@@ -3,6 +3,14 @@ export const SCOOP_MAX_KG = 500;
 export const SCOOP_COUNT = 3;
 export const SCOOP_LIMIT_MS = 30000;
 export const SCOOP_DUMP_MS = 800;
+export const SCOOP_MAX_POINTS = 1000;
+export const SCOOP_PENALTY_PER_KG = 5;
+
+/** 1,000kg이면 1,000점. 1kg 차이마다 5점 감점. 음수는 0점으로 바닥. */
+export function scoopPoints(totalKg: number) {
+  const kg = Number.isFinite(totalKg) ? totalKg : 0;
+  return Math.max(0, SCOOP_MAX_POINTS - SCOOP_PENALTY_PER_KG * Math.abs(kg - SCOOP_TARGET_KG));
+}
 
 export function scoopHalfMs(index: number, halfMs = 2000, lastHalfMs = 3000) {
   return index >= 2 ? lastHalfMs : halfMs;

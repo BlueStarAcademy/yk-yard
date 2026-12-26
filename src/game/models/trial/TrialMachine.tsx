@@ -251,8 +251,8 @@ export function TrialMachine({
   turnRef?: NumRef;
   scale?: number;
   fit?: boolean;
-  scoopPhase?: "idle" | "dig" | "dump";
-  scoopPhaseRef?: MutableRefObject<"idle" | "dig" | "dump">;
+  scoopPhase?: "idle" | "dig" | "carry" | "dump";
+  scoopPhaseRef?: MutableRefObject<"idle" | "dig" | "carry" | "dump">;
   scoopFillRef?: NumRef;
 }) {
   const url = trialModelUrl(brandId);
@@ -320,22 +320,30 @@ export function TrialMachine({
       const fill = Math.max(0, Math.min(1, scoopFillRef?.current ?? 0));
       if (scoop === "dig") {
         const bite = Math.sin(t * 8.4);
-        poseJoint(boom, rest.boom, -2.28 + bite * 0.03);
-        poseJoint(arm, rest.arm, -0.36 - bite * 0.025);
-        poseJoint(bucket, rest.bucket, 0.08 + bite * 0.04);
+        poseJoint(boom, rest.boom, -0.92 + bite * 0.04);
+        poseJoint(arm, rest.arm, 0.06 - bite * 0.03);
+        poseJoint(bucket, rest.bucket, 0.34 + bite * 0.05);
         if (dirt) {
           dirt.visible = fill > 0.03;
           dirt.scale.setScalar(0.28 + fill * 0.92);
         }
+      } else if (scoop === "carry") {
+        poseJoint(boom, rest.boom, -0.38);
+        poseJoint(arm, rest.arm, 0.16);
+        poseJoint(bucket, rest.bucket, 0.24);
+        if (dirt) {
+          dirt.visible = fill > 0.03;
+          dirt.scale.setScalar(0.42 + fill * 0.78);
+        }
       } else if (scoop === "dump") {
-        poseJoint(boom, rest.boom, 0.12);
-        poseJoint(arm, rest.arm, 0.05);
+        poseJoint(boom, rest.boom, 0.18);
+        poseJoint(arm, rest.arm, -0.04);
         poseJoint(bucket, rest.bucket, -0.9);
         if (dirt) dirt.visible = false;
       } else {
-        poseJoint(boom, rest.boom, -2.15);
-        poseJoint(arm, rest.arm, -0.3);
-        poseJoint(bucket, rest.bucket, 0.1);
+        poseJoint(boom, rest.boom, -0.78);
+        poseJoint(arm, rest.arm, 0.02);
+        poseJoint(bucket, rest.bucket, 0.16);
         if (dirt) dirt.visible = false;
       }
     } else if (brandId === "yanmar" && boom && rest.boom) {

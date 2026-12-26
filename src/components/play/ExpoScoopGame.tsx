@@ -3,21 +3,31 @@
 import { useEffect, useRef, useState } from "react";
 import {
   SCOOP_COUNT,
-  SCOOP_DUMP_MS,
   SCOOP_LIMIT_MS,
-  scoopError,
   scoopLabel,
+  scoopPoints,
   scoopRemainLabel,
   scoopWeight,
 } from "@/src/game/play/scoop";
 import { scoopOrdinal } from "@/src/game/play/plan";
+import { readExpoRank, type ExpoScoopBoard } from "@/src/game/play/expoRank";
 import { ExpoPlayScene } from "./ExpoSceneArt";
-import { PlayCastStage } from "./PlayCastStage";
+import { ExpoRankBoard } from "./ExpoRankBoard";
+import {
+  DUMP_BED_YAW,
+  ExpoDirtPile,
+  PlayCastStage,
+  PlayDumpStage,
+  YANMAR_DIG_YAW,
+  YANMAR_DUMP_YAW,
+  type ScoopPhase,
+} from "./PlayCastStage";
 import { PLAY_RESULT_MS, PlayVerdict, usePlayBeat } from "./PlayVerdict";
 import { usePlayClock } from "./usePlayClock";
 import { useScoopGauge } from "./useScoopGauge";
 
-const BEST_KEY = "yk-expo-scoop-best";
+const EXPO_DUMP_MS = 2400;
+const EMPTY_BOARD: ExpoScoopBoard = { v: 2, entries: [], cumulative: 0, plays: 0 };
 
 function TargetIcon() {
   return (
@@ -79,16 +89,19 @@ export function ExpoScoopGame({
 }) {
   const [paused, setPaused] = useState(false);
   const [panel, setPanel] = useState<"how" | "rank" | null>(null);
-  const [best, setBest] = useState<{ score: number } | null>(null);
+  const [board, setBoard] = useState<ExpoScoopBoard>(EMPTY_BOARD);
   const { elapsed, elapsedRef, pausedRef } = usePlayClock(paused);
   const [weights, setWeights] = useState<number[]>([]);
   const [live, setLive] = useState(0);
   const [holding, setHolding] = useState(false);
   const [dumping, setDumping] = useState(false);
+  const [haul, setHaul] = useState<"lift" | "approach" | "pour" | null>(null);
   const holdAt = useRef(0);
   const weightsRef = useRef<number[]>([]);
-  const scoopPhaseRef = useRef<"idle" | "dig" | "dump">("idle");
+  const scoopPhaseRef = useRef<ScoopPhase>("idle");
+  const haulTimers = useRef<number[]>([]);
   const scoopFillRef = useRef(0);
+  const yawRef = useRef(YANMAR_DIG_YAW);
   const busy = useRef(false);
   const done = useRef(false);
   const dumpTimer = useRef<number | null>(null);
@@ -108,26 +121,28 @@ export function ExpoScoopGame({
   const total = weights.reduce((sum, value) => sum + value, 0);
   const scoopIndex = Math.min(weights.length, SCOOP_COUNT - 1);
   scoopIndexRef.current = weightsRef.current.length;
-  scoopPhaseRef.current = dumping ? "dump" : holding ? "dig" : "idle";
+  scoopPhaseRef.current = holding
+    ? "dig"
+    : haul === "pour"
+      ? "dump"
+      : haul
+        ? "carry"
+        : "idle";
   scoopFillRef.current = holding || dumping ? Math.min(1, live / 500) : 0;
+  yawRef.current = haul === "approach" || haul === "pour" ? YANMAR_DUMP_YAW : YANMAR_DIG_YAW;
   const bedFill = Math.min(1, total / 1000);
   const shownKg = holding || dumping ? live : 0;
   const loadKg = holding ? total + live : total;
 
   useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(BEST_KEY);
-      if (raw) setBest(JSON.parse(raw) as { score: number });
-    } catch {
-      setBest(null);
-    }
-  }, []);
+    setBoard(readExpoRank());
+  }, [panel]);
 
   function finish(next: number[]) {
     if (done.current) return;
     done.current = true;
     const sum = next.reduce((acc, value) => acc + value, 0);
-    flash("win", scoopLabel(sum), `합계 ${sum}kg · 목표 1000kg`, PLAY_RESULT_MS);
+    flash("win", `${scoopPoints(sum).toLocaleString("ko-KR")}점`, `합계 ${sum}kg · ${scoopLabel(sum)}`, PLAY_RESULT_MS);
     resultTimer.current = window.setTimeout(() => {
       onDone({
         loads: Math.max(1, next.length),
@@ -155,6 +170,7 @@ export function ExpoScoopGame({
     return () => {
       if (dumpTimer.current != null) window.clearTimeout(dumpTimer.current);
       if (resultTimer.current != null) window.clearTimeout(resultTimer.current);
+      haulTimers.current.forEach((id) => window.clearTimeout(id));
     };
   }, []);
 
@@ -182,40 +198,50 @@ export function ExpoScoopGame({
     setLive(kg);
     busy.current = true;
     setDumping(true);
+    setHaul("lift");
     if (next.length < SCOOP_COUNT) {
       flash("ok", `${scoopOrdinal(next.length - 1)} ${kg}kg`, scoopRemainLabel(sum));
     }
+    haulTimers.current.forEach((id) => window.clearTimeout(id));
+    haulTimers.current = [
+      window.setTimeout(() => setHaul("approach"), 420),
+      window.setTimeout(() => setHaul("pour"), 1180),
+    ];
     dumpTimer.current = window.setTimeout(() => {
       busy.current = false;
       setDumping(false);
+      setHaul(null);
       setLive(0);
       if (next.length >= SCOOP_COUNT) finish(next);
-    }, SCOOP_DUMP_MS);
+    }, EXPO_DUMP_MS);
   }
 
-  const speech = dumping ? "덤프에 붓는 중!" : holding ? `${live}kg · 손을 떼세요!` : "꾹 누르고, 손을 떼요!";
+  const speech = dumping
+    ? haul === "pour"
+      ? "덤프에 붓는 중!"
+      : "덤프로 옮기는 중!"
+    : holding
+      ? `${live}kg · 손을 떼세요!`
+      : "꾹 누르고, 손을 떼요!";
 
   return (
     <section className="yk-expo-stage">
       <ExpoPlayScene holding={holding || dumping} />
-      <div className={`yk-expo-cast-play${holding ? " is-hold" : ""}${dumping ? " is-dump" : ""}`}>
+      <ExpoDirtPile />
+      <div className={`yk-expo-cast-play${holding ? " is-hold" : ""}${haul === "approach" || haul === "pour" ? " is-dump" : ""}`}>
         <PlayCastStage
           brandId="yanmar"
           working={holding || dumping}
-          driving={false}
+          driving={haul === "approach"}
+          yaw={YANMAR_DIG_YAW}
+          yawRef={yawRef}
           scoopPhaseRef={scoopPhaseRef}
           scoopFillRef={scoopFillRef}
         />
       </div>
-      <div className={`yk-expo-truck${dumping ? " is-dump" : ""}`} aria-hidden>
-        <img src="/images/play/truck.webp?v=dump1" alt="" draggable={false} />
-        <div className={`yk-scoop-bed${dumping ? " is-pour" : ""}`}>
-          {dumping ? <i /> : null}
-          {bedFill > 0.02 ? <b style={{ transform: `translateX(-50%) scale(${0.42 + bedFill * 0.7})` }} /> : null}
-        </div>
-      </div>
-      <div className="yk-expo-cast-side">
-        <PlayCastStage brandId="gehl" working driving={false} />
+      <div className={`yk-expo-truck${haul === "pour" ? " is-dump" : ""}`} aria-hidden>
+        <PlayDumpStage fill={bedFill} yaw={DUMP_BED_YAW} />
+        <div className={`yk-scoop-bed${haul === "pour" ? " is-pour" : ""}`}>{haul === "pour" ? <i /> : null}</div>
       </div>
 
       <header className="yk-expo-hud">
@@ -314,7 +340,7 @@ export function ExpoScoopGame({
         <div className="yk-expo-card">
           <p>게임 방법</p>
           <h2>신의 한 삽</h2>
-          <p>흙 담기를 누르고 있는 동안 무게가 오르내립니다. 손을 떼면 그 무게가 담기고, 세 삽의 합계를 1,000kg에 맞추면 됩니다.</p>
+          <p>흙 담기를 누르고 있는 동안 무게가 오르내립니다. 손을 떼면 그 무게가 담기고, 세 삽의 합계를 1,000kg에 맞추면 됩니다. 합계는 점수로 바뀝니다. 딱 1,000kg이면 1,000점, 1kg 차이마다 5점이 깎이고 0점 아래로는 내려가지 않습니다.</p>
           <button type="button" className="yk-expo-card-sub" onClick={() => setPanel(null)}>
             닫기
           </button>
@@ -322,10 +348,8 @@ export function ExpoScoopGame({
       ) : null}
 
       {panel === "rank" ? (
-        <div className="yk-expo-card">
-          <p>랭킹</p>
-          <h2>{best ? scoopLabel(best.score) : "첫 기록"}</h2>
-          <p>{best ? `${best.score}kg · 오차 ${scoopError(best.score)}kg` : "아직 등록된 기록이 없습니다."}</p>
+        <div className="yk-expo-card yk-expo-rank-card">
+          <ExpoRankBoard board={board} />
           <button type="button" className="yk-expo-card-sub" onClick={() => setPanel(null)}>
             닫기
           </button>

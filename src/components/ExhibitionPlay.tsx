@@ -1,14 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { readExpoRank, recordExpoRun, type ExpoScoopBoard } from "@/src/game/play/expoRank";
 import { scoopError, scoopPoints } from "@/src/game/play/scoop";
 import { ExpoMainScene } from "./play/ExpoSceneArt";
-import { ExpoRankBoard } from "./play/ExpoRankBoard";
+import { ExpoHowGuide } from "./play/ExpoHowGuide";
+import { ExpoJoinForm } from "./play/ExpoJoinForm";
+import { ExpoRankBoard, type ExpoRankRow } from "./play/ExpoRankBoard";
 import { ExpoScoopGame } from "./play/ExpoScoopGame";
 import { ExpoCastLineup } from "./play/PlayCastStage";
 
-type Phase = "main" | "how" | "rank" | "play" | "result";
+type Phase = "main" | "join" | "how" | "rank" | "play" | "result";
 
 type ScoopPayload = {
   score: number;
@@ -23,7 +24,19 @@ type ScoopResult = {
   label: string;
 };
 
-const EMPTY_BOARD: ExpoScoopBoard = { v: 2, entries: [], cumulative: 0, plays: 0 };
+type ExpoPlayer = {
+  loginId: string;
+  tickets: number;
+  ticketMax: number;
+  nextMs: number;
+};
+
+function waitLabel(ms: number) {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const min = Math.floor(total / 60);
+  const sec = total % 60;
+  return `${min}:${String(sec).padStart(2, "0")}`;
+}
 
 function HardHat() {
   return (
@@ -80,6 +93,43 @@ function TitleSpark({ className }: { className: string }) {
   );
 }
 
+function TicketArt() {
+  return (
+    <svg className="yk-expo-start-ticket-art" viewBox="0 0 48 32" aria-hidden>
+      <defs>
+        <linearGradient id="ykExpoTicketFace" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#fff6c8" />
+          <stop offset="45%" stopColor="#f0c14a" />
+          <stop offset="100%" stopColor="#c98412" />
+        </linearGradient>
+      </defs>
+      <rect x="2" y="4" width="44" height="24" rx="5" fill="#7a4b08" />
+      <rect x="3" y="3" width="42" height="24" rx="5" fill="url(#ykExpoTicketFace)" stroke="#8a5608" strokeWidth="1.4" />
+      <circle cx="3" cy="15" r="3.2" fill="#122a5c" />
+      <circle cx="45" cy="15" r="3.2" fill="#122a5c" />
+      <path d="M16 8.5 V21.5" stroke="#8a5608" strokeWidth="1.2" strokeDasharray="1.6 1.8" />
+      <rect x="21" y="10" width="16" height="2.4" rx="1.2" fill="#fff8e0" />
+      <rect x="21" y="15" width="12" height="2" rx="1" fill="#ffe7a0" />
+      <path d="M8 8.2 H13.5" stroke="#fff8e0" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function StartMeta({ player }: { player: ExpoPlayer }) {
+  return (
+    <div className="yk-expo-start-meta">
+      <span className="yk-expo-start-id">{player.loginId}</span>
+      <span className="yk-expo-start-ticket" aria-label={`티켓 ${player.tickets}/${player.ticketMax}`}>
+        <TicketArt />
+        <b>
+          {player.tickets}/{player.ticketMax}
+        </b>
+        {player.tickets < player.ticketMax ? <i>{waitLabel(player.nextMs)}</i> : null}
+      </span>
+    </div>
+  );
+}
+
 function TrophyIcon() {
   return (
     <svg className="yk-expo-ico" viewBox="0 0 48 48" aria-hidden>
@@ -96,26 +146,82 @@ export function ExhibitionPlay({ fontClass, titleClass }: { fontClass?: string; 
   const [phase, setPhase] = useState<Phase>("main");
   const [round, setRound] = useState(0);
   const [result, setResult] = useState<ScoopResult | null>(null);
-  const [board, setBoard] = useState<ExpoScoopBoard>(EMPTY_BOARD);
+  const [player, setPlayer] = useState<ExpoPlayer | null>(null);
+  const [entries, setEntries] = useState<ExpoRankRow[]>([]);
+  const [me, setMe] = useState<{ loginId: string; cumulative: number; best: number } | null>(null);
+  const [notice, setNotice] = useState("");
+
+  async function refreshSession() {
+    const res = await fetch("/api/expo/session");
+    const data = (await res.json()) as { player: ExpoPlayer | null };
+    setPlayer(data.player);
+    return data.player;
+  }
+
+  async function refreshRank() {
+    const res = await fetch("/api/expo/rank");
+    const data = (await res.json()) as {
+      entries: ExpoRankRow[];
+      me: { loginId: string; cumulative: number; best: number } | null;
+    };
+    setEntries(data.entries ?? []);
+    setMe(data.me ?? null);
+  }
 
   useEffect(() => {
-    setBoard(readExpoRank());
+    refreshSession().catch(() => undefined);
   }, []);
 
-  function startRound() {
+  useEffect(() => {
+    if (!player || player.tickets >= player.ticketMax) return;
+    const id = window.setInterval(() => {
+      setPlayer((prev) => {
+        if (!prev || prev.tickets >= prev.ticketMax) return prev;
+        const nextMs = Math.max(0, prev.nextMs - 1000);
+        if (nextMs === 0) {
+          refreshSession().catch(() => undefined);
+          return prev;
+        }
+        return { ...prev, nextMs };
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [player?.tickets, player?.ticketMax]);
+
+  async function startRound() {
+    setNotice("");
+    const current = player ?? (await refreshSession());
+    if (!current) {
+      setPhase("join");
+      return;
+    }
+    const res = await fetch("/api/expo/start", { method: "POST" });
+    const data = (await res.json()) as { player?: ExpoPlayer; error?: string };
+    if (data.player) setPlayer(data.player);
+    if (!res.ok) {
+      setNotice(data.error || "지금은 도전할 수 없습니다.");
+      setPhase("main");
+      return;
+    }
     setResult(null);
     setRound((value) => value + 1);
     setPhase("play");
   }
 
-  function finish(payload: ScoopPayload) {
+  async function finish(payload: ScoopPayload) {
+    const pointsRes = await fetch("/api/expo/finish", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kg: payload.score, clearedMs: payload.clearedMs }),
+    });
+    const saved = (await pointsRes.json()) as { points?: number };
     const next = {
       kg: payload.score,
-      points: scoopPoints(payload.score),
+      points: saved.points ?? scoopPoints(payload.score),
       clearedMs: payload.clearedMs,
       label: payload.label,
     };
-    setBoard(recordExpoRun(next));
+    await refreshRank();
     setResult(next);
     setPhase("result");
   }
@@ -148,7 +254,9 @@ export function ExhibitionPlay({ fontClass, titleClass }: { fontClass?: string; 
             </div>
           </header>
 
-          <div className="yk-expo-menu">
+          <div className="yk-expo-menu" hidden={phase === "how" || phase === "join"}>
+            {notice ? <p className="yk-expo-ticket is-warn">{notice}</p> : null}
+            {player ? <StartMeta player={player} /> : null}
             <button type="button" className="yk-expo-start" onClick={startRound}>
               <span className="yk-expo-start-label">게임 시작</span>
               <span className="yk-expo-start-go" aria-hidden>
@@ -160,7 +268,7 @@ export function ExhibitionPlay({ fontClass, titleClass }: { fontClass?: string; 
                 type="button"
                 className="yk-expo-rank"
                 onClick={() => {
-                  setBoard(readExpoRank());
+                  refreshRank().catch(() => undefined);
                   setPhase("rank");
                 }}
               >
@@ -170,29 +278,34 @@ export function ExhibitionPlay({ fontClass, titleClass }: { fontClass?: string; 
                 게임 방법
               </button>
             </div>
+            {player ? (
+              <button
+                type="button"
+                className="yk-expo-switch"
+                onClick={() => {
+                  fetch("/api/expo/session", { method: "DELETE" }).catch(() => undefined);
+                  setPlayer(null);
+                }}
+              >
+                다른 참가자로 바꾸기
+              </button>
+            ) : null}
           </div>
 
-          {phase === "how" ? (
-            <div className="yk-expo-card">
-              <p>게임 방법</p>
-              <h2>신의 한 삽</h2>
-              <p>흙 담기를 누르고 있는 동안 무게가 오르내립니다. 손을 떼면 그 무게가 담기고, 세 삽의 합계를 1,000kg에 맞추면 됩니다. 합계는 점수로 바뀝니다. 딱 1,000kg이면 1,000점, 1kg 차이마다 5점이 깎이고 0점 아래로는 내려가지 않습니다.</p>
-              <button type="button" className="yk-expo-start" onClick={startRound}>
-                게임 시작
-              </button>
-              <button type="button" className="yk-expo-card-sub" onClick={() => setPhase(result ? "result" : "main")}>
-                닫기
-              </button>
-            </div>
+          {phase === "join" ? (
+            <ExpoJoinForm
+              onDone={(next) => {
+                setPlayer(next);
+                setPhase("main");
+              }}
+              onClose={() => setPhase("main")}
+            />
           ) : null}
 
+          {phase === "how" ? <ExpoHowGuide onConfirm={() => setPhase(result ? "result" : "main")} /> : null}
+
           {phase === "rank" ? (
-            <div className="yk-expo-card yk-expo-rank-card">
-              <ExpoRankBoard board={board} />
-              <button type="button" className="yk-expo-card-sub" onClick={() => setPhase(result ? "result" : "main")}>
-                닫기
-              </button>
-            </div>
+            <ExpoRankBoard entries={entries} me={me} onClose={() => setPhase(result ? "result" : "main")} />
           ) : null}
 
           {phase === "result" && result ? (
@@ -203,8 +316,8 @@ export function ExhibitionPlay({ fontClass, titleClass }: { fontClass?: string; 
                 {result.label} · {result.kg}kg · 오차 {scoopError(result.kg)}kg
               </p>
               <p>
-                최고 {board.entries[0]?.points.toLocaleString("ko-KR") ?? result.points.toLocaleString("ko-KR")}점 · 누적{" "}
-                {board.cumulative.toLocaleString("ko-KR")}점
+                최고 {me?.best.toLocaleString("ko-KR") ?? result.points.toLocaleString("ko-KR")}점 · 누적{" "}
+                {(me?.cumulative ?? result.points).toLocaleString("ko-KR")}점
               </p>
               <button type="button" className="yk-expo-start" onClick={startRound}>
                 다시 도전
@@ -214,7 +327,7 @@ export function ExhibitionPlay({ fontClass, titleClass }: { fontClass?: string; 
                   type="button"
                   className="yk-expo-card-sub"
                   onClick={() => {
-                    setBoard(readExpoRank());
+                    refreshRank().catch(() => undefined);
                     setPhase("rank");
                   }}
                 >

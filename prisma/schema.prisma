@@ -19,6 +19,34 @@ model User {
   @@schema("yk_base")
 }
 
+model ExpoPlayer {
+  id           String      @id @default(cuid())
+  loginId      String      @unique
+  phone        String      @unique
+  realName     String
+  passwordHash String
+  tickets      Int         @default(10)
+  ticketsAt    DateTime    @default(now())
+  createdAt    DateTime    @default(now())
+  scores       ExpoScore[]
+
+  @@schema("yk_base")
+}
+
+model ExpoScore {
+  id        String     @id @default(cuid())
+  playerId  String
+  player    ExpoPlayer @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  kg        Int
+  points    Int
+  clearedMs Int
+  createdAt DateTime   @default(now())
+
+  @@index([playerId, points])
+  @@index([points, clearedMs])
+  @@schema("yk_base")
+}
+
 model Yard {
   id                 String     @id @default(cuid())
   userId             String     @unique

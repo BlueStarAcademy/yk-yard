@@ -239,6 +239,7 @@ export function TrialMachine({
   scoopPhase,
   scoopPhaseRef,
   scoopFillRef,
+  scoopGround = false,
 }: {
   brandId: string;
   driving?: boolean;
@@ -254,6 +255,7 @@ export function TrialMachine({
   scoopPhase?: "idle" | "dig" | "carry" | "dump";
   scoopPhaseRef?: MutableRefObject<"idle" | "dig" | "carry" | "dump">;
   scoopFillRef?: NumRef;
+  scoopGround?: boolean;
 }) {
   const url = trialModelUrl(brandId);
   const { scene } = useGLTF(url);
@@ -320,9 +322,9 @@ export function TrialMachine({
       const fill = Math.max(0, Math.min(1, scoopFillRef?.current ?? 0));
       if (scoop === "dig") {
         const bite = Math.sin(t * 8.4);
-        poseJoint(boom, rest.boom, -0.92 + bite * 0.04);
-        poseJoint(arm, rest.arm, 0.06 - bite * 0.03);
-        poseJoint(bucket, rest.bucket, 0.34 + bite * 0.05);
+        poseJoint(boom, rest.boom, (scoopGround ? -1.28 : -0.92) + bite * 0.04);
+        poseJoint(arm, rest.arm, (scoopGround ? 0.34 : 0.06) - bite * 0.03);
+        poseJoint(bucket, rest.bucket, (scoopGround ? 0.48 : 0.34) + bite * 0.05);
         if (dirt) {
           dirt.visible = fill > 0.03;
           dirt.scale.setScalar(0.28 + fill * 0.92);

@@ -49,6 +49,7 @@ export function PlayCastStage({
   scoopPhase,
   scoopPhaseRef,
   scoopFillRef,
+  scoopGround = false,
   yawRef,
   tone = "day",
   close = false,
@@ -63,6 +64,7 @@ export function PlayCastStage({
   scoopPhase?: ScoopPhase;
   scoopPhaseRef?: MutableRefObject<ScoopPhase>;
   scoopFillRef?: MutableRefObject<number>;
+  scoopGround?: boolean;
   yawRef?: MutableRefObject<number>;
   tone?: "day" | "night";
   close?: boolean;
@@ -98,6 +100,7 @@ export function PlayCastStage({
               scoopPhase={scoopPhase}
               scoopPhaseRef={scoopPhaseRef}
               scoopFillRef={scoopFillRef}
+              scoopGround={scoopGround}
             />
           </CastYaw>
         </Suspense>
@@ -135,14 +138,6 @@ export function PlayDumpStage({
         </Suspense>
         <ContactShadows opacity={0.28} scale={5} blur={2.1} far={2.6} />
       </Canvas>
-    </div>
-  );
-}
-
-export function ExpoDirtPile() {
-  return (
-    <div className="yk-expo-pile" aria-hidden="true">
-      <img src="/images/play/expo/dirt-pile.webp?v=clay4" alt="" draggable={false} />
     </div>
   );
 }
@@ -194,7 +189,6 @@ export function ExpoCastLineup({ working = true }: { working?: boolean }) {
   const approaching = haul === "approach" || haul === "pour";
   return (
     <div className="yk-expo-cast-lineup" aria-hidden="true">
-      <ExpoDirtPile />
       <div className={`yk-expo-cast-unit is-yanmar${approaching ? " is-haul" : ""}`}>
         <PlayCastStage
           brandId="yanmar"
@@ -204,6 +198,7 @@ export function ExpoCastLineup({ working = true }: { working?: boolean }) {
           yawRef={yawRef}
           scoopPhaseRef={scoopPhaseRef}
           scoopFillRef={scoopFillRef}
+          scoopGround
         />
       </div>
       <div className="yk-expo-cast-unit is-dump">

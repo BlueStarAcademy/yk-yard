@@ -4,9 +4,6 @@ import { ProfileAvatar } from "@/src/components/ProfileAvatar";
 
 export type ExpoRankRow = {
   loginId: string;
-  kg: number;
-  points: number;
-  clearedMs: number;
   cumulative: number;
 };
 
@@ -34,10 +31,11 @@ export function ExpoRankBoard({
   onClose,
 }: {
   entries: ExpoRankRow[];
-  me?: { loginId: string; cumulative: number; best: number } | null;
+  me?: { loginId: string; cumulative: number; rank?: number | null } | null;
   onClose: () => void;
 }) {
-  const myRank = me ? entries.findIndex((entry) => entry.loginId === me.loginId) + 1 : 0;
+  const listed = me ? entries.findIndex((entry) => entry.loginId === me.loginId) + 1 : 0;
+  const myRank = me?.rank && me.rank > 0 ? me.rank : listed;
 
   return (
     <div className="yk-rank-backdrop" role="presentation" onClick={onClose}>
@@ -49,10 +47,7 @@ export function ExpoRankBoard({
         onClick={(event) => event.stopPropagation()}
       >
         <div className="yk-rank-modal-head">
-          <div>
-            <p className="yk-rank-kicker">YK PLAY</p>
-            <h2>신의 한 삽 랭킹</h2>
-          </div>
+          <h2>신의 한 삽 랭킹</h2>
           <button className="yk-rank-close" type="button" aria-label="닫기" onClick={onClose}>
             ×
           </button>
@@ -67,8 +62,8 @@ export function ExpoRankBoard({
                   <strong>{me.loginId}</strong>
                 </div>
                 <span>
-                  <em>최고</em>
-                  <b>{me.best.toLocaleString("ko-KR")}</b>
+                  <em>누적</em>
+                  <b>{me.cumulative.toLocaleString("ko-KR")}</b>
                 </span>
               </section>
             ) : null}
@@ -79,21 +74,17 @@ export function ExpoRankBoard({
                   const rank = index + 1;
                   return (
                     <li
-                      key={`${entry.loginId}-${entry.points}-${index}`}
+                      key={entry.loginId}
                       className={`yk-rank-row${me?.loginId === entry.loginId ? " is-me" : ""}${rank <= 3 ? ` is-top is-${rank}` : ""}`}
                     >
                       <RankMark rank={rank} />
                       <ProfileAvatar nickname={entry.loginId} size={38} />
                       <span className="yk-rank-copy">
                         <strong>{entry.loginId}</strong>
-                        <span className="yk-rank-meta">
-                          <em>{entry.kg}kg</em>
-                          <em>{entry.clearedMs ? `${(entry.clearedMs / 1000).toFixed(1)}초` : "기록"}</em>
-                        </span>
                       </span>
                       <span className="yk-rank-score">
-                        <em>최고</em>
-                        <b>{entry.points.toLocaleString("ko-KR")}</b>
+                        <em>누적</em>
+                        <b>{entry.cumulative.toLocaleString("ko-KR")}</b>
                       </span>
                     </li>
                   );

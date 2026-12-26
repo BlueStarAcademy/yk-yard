@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   SCOOP_COUNT,
   SCOOP_LIMIT_MS,
@@ -13,6 +13,7 @@ import { scoopOrdinal } from "@/src/game/play/plan";
 import { ExpoHowGuide } from "./ExpoHowGuide";
 import { ExpoPlayScene } from "./ExpoSceneArt";
 import { ExpoRankBoard, type ExpoRankRow } from "./ExpoRankBoard";
+import { ExpoTicketChip } from "./ExpoTicketChip";
 import {
   DUMP_BED_YAW,
   PlayCastStage,
@@ -52,16 +53,24 @@ function TruckIcon() {
 }
 
 export function ExpoScoopGame({
+  tickets,
+  ticketMax = 10,
+  locked = false,
   onDone,
   onMain,
+  children,
 }: {
+  tickets?: number;
+  ticketMax?: number;
+  locked?: boolean;
   onDone: (result: { loads: number; score: number; clearedMs: number; label: string }) => void;
   onMain: () => void;
+  children?: ReactNode;
 }) {
   const [paused, setPaused] = useState(false);
   const [panel, setPanel] = useState<"how" | "rank" | null>(null);
   const [entries, setEntries] = useState<ExpoRankRow[]>([]);
-  const [me, setMe] = useState<{ loginId: string; cumulative: number; best: number } | null>(null);
+  const [me, setMe] = useState<{ loginId: string; cumulative: number; rank?: number | null } | null>(null);
   const { elapsed, elapsedRef, pausedRef } = usePlayClock(paused);
   const [weights, setWeights] = useState<number[]>([]);
   const [live, setLive] = useState(0);
@@ -111,7 +120,7 @@ export function ExpoScoopGame({
     if (panel !== "rank") return;
     fetch("/api/expo/rank")
       .then((res) => res.json())
-      .then((data: { entries?: ExpoRankRow[]; me?: { loginId: string; cumulative: number; best: number } | null }) => {
+      .then((data: { entries?: ExpoRankRow[]; me?: { loginId: string; cumulative: number; rank?: number | null } | null }) => {
         setEntries(data.entries ?? []);
         setMe(data.me ?? null);
       })
@@ -162,10 +171,10 @@ export function ExpoScoopGame({
   }, []);
 
   function startHold(event: React.PointerEvent<HTMLElement>) {
-    if (pausedRef.current || busy.current || done.current || holdingRef.current) return;
+    if (locked || pausedRef.current || busy.current || done.current || holdingRef.current) return;
     if (weightsRef.current.length >= SCOOP_COUNT) return;
     const target = event.target as HTMLElement;
-    if (target.closest(".yk-expo-pause, .yk-expo-pause-layer, .yk-expo-card, .yk-expo-how, .yk-rank-backdrop")) return;
+    if (target.closest(".yk-expo-pause, .yk-expo-pause-layer, .yk-expo-card, .yk-expo-result, .yk-expo-how, .yk-rank-backdrop, .yk-expo-ticket-chip")) return;
     try {
       event.currentTarget.setPointerCapture(event.pointerId);
     } catch {
@@ -263,31 +272,37 @@ export function ExpoScoopGame({
           type="button"
           className="yk-expo-pause"
           aria-label={paused ? "계속하기" : "일시정지"}
+          disabled={locked}
           onClick={() => setPaused((value) => !value)}
         >
           <i />
           <i />
         </button>
+        {typeof tickets === "number" ? <ExpoTicketChip tickets={tickets} ticketMax={ticketMax} /> : null}
       </header>
 
-      <p className="yk-expo-step">{scoopOrdinal(scoopIndex)}</p>
+      {locked ? null : (
+        <>
+          <p className="yk-expo-step">{scoopOrdinal(scoopIndex)}</p>
 
-      <div className="yk-expo-gauge" aria-hidden>
-        <span className="yk-expo-gauge-pin" ref={pinRef} />
-        <div className="yk-expo-gauge-track">
-          <i ref={fillRef} />
-          <b ref={kgRef}>{shownKg}kg</b>
-          <em>500kg</em>
-          <span className="yk-expo-ticks">
-            {Array.from({ length: 9 }, (_, index) => (
-              <u key={index} />
-            ))}
-          </span>
-        </div>
-      </div>
+          <div className="yk-expo-gauge" aria-hidden>
+            <span className="yk-expo-gauge-pin" ref={pinRef} />
+            <div className="yk-expo-gauge-track">
+              <i ref={fillRef} />
+              <b ref={kgRef}>{shownKg}kg</b>
+              <em>500kg</em>
+              <span className="yk-expo-ticks">
+                {Array.from({ length: 9 }, (_, index) => (
+                  <u key={index} />
+                ))}
+              </span>
+            </div>
+          </div>
 
-      <p className="yk-expo-speech">{speech}</p>
-      <PlayVerdict beat={beat} title={title} detail={detail} />
+          <p className="yk-expo-speech">{speech}</p>
+          <PlayVerdict beat={beat} title={title} detail={detail} />
+        </>
+      )}
 
       {paused ? (
         <div className="yk-expo-pause-layer">
@@ -324,6 +339,7 @@ export function ExpoScoopGame({
       {panel === "how" ? <ExpoHowGuide onConfirm={() => setPanel(null)} /> : null}
 
       {panel === "rank" ? <ExpoRankBoard entries={entries} me={me} onClose={() => setPanel(null)} /> : null}
+      {children}
     </section>
   );
 }

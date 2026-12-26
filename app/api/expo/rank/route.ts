@@ -3,37 +3,38 @@ import { prisma } from "@/src/lib/prisma";
 import { currentExpoPlayer } from "@/src/lib/expo-player";
 
 export async function GET() {
-  const scores = await prisma.expoScore.findMany({
-    orderBy: [{ points: "desc" }, { clearedMs: "asc" }, { createdAt: "asc" }],
-    include: { player: { select: { loginId: true } } },
+  const players = await prisma.expoPlayer.findMany({
+    where: { scores: { some: {} } },
+    select: {
+      id: true,
+      loginId: true,
+      scores: { select: { points: true, createdAt: true }, orderBy: { createdAt: "asc" } },
+    },
   });
 
-  const best = new Map<string, (typeof scores)[number]>();
-  const cumulative = new Map<string, number>();
-  for (const row of scores) {
-    cumulative.set(row.playerId, (cumulative.get(row.playerId) ?? 0) + row.points);
-    if (!best.has(row.playerId)) best.set(row.playerId, row);
-  }
+  const ranked = players
+    .map((player) => {
+      const cumulative = player.scores.reduce((sum, row) => sum + row.points, 0);
+      const reachedAt = player.scores[player.scores.length - 1]?.createdAt.getTime() ?? 0;
+      return { id: player.id, loginId: player.loginId, cumulative, reachedAt };
+    })
+    .sort((a, b) => b.cumulative - a.cumulative || a.reachedAt - b.reachedAt || a.loginId.localeCompare(b.loginId));
 
-  const entries = [...best.values()]
-    .sort((a, b) => b.points - a.points || a.clearedMs - b.clearedMs || a.createdAt.getTime() - b.createdAt.getTime())
-    .slice(0, 10)
-    .map((row) => ({
-      loginId: row.player.loginId,
-      kg: row.kg,
-      points: row.points,
-      clearedMs: row.clearedMs,
-      cumulative: cumulative.get(row.playerId) ?? row.points,
-    }));
+  const entries = ranked.slice(0, 10).map((row) => ({
+    loginId: row.loginId,
+    cumulative: row.cumulative,
+  }));
 
-  const me = await currentExpoPlayer();
-  const mine = me
+  const mePlayer = await currentExpoPlayer();
+  const mineIndex = mePlayer ? ranked.findIndex((row) => row.id === mePlayer.id) : -1;
+  const mine = mineIndex >= 0 ? ranked[mineIndex] : null;
+  const me = mePlayer
     ? {
-        loginId: me.loginId,
-        cumulative: cumulative.get(me.id) ?? 0,
-        best: best.get(me.id)?.points ?? 0,
+        loginId: mePlayer.loginId,
+        cumulative: mine?.cumulative ?? 0,
+        rank: mineIndex >= 0 ? mineIndex + 1 : null,
       }
     : null;
 
-  return NextResponse.json({ entries, me: mine });
+  return NextResponse.json({ entries, me });
 }

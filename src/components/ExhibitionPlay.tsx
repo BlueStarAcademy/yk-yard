@@ -22,7 +22,23 @@ type ScoopResult = {
   points: number;
   clearedMs: number;
   label: string;
+  rankBefore: number | null;
+  rankAfter: number | null;
 };
+
+type ExpoMe = { loginId: string; cumulative: number; rank: number | null };
+
+function rankMove(before: number | null, after: number | null) {
+  if (after == null) return { tone: "same", text: "순위 집계 중" };
+  if (before == null) return { tone: "up", text: `첫 기록 · ${after}위` };
+  if (after < before) return { tone: "up", text: `${before - after}계단 상승` };
+  if (after > before) return { tone: "down", text: `${after - before}계단 하락` };
+  return { tone: "same", text: "순위 유지" };
+}
+
+function rankPlace(rank: number | null) {
+  return rank && rank > 0 ? `${rank}위` : "순위 없음";
+}
 
 type ExpoPlayer = {
   loginId: string;
@@ -148,7 +164,7 @@ export function ExhibitionPlay({ fontClass, titleClass }: { fontClass?: string; 
   const [result, setResult] = useState<ScoopResult | null>(null);
   const [player, setPlayer] = useState<ExpoPlayer | null>(null);
   const [entries, setEntries] = useState<ExpoRankRow[]>([]);
-  const [me, setMe] = useState<{ loginId: string; cumulative: number; best: number } | null>(null);
+  const [me, setMe] = useState<ExpoMe | null>(null);
   const [notice, setNotice] = useState("");
 
   async function refreshSession() {
@@ -162,10 +178,11 @@ export function ExhibitionPlay({ fontClass, titleClass }: { fontClass?: string; 
     const res = await fetch("/api/expo/rank");
     const data = (await res.json()) as {
       entries: ExpoRankRow[];
-      me: { loginId: string; cumulative: number; best: number } | null;
+      me: ExpoMe | null;
     };
     setEntries(data.entries ?? []);
     setMe(data.me ?? null);
+    return data.me ?? null;
   }
 
   useEffect(() => {
@@ -209,27 +226,101 @@ export function ExhibitionPlay({ fontClass, titleClass }: { fontClass?: string; 
   }
 
   async function finish(payload: ScoopPayload) {
+    const before = await refreshRank();
     const pointsRes = await fetch("/api/expo/finish", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ kg: payload.score, clearedMs: payload.clearedMs }),
     });
     const saved = (await pointsRes.json()) as { points?: number };
+    const after = await refreshRank();
     const next = {
       kg: payload.score,
       points: saved.points ?? scoopPoints(payload.score),
       clearedMs: payload.clearedMs,
       label: payload.label,
+      rankBefore: before?.rank ?? null,
+      rankAfter: after?.rank ?? null,
     };
-    await refreshRank();
     setResult(next);
     setPhase("result");
   }
 
+  const onGame =
+    phase === "play" || phase === "result" || ((phase === "how" || phase === "rank") && Boolean(result));
+  const move = result ? rankMove(result.rankBefore, result.rankAfter) : null;
+
   return (
     <main className={`yk-expo${fontClass ? ` ${fontClass}` : ""}`}>
-      {phase === "play" ? (
-        <ExpoScoopGame key={round} onDone={finish} onMain={() => setPhase("main")} />
+      {onGame ? (
+          <ExpoScoopGame
+            key={round}
+            tickets={player?.tickets}
+            ticketMax={player?.ticketMax ?? 10}
+            locked={phase !== "play"}
+            onDone={finish}
+            onMain={() => {
+              setResult(null);
+              setPhase("main");
+            }}
+          >
+          {phase === "result" && result && move ? (
+            <div className="yk-expo-result" role="dialog" aria-modal="true" aria-label="결과">
+              <section className="yk-expo-result-panel is-score">
+                <p>이번 점수</p>
+                <h2>{result.points.toLocaleString("ko-KR")}점</h2>
+                <span>
+                  {result.label} · {result.kg}kg · 오차 {scoopError(result.kg)}kg
+                </span>
+              </section>
+              <section className={`yk-expo-result-panel is-rank is-${move.tone}`}>
+                <p>랭킹 변화</p>
+                <strong>
+                  {rankPlace(result.rankBefore)}
+                  <i aria-hidden>→</i>
+                  {rankPlace(result.rankAfter)}
+                </strong>
+                <em>{move.text}</em>
+              </section>
+              <section className="yk-expo-result-panel is-total">
+                <p>누적 점수</p>
+                <b>{(me?.cumulative ?? result.points).toLocaleString("ko-KR")}점</b>
+              </section>
+              <button type="button" className="yk-expo-start" onClick={startRound}>
+                다시 도전
+              </button>
+              <div className="yk-expo-card-row">
+                <button
+                  type="button"
+                  className="yk-expo-card-sub"
+                  onClick={() => {
+                    refreshRank().catch(() => undefined);
+                    setPhase("rank");
+                  }}
+                >
+                  랭킹
+                </button>
+                <button type="button" className="yk-expo-card-sub" onClick={() => setPhase("how")}>
+                  게임 방법
+                </button>
+              </div>
+              <button
+                type="button"
+                className="yk-expo-card-sub"
+                onClick={() => {
+                  setResult(null);
+                  setPhase("main");
+                }}
+              >
+                메인
+              </button>
+            </div>
+          ) : null}
+          {phase === "how" ? <ExpoHowGuide onConfirm={() => setPhase(result ? "result" : "main")} /> : null}
+          {phase === "rank" ? (
+            <ExpoRankBoard entries={entries} me={me} onClose={() => setPhase(result ? "result" : "main")} />
+          ) : null}
+          </ExpoScoopGame>
       ) : (
         <section className="yk-expo-stage">
           <ExpoMainScene />
@@ -302,46 +393,9 @@ export function ExhibitionPlay({ fontClass, titleClass }: { fontClass?: string; 
             />
           ) : null}
 
-          {phase === "how" ? <ExpoHowGuide onConfirm={() => setPhase(result ? "result" : "main")} /> : null}
+          {phase === "how" ? <ExpoHowGuide onConfirm={() => setPhase("main")} /> : null}
 
-          {phase === "rank" ? (
-            <ExpoRankBoard entries={entries} me={me} onClose={() => setPhase(result ? "result" : "main")} />
-          ) : null}
-
-          {phase === "result" && result ? (
-            <div className="yk-expo-card">
-              <p>결과</p>
-              <h2>{result.points.toLocaleString("ko-KR")}점</h2>
-              <p>
-                {result.label} · {result.kg}kg · 오차 {scoopError(result.kg)}kg
-              </p>
-              <p>
-                최고 {me?.best.toLocaleString("ko-KR") ?? result.points.toLocaleString("ko-KR")}점 · 누적{" "}
-                {(me?.cumulative ?? result.points).toLocaleString("ko-KR")}점
-              </p>
-              <button type="button" className="yk-expo-start" onClick={startRound}>
-                다시 도전
-              </button>
-              <div className="yk-expo-card-row">
-                <button
-                  type="button"
-                  className="yk-expo-card-sub"
-                  onClick={() => {
-                    refreshRank().catch(() => undefined);
-                    setPhase("rank");
-                  }}
-                >
-                  랭킹
-                </button>
-                <button type="button" className="yk-expo-card-sub" onClick={() => setPhase("how")}>
-                  게임 방법
-                </button>
-              </div>
-              <button type="button" className="yk-expo-card-sub" onClick={() => setPhase("main")}>
-                메인
-              </button>
-            </div>
-          ) : null}
+          {phase === "rank" ? <ExpoRankBoard entries={entries} me={me} onClose={() => setPhase("main")} /> : null}
         </section>
       )}
     </main>

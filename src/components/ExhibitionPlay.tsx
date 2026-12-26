@@ -7,6 +7,7 @@ import { ExpoHowGuide } from "./play/ExpoHowGuide";
 import { ExpoJoinForm } from "./play/ExpoJoinForm";
 import { ExpoRankBoard, type ExpoRankRow } from "./play/ExpoRankBoard";
 import { ExpoScoopGame } from "./play/ExpoScoopGame";
+import { ExpoTicketChip } from "./play/ExpoTicketChip";
 import { ExpoCastLineup } from "./play/PlayCastStage";
 
 type Phase = "main" | "join" | "how" | "rank" | "play" | "result";
@@ -255,8 +256,6 @@ export function ExhibitionPlay({ fontClass, titleClass }: { fontClass?: string; 
       {onGame ? (
           <ExpoScoopGame
             key={round}
-            tickets={player?.tickets}
-            ticketMax={player?.ticketMax ?? 10}
             locked={phase !== "play"}
             onDone={finish}
             onMain={() => {
@@ -266,6 +265,11 @@ export function ExhibitionPlay({ fontClass, titleClass }: { fontClass?: string; 
           >
           {phase === "result" && result && move ? (
             <div className="yk-expo-result" role="dialog" aria-modal="true" aria-label="결과">
+              {player ? (
+                <div className="yk-expo-result-top">
+                  <ExpoTicketChip tickets={player.tickets} ticketMax={player.ticketMax} nextMs={player.nextMs} />
+                </div>
+              ) : null}
               <section className="yk-expo-result-panel is-score">
                 <p>이번 점수</p>
                 <h2>{result.points.toLocaleString("ko-KR")}점</h2>

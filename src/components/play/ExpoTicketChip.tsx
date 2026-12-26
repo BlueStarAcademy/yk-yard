@@ -24,14 +24,34 @@ function TicketArt({ faceId }: { faceId: string }) {
   );
 }
 
-export function ExpoTicketChip({ tickets, ticketMax }: { tickets: number; ticketMax: number }) {
+function waitLabel(ms: number) {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const min = Math.floor(total / 60);
+  const sec = total % 60;
+  return `${min}:${String(sec).padStart(2, "0")}`;
+}
+
+export function ExpoTicketChip({
+  tickets,
+  ticketMax,
+  nextMs,
+}: {
+  tickets: number;
+  ticketMax: number;
+  nextMs?: number;
+}) {
   const faceId = useId().replace(/:/g, "");
+  const recovering = tickets < ticketMax && typeof nextMs === "number";
   return (
-    <span className="yk-expo-ticket-chip" aria-label={`티켓 ${tickets}/${ticketMax}`}>
+    <span
+      className="yk-expo-ticket-chip"
+      aria-label={recovering ? `티켓 ${tickets}/${ticketMax}, 회복 ${waitLabel(nextMs)}` : `티켓 ${tickets}/${ticketMax}`}
+    >
       <TicketArt faceId={faceId} />
       <b>
         {tickets}/{ticketMax}
       </b>
+      {recovering ? <i>{waitLabel(nextMs)}</i> : null}
     </span>
   );
 }

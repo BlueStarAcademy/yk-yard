@@ -13,7 +13,6 @@ import { scoopOrdinal } from "@/src/game/play/plan";
 import { ExpoHowGuide } from "./ExpoHowGuide";
 import { ExpoPlayScene } from "./ExpoSceneArt";
 import { ExpoRankBoard, type ExpoRankRow } from "./ExpoRankBoard";
-import { ExpoTicketChip } from "./ExpoTicketChip";
 import {
   DUMP_BED_YAW,
   PlayCastStage,
@@ -53,15 +52,11 @@ function TruckIcon() {
 }
 
 export function ExpoScoopGame({
-  tickets,
-  ticketMax = 10,
   locked = false,
   onDone,
   onMain,
   children,
 }: {
-  tickets?: number;
-  ticketMax?: number;
   locked?: boolean;
   onDone: (result: { loads: number; score: number; clearedMs: number; label: string }) => void;
   onMain: () => void;
@@ -112,7 +107,7 @@ export function ExpoScoopGame({
         : "idle";
   scoopFillRef.current = holding || dumping ? Math.min(1, live / 500) : 0;
   yawRef.current = haul === "approach" || haul === "pour" ? YANMAR_DUMP_YAW : YANMAR_DIG_YAW;
-  const bedFill = Math.min(1, total / 1000);
+  const bedFill = Math.min(1, (dumping && haul !== "pour" ? total - live : total) / 1000);
   const shownKg = holding || dumping ? live : 0;
   const loadKg = holding ? total + live : total;
 
@@ -174,7 +169,7 @@ export function ExpoScoopGame({
     if (locked || pausedRef.current || busy.current || done.current || holdingRef.current) return;
     if (weightsRef.current.length >= SCOOP_COUNT) return;
     const target = event.target as HTMLElement;
-    if (target.closest(".yk-expo-pause, .yk-expo-pause-layer, .yk-expo-card, .yk-expo-result, .yk-expo-how, .yk-rank-backdrop, .yk-expo-ticket-chip")) return;
+    if (target.closest(".yk-expo-pause, .yk-expo-pause-layer, .yk-expo-card, .yk-expo-result, .yk-expo-how, .yk-rank-backdrop")) return;
     try {
       event.currentTarget.setPointerCapture(event.pointerId);
     } catch {
@@ -250,8 +245,8 @@ export function ExpoScoopGame({
           scoopGround
         />
       </div>
-      <div className={`yk-expo-truck${haul === "pour" ? " is-dump" : ""}`} aria-hidden>
-        <PlayDumpStage fill={bedFill} yaw={DUMP_BED_YAW} />
+      <div className={`yk-expo-truck${haul === "pour" ? " is-dump is-pour" : ""}`} aria-hidden>
+        <PlayDumpStage fill={bedFill} yaw={DUMP_BED_YAW} settle={haul === "pour"} />
         <div className={`yk-scoop-bed${haul === "pour" ? " is-pour" : ""}`}>{haul === "pour" ? <i /> : null}</div>
       </div>
 
@@ -278,7 +273,6 @@ export function ExpoScoopGame({
           <i />
           <i />
         </button>
-        {typeof tickets === "number" ? <ExpoTicketChip tickets={tickets} ticketMax={ticketMax} /> : null}
       </header>
 
       {locked ? null : (

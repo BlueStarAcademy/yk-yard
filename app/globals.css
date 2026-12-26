@@ -5895,15 +5895,15 @@ body:has(.yk-login) {
 }
 .yk-expo-truck {
   position: absolute;
-  right: 14%;
-  bottom: 18%;
+  right: 12%;
+  bottom: 28%;
   width: 27%;
   height: 17%;
   z-index: 2;
   pointer-events: none;
 }
 .yk-expo-stage > .yk-expo-truck {
-  bottom: 20%;
+  bottom: 28%;
 }
 .yk-expo-truck img {
   display: block;
@@ -6659,6 +6659,11 @@ body:has(.yk-login) {
   background: rgba(255, 250, 236, 0.96);
   box-shadow: 0 10px 0 rgba(15, 23, 42, 0.16);
 }
+.yk-expo-result-top {
+  display: flex;
+  justify-content: flex-end;
+  min-height: 32px;
+}
 .yk-expo-result-panel {
   display: grid;
   gap: 2px;
@@ -6779,7 +6784,7 @@ body:has(.yk-login) {
   top: 1.8%;
   z-index: 7;
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.95fr) auto auto;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.95fr) auto;
   gap: 6px;
   align-items: center;
 }
@@ -6803,6 +6808,13 @@ body:has(.yk-login) {
   font-size: 13px;
   font-weight: 900;
   letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+.yk-expo-ticket-chip i {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 800;
+  color: #ffe7a0;
   white-space: nowrap;
 }
 .yk-expo-badge {
@@ -7252,16 +7264,16 @@ body:has(.yk-login) {
   position: absolute;
 }
 .yk-expo-cast-unit.is-yanmar {
-  left: 1%;
-  bottom: 30%;
+  left: -9%;
+  bottom: 26%;
   width: 48%;
   height: 31%;
   z-index: 2;
-  transition: transform 0.7s ease;
+  transition: transform 0.55s ease;
 }
-.yk-expo-cast-unit.is-yanmar.is-haul { transform: translate(57%, 4.5%); }
+.yk-expo-cast-unit.is-yanmar.is-haul { transform: translate(90%, 1.2%); }
 .yk-expo-cast-unit.is-dump {
-  right: 14%;
+  right: 12%;
   bottom: 28%;
   width: 27%;
   height: 17%;
@@ -7269,16 +7281,26 @@ body:has(.yk-login) {
 }
 .yk-expo-cast-play {
   position: absolute;
-  left: 1%;
-  bottom: 20%;
+  left: -9%;
+  bottom: 26%;
   width: 48%;
   height: 31%;
   z-index: 2;
   pointer-events: none;
-  transition: transform 0.7s ease;
+  transition: transform 0.55s ease;
 }
 .yk-expo-cast-play.is-hold { transform: translateY(1%); }
-.yk-expo-cast-play.is-dump { transform: translate(55%, 2.2%); }
+.yk-expo-cast-play.is-dump { transform: translate(90%, 1.2%); }
+.yk-expo-cast-unit.is-dump.is-pour .yk-play-cast,
+.yk-expo-truck.is-pour {
+  animation: yk-expo-truck-settle 0.52s ease;
+}
+@keyframes yk-expo-truck-settle {
+  0% { transform: translateY(0); }
+  38% { transform: translateY(7%); }
+  72% { transform: translateY(-2%); }
+  100% { transform: translateY(0); }
+}
 .yk-expo-cast-side {
   position: absolute;
   right: 2%;

@@ -8,8 +8,8 @@ import { CuteDumpTruck } from "@/src/game/models/CuteDumpTruck";
 import { CuteMachine } from "@/src/game/models/CuteMachines";
 import { trialYaw } from "@/src/game/models/trial/trialModels";
 
-export const YANMAR_DIG_YAW = 0.88;
-export const YANMAR_DUMP_YAW = 1.36;
+export const YANMAR_DIG_YAW = 1.74;
+export const YANMAR_DUMP_YAW = 0.58;
 export const DUMP_BED_YAW = 1.7;
 
 export type ScoopPhase = "idle" | "dig" | "carry" | "dump";
@@ -114,10 +114,12 @@ export function PlayDumpStage({
   fill = 0,
   className,
   yaw = -0.72,
+  settle = false,
 }: {
   fill?: number;
   className?: string;
   yaw?: number;
+  settle?: boolean;
 }) {
   return (
     <div className={className ?? "yk-play-cast"} aria-hidden="true">
@@ -133,7 +135,7 @@ export function PlayDumpStage({
         <ambientLight intensity={0.42} />
         <Suspense fallback={null}>
           <group rotation={[0, yaw, 0]} position={[0, -0.15, 0]}>
-            <CuteDumpTruck fill={fill} />
+            <CuteDumpTruck fill={fill} settle={settle} />
           </group>
         </Suspense>
         <ContactShadows opacity={0.28} scale={5} blur={2.1} far={2.6} />
@@ -153,25 +155,25 @@ export function ExpoCastLineup({ working = true }: { working?: boolean }) {
     let frame = 0;
     const started = performance.now();
     const tick = (now: number) => {
-      const t = ((now - started) / 1000) % 5.4;
-      if (t < 1.5) {
+      const t = ((now - started) / 1000) % 8.2;
+      if (t < 1.7) {
         scoopPhaseRef.current = "dig";
-        scoopFillRef.current = Math.min(1, t / 1.35);
+        scoopFillRef.current = Math.min(1, t / 1.5);
         yawRef.current = YANMAR_DIG_YAW;
         setHaul((prev) => (prev === "dig" ? prev : "dig"));
-      } else if (t < 2.15) {
+      } else if (t < 2.3) {
         scoopPhaseRef.current = "carry";
         scoopFillRef.current = 1;
         yawRef.current = YANMAR_DIG_YAW;
         setHaul((prev) => (prev === "carry" ? prev : "carry"));
-      } else if (t < 3.15) {
+      } else if (t < 3.6) {
         scoopPhaseRef.current = "carry";
         scoopFillRef.current = 1;
         yawRef.current = YANMAR_DUMP_YAW;
         setHaul((prev) => (prev === "approach" ? prev : "approach"));
-      } else if (t < 4.35) {
+      } else if (t < 6.2) {
         scoopPhaseRef.current = "dump";
-        scoopFillRef.current = Math.max(0, 1 - (t - 3.15) / 0.7);
+        scoopFillRef.current = Math.max(0, 1 - (t - 3.6) / 1.1);
         yawRef.current = YANMAR_DUMP_YAW;
         setHaul((prev) => (prev === "pour" ? prev : "pour"));
       } else {
@@ -201,8 +203,8 @@ export function ExpoCastLineup({ working = true }: { working?: boolean }) {
           scoopGround
         />
       </div>
-      <div className="yk-expo-cast-unit is-dump">
-        <PlayDumpStage fill={haul === "pour" ? 0.62 : 0.38} yaw={DUMP_BED_YAW} />
+      <div className={`yk-expo-cast-unit is-dump${haul === "pour" ? " is-pour" : ""}`}>
+        <PlayDumpStage fill={haul === "pour" ? 0.62 : 0.38} yaw={DUMP_BED_YAW} settle={haul === "pour"} />
       </div>
     </div>
   );

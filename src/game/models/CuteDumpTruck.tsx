@@ -43,15 +43,20 @@ export function CuteDumpTruck({
   fill = 0,
   departing = false,
   onDeparted,
+  settle,
 }: {
   fill?: number;
   departing?: boolean;
   onDeparted?: () => void;
+  settle?: boolean;
 }) {
   const { scene } = useGLTF(MODEL_URL);
   const root = useRef<Group>(null);
   const startedAt = useRef<number | null>(null);
   const finished = useRef(false);
+  const prevFill = useRef(fill);
+  const prevSettle = useRef(false);
+  const bounceAt = useRef<number | null>(null);
   const model = useMemo(() => {
     const cloned = cloneScene(scene) as Group;
     cloneMaterials(cloned);
@@ -65,7 +70,23 @@ export function CuteDumpTruck({
     if (!departing) {
       startedAt.current = null;
       finished.current = false;
-      node.position.set(0, 0, 0);
+      if (settle === undefined) {
+        if (fill > prevFill.current + 0.01) bounceAt.current = clock.elapsedTime;
+      } else if (settle && !prevSettle.current) {
+        bounceAt.current = clock.elapsedTime;
+      }
+      prevFill.current = fill;
+      prevSettle.current = !!settle;
+      let dip = 0;
+      if (bounceAt.current != null) {
+        const t = (clock.elapsedTime - bounceAt.current) / 0.52;
+        if (t >= 1) bounceAt.current = null;
+        else {
+          const wave = t < 0.38 ? t / 0.38 : 1 - (t - 0.38) / 0.62;
+          dip = Math.max(0, wave) * 0.09;
+        }
+      }
+      node.position.set(0, -dip, 0);
       node.rotation.y = 0;
       setOpacity(node, 1);
       return;

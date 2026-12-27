@@ -6,6 +6,7 @@ import {
   ClampToEdgeWrapping,
   LinearFilter,
   LinearMipmapLinearFilter,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   RepeatWrapping,
   SpriteMaterial,
@@ -97,6 +98,19 @@ function prepGroundTexture(texture: Texture) {
   return map;
 }
 
+function prepDetailTexture(texture: Texture) {
+  const map = texture.clone();
+  map.wrapS = RepeatWrapping;
+  map.wrapT = RepeatWrapping;
+  map.colorSpace = SRGBColorSpace;
+  map.anisotropy = 8;
+  map.generateMipmaps = true;
+  map.minFilter = LinearMipmapLinearFilter;
+  map.magFilter = LinearFilter;
+  map.needsUpdate = true;
+  return map;
+}
+
 const MAP_CACHE = new Map<string, Texture>();
 const SPRITE_TEXTURES = new WeakSet<Texture>();
 const SPRITE_MATERIALS = new Map<string, SpriteMaterial>();
@@ -151,17 +165,31 @@ export function GroundMat({
 /** 기지 공사현장 바닥. 월드 좌표에 맞춰 한 장의 선명한 맵을 깐다. */
 export function SiteGroundMat() {
   const texture = useTexture(YARD_SITE_MAP);
+  const packedTexture = useTexture(YARD_MAPS.dirtPacked);
+  const gravelTexture = useTexture(YARD_MAPS.gravel);
   const map = useMemo(() => prepGroundTexture(texture), [texture]);
+  const packed = useMemo(() => prepDetailTexture(packedTexture), [packedTexture]);
+  const gravel = useMemo(() => prepDetailTexture(gravelTexture), [gravelTexture]);
+  useEffect(
+    () => () => {
+      packed.dispose();
+      gravel.dispose();
+    },
+    [gravel, packed],
+  );
   const material = useMemo(() => {
     const mat = new MeshStandardMaterial({
       map,
-      roughness: 0.94,
-      metalness: 0.01,
+      roughness: 0.9,
+      metalness: 0.02,
       transparent: true,
-      alphaTest: 0.06,
+      alphaTest: 0.04,
       depthWrite: true,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     });
-    mat.customProgramCacheKey = () => "yard-site-ground";
+    mat.customProgramCacheKey = () => "yard-site-ground-stone";
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uWorldMin = { value: new Vector2(YARD_SITE_WORLD.minX, YARD_SITE_WORLD.minZ) };
       shader.uniforms.uWorldSpan = {
@@ -170,6 +198,8 @@ export function SiteGroundMat() {
           YARD_SITE_WORLD.maxZ - YARD_SITE_WORLD.minZ,
         ),
       };
+      shader.uniforms.uPacked = { value: packed };
+      shader.uniforms.uGravel = { value: gravel };
       shader.vertexShader = shader.vertexShader
         .replace("#include <common>", "#include <common>\nvarying vec3 vYardWorld;")
         .replace(
@@ -179,20 +209,39 @@ export function SiteGroundMat() {
       shader.fragmentShader = shader.fragmentShader
         .replace(
           "#include <common>",
-          "#include <common>\nuniform vec2 uWorldMin;\nuniform vec2 uWorldSpan;\nvarying vec3 vYardWorld;",
+          "#include <common>\nuniform vec2 uWorldMin;\nuniform vec2 uWorldSpan;\nuniform sampler2D uPacked;\nuniform sampler2D uGravel;\nvarying vec3 vYardWorld;",
         )
         .replace(
           "#include <map_fragment>",
           `#ifdef USE_MAP
 	float yardNx = clamp((vYardWorld.x - uWorldMin.x) / max(uWorldSpan.x, 0.001), 0.0, 1.0);
 	float yardNz = clamp((vYardWorld.z - uWorldMin.y) / max(uWorldSpan.y, 0.001), 0.0, 1.0);
-	vec4 sampledDiffuseColor = texture2D(map, vec2(yardNx, 1.0 - yardNz));
-	diffuseColor *= sampledDiffuseColor;
+	float yardU = mix(0.07, 0.93, yardNx);
+	float yardV = mix(0.08, 0.92, yardNz);
+	vec4 sampledDiffuseColor = texture2D(map, vec2(yardU, 1.0 - yardV));
+	vec3 yardPacked = texture2D(uPacked, vYardWorld.xz * 0.16).rgb;
+	vec3 yardGravel = texture2D(uGravel, vYardWorld.xz * 0.21).rgb;
+	vec3 yardFloor = sampledDiffuseColor.rgb;
+	yardFloor *= mix(vec3(1.0), yardPacked * 1.12, 0.14);
+	yardFloor = mix(yardFloor, yardFloor * 0.80 + yardGravel * 0.26, 0.10);
+	float yardDx = min(vYardWorld.x - uWorldMin.x, uWorldMin.x + uWorldSpan.x - vYardWorld.x);
+	float yardDz = min(vYardWorld.z - uWorldMin.y, uWorldMin.y + uWorldSpan.y - vYardWorld.z);
+	float yardEdge = min(yardDx, yardDz);
+	float yardAa = max(fwidth(yardEdge), 0.012);
+	float yardCurb = 1.0 - smoothstep(0.50, 0.70, yardEdge);
+	float yardLip = smoothstep(0.64, 0.82, yardEdge) * (1.0 - smoothstep(1.00, 1.32, yardEdge));
+	vec3 yardStone = vec3(0.66, 0.58, 0.48);
+	yardStone *= mix(0.94, 1.05, yardPacked.r);
+	yardStone *= mix(0.74, 1.0, smoothstep(0.0, 0.07, yardEdge));
+	yardFloor = mix(yardFloor, yardStone, yardCurb);
+	yardFloor *= mix(1.0, 0.80, yardLip);
+	diffuseColor.rgb *= yardFloor;
+	diffuseColor.a *= smoothstep(0.0, yardAa, yardEdge);
 #endif`,
         );
     };
     return mat;
-  }, [map]);
+  }, [gravel, map, packed]);
 
   useEffect(() => () => material.dispose(), [material]);
   return <primitive object={material} attach="material" />;
@@ -207,12 +256,12 @@ export function SeasonGroundMat() {
   const map = useMemo(() => prepGroundTexture(texture), [texture]);
   useEffect(() => () => map.dispose(), [map]);
   const material = useMemo(() => {
-    const mat = new MeshStandardMaterial({
+    const mat = new MeshBasicMaterial({
       map,
-      roughness: 0.94,
-      metalness: 0.01,
+      toneMapped: false,
+      fog: false,
     });
-    mat.customProgramCacheKey = () => `yard-month-ground-${month}`;
+    mat.customProgramCacheKey = () => `yard-month-ground-${month}-${YARD_MONTH_WORLD.span}-full`;
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uCenter = { value: new Vector2(YARD_MONTH_WORLD.centerX, YARD_MONTH_WORLD.centerZ) };
       shader.uniforms.uSpan = { value: YARD_MONTH_WORLD.span };

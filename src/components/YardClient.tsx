@@ -475,9 +475,34 @@ function formatHudAmount(value: number) {
   return `${text}억`;
 }
 
-function chargeRatio(nextMs: number, intervalMs: number) {
-  if (intervalMs <= 0) return 1;
-  return Math.min(1, Math.max(0, 1 - nextMs / intervalMs));
+function HudBar({
+  id,
+  value,
+  cap,
+  fill,
+  label,
+  tone,
+}: {
+  id: string;
+  value: string | number;
+  cap?: string | number;
+  fill?: number;
+  label: string;
+  tone: "gold" | "diamond" | "dirt" | "gravel" | "steel" | "stamina" | "ticket";
+}) {
+  const ratio = fill == null ? null : Math.min(1, Math.max(0, fill));
+  return (
+    <div className={`yk-coc-bar is-${tone}`} aria-label={label}>
+      <span className="yk-coc-bar-track">
+        {ratio != null ? <i style={{ width: `${Math.round(ratio * 100)}%` }} /> : null}
+        <strong>
+          {value}
+          {cap != null ? <small>/{cap}</small> : null}
+        </strong>
+      </span>
+      <GameIcon id={id} size={32} />
+    </div>
+  );
 }
 
 const PART_LABEL: Record<string, string> = {
@@ -913,15 +938,6 @@ export function YardClient({
       null
     );
   }, [fleetFocusId, state]);
-
-  const activeMission = useMemo(() => {
-    if (!state?.missions?.length) return null;
-    return state.missions.find((mission) => mission.active) ?? null;
-  }, [state]);
-
-  const readyRepeat = useMemo(() => {
-    return (state?.repeatGoals ?? []).find((goal) => goal.ready) ?? state?.repeatGoals?.[0] ?? null;
-  }, [state]);
 
   const claimableMissionCount = useMemo(() => {
     if (!state) return 0;
@@ -1516,45 +1532,25 @@ export function YardClient({
 
       <div className="yk-top-hud pointer-events-none absolute inset-x-0 top-0">
         <header className="yk-play-header pointer-events-auto">
-          <div className="yk-play-account">
-            <div className="yk-play-profile">
-              <ProfileAvatar nickname={nickname} image={profileImage} />
-              <div className="yk-play-identity">
-                <strong>{nickname}</strong>
-                <span>소장</span>
-              </div>
+          <div className="yk-play-profile">
+            <ProfileAvatar nickname={nickname} image={profileImage} />
+            <div className="yk-play-identity">
+              <strong>{nickname}</strong>
+              <span>소장</span>
             </div>
-            <div className="yk-play-currency" aria-label="재화">
-              <span className="yk-res-slot is-gold">
-                <IconCount
-                  id="gold"
-                  value={formatHudAmount(state.yard.gold ?? 0)}
-                  size={18}
-                  label={`골드 ${state.yard.gold ?? 0}`}
-                />
-              </span>
-              <span className="yk-res-slot is-diamond">
-                <IconCount
-                  id="diamond"
-                  value={formatHudAmount(state.yard.diamonds ?? 0)}
-                  size={18}
-                  label={`다이아 ${state.yard.diamonds ?? 0}`}
-                />
-              </span>
-            </div>
+            <button
+              type="button"
+              className={`yk-play-menu-btn${menuOpen ? " is-open" : ""}`}
+              aria-label={menuOpen ? "메뉴 닫기" : "메뉴"}
+              aria-expanded={menuOpen}
+              aria-controls="yk-play-menu"
+              onClick={() => setMenuOpen((open) => !open)}
+            >
+              <span />
+              <span />
+              <span />
+            </button>
           </div>
-          <button
-            type="button"
-            className={`yk-play-menu-btn${menuOpen ? " is-open" : ""}`}
-            aria-label={menuOpen ? "메뉴 닫기" : "메뉴"}
-            aria-expanded={menuOpen}
-            aria-controls="yk-play-menu"
-            onClick={() => setMenuOpen((open) => !open)}
-          >
-            <span />
-            <span />
-            <span />
-          </button>
         </header>
 
         {menuOpen ? (
@@ -1609,83 +1605,66 @@ export function YardClient({
         ) : null}
 
         <div className="yk-resource-hud pointer-events-auto" aria-label="보유 자원">
-          <div className="yk-res-group is-play" aria-label="재료와 행동력">
-            <span className="yk-res-slot">
-                <IconCount
-                  id="dirt"
-                  value={formatHudAmount(state.yard.dirt)}
-                  cap={formatHudAmount(state.yard.caps.dirt)}
-                  size={20}
-                  label={`흙 ${state.yard.dirt}/${state.yard.caps.dirt}`}
-                />
-            </span>
-            <span className="yk-res-slot">
-                <IconCount
-                  id="gravel"
-                  value={formatHudAmount(state.yard.gravel)}
-                  cap={formatHudAmount(state.yard.caps.gravel)}
-                  size={20}
-                  label={`골재 ${state.yard.gravel}/${state.yard.caps.gravel}`}
-                />
-            </span>
-            <span className="yk-res-slot">
-                <IconCount
-                  id="steel"
-                  value={formatHudAmount(state.yard.steel)}
-                  cap={formatHudAmount(state.yard.caps.steel)}
-                  size={20}
-                  label={`철근 ${state.yard.steel}/${state.yard.caps.steel}`}
-                />
-            </span>
-            <span className="yk-res-slot is-stamina">
-                <IconCount
-                  id="stamina"
-                  value={state.energy.stamina}
-                  cap={state.energy.staminaMax}
-                  size={20}
-                  label={
-                    state.energy.stamina < state.energy.staminaMax
-                      ? `행동력 ${state.energy.stamina}/${state.energy.staminaMax} · ${waitLabel(state.energy.staminaNextMs)}`
-                      : `행동력 ${state.energy.stamina}/${state.energy.staminaMax}`
-                  }
-                />
-                <span className="yk-charge" aria-hidden>
-                  <i
-                    style={{
-                      width: `${Math.round(
-                        (state.energy.stamina >= state.energy.staminaMax
-                          ? 1
-                          : chargeRatio(state.energy.staminaNextMs, 3 * 60 * 1000)) * 100,
-                      )}%`,
-                    }}
-                  />
-                </span>
-            </span>
-            <span className="yk-res-slot is-ticket">
-                <IconCount
-                  id="ticket"
-                  value={state.energy.tickets}
-                  cap={state.energy.ticketMax}
-                  size={20}
-                  label={
-                    state.energy.tickets < state.energy.ticketMax
-                      ? `출동 티켓 ${state.energy.tickets}/${state.energy.ticketMax} · ${waitLabel(state.energy.ticketNextMs)}`
-                      : `출동 티켓 ${state.energy.tickets}/${state.energy.ticketMax}`
-                  }
-                />
-                <span className="yk-charge" aria-hidden>
-                  <i
-                    style={{
-                      width: `${Math.round(
-                        (state.energy.tickets >= state.energy.ticketMax
-                          ? 1
-                          : chargeRatio(state.energy.ticketNextMs, 15 * 60 * 1000)) * 100,
-                      )}%`,
-                    }}
-                  />
-                </span>
-            </span>
-          </div>
+          <HudBar
+            id="gold"
+            tone="gold"
+            value={formatHudAmount(state.yard.gold ?? 0)}
+            label={`골드 ${state.yard.gold ?? 0}`}
+          />
+          <HudBar
+            id="diamond"
+            tone="diamond"
+            value={formatHudAmount(state.yard.diamonds ?? 0)}
+            label={`다이아 ${state.yard.diamonds ?? 0}`}
+          />
+          <HudBar
+            id="dirt"
+            tone="dirt"
+            value={formatHudAmount(state.yard.dirt)}
+            cap={formatHudAmount(state.yard.caps.dirt)}
+            fill={state.yard.dirt / Math.max(1, state.yard.caps.dirt)}
+            label={`흙 ${state.yard.dirt}/${state.yard.caps.dirt}`}
+          />
+          <HudBar
+            id="gravel"
+            tone="gravel"
+            value={formatHudAmount(state.yard.gravel)}
+            cap={formatHudAmount(state.yard.caps.gravel)}
+            fill={state.yard.gravel / Math.max(1, state.yard.caps.gravel)}
+            label={`골재 ${state.yard.gravel}/${state.yard.caps.gravel}`}
+          />
+          <HudBar
+            id="steel"
+            tone="steel"
+            value={formatHudAmount(state.yard.steel)}
+            cap={formatHudAmount(state.yard.caps.steel)}
+            fill={state.yard.steel / Math.max(1, state.yard.caps.steel)}
+            label={`철근 ${state.yard.steel}/${state.yard.caps.steel}`}
+          />
+          <HudBar
+            id="stamina"
+            tone="stamina"
+            value={state.energy.stamina}
+            cap={state.energy.staminaMax}
+            fill={state.energy.stamina / Math.max(1, state.energy.staminaMax)}
+            label={
+              state.energy.stamina < state.energy.staminaMax
+                ? `행동력 ${state.energy.stamina}/${state.energy.staminaMax} · ${waitLabel(state.energy.staminaNextMs)}`
+                : `행동력 ${state.energy.stamina}/${state.energy.staminaMax}`
+            }
+          />
+          <HudBar
+            id="ticket"
+            tone="ticket"
+            value={state.energy.tickets}
+            cap={state.energy.ticketMax}
+            fill={state.energy.tickets / Math.max(1, state.energy.ticketMax)}
+            label={
+              state.energy.tickets < state.energy.ticketMax
+                ? `출동 티켓 ${state.energy.tickets}/${state.energy.ticketMax} · ${waitLabel(state.energy.ticketNextMs)}`
+                : `출동 티켓 ${state.energy.tickets}/${state.energy.ticketMax}`
+            }
+          />
         </div>
 
         <div className="yk-yard-status">
@@ -1728,70 +1707,6 @@ export function YardClient({
                 </div>
               )}
             </div>
-          </div>
-          <div className="yk-mission-rail">
-            {activeMission ? (
-              <button
-                type="button"
-                className={`yk-mission-card-hud${activeMission.ready ? " is-ready" : ""}`}
-                aria-label={
-                  activeMission.ready
-                    ? `${activeMission.title} 수령`
-                    : `${activeMission.title} 진행 중`
-                }
-                onClick={() => {
-                  if (activeMission.ready) {
-                    void claimMission(activeMission.id);
-                    return;
-                  }
-                  goMissionJump(activeMission.nextJump);
-                }}
-              >
-                <span className="yk-mission-card-kicker">
-                  {activeMission.ready ? "수령 가능" : "진행 중"}
-                </span>
-                <strong>{activeMission.title}</strong>
-                <span className="yk-mission-marks" aria-hidden>
-                  {activeMission.ready ? (
-                    <span className="yk-mission-mark is-claim">수령</span>
-                  ) : (
-                    activeMission.requirements.map((req, index) => {
-                      const nextIndex = activeMission.requirements.findIndex((item) => !item.met);
-                      const mark = req.met ? "완료" : index === nextIndex ? "다음" : "필요";
-                      const tone = req.met ? "is-done" : index === nextIndex ? "is-next" : "is-need";
-                      return (
-                        <span key={`${req.label}-${index}`} className={`yk-mission-mark ${tone}`}>
-                          {mark}
-                        </span>
-                      );
-                    })
-                  )}
-                </span>
-              </button>
-            ) : readyRepeat ? (
-              <button
-                type="button"
-                className={`yk-mission-card-hud${readyRepeat.ready ? " is-ready" : ""}`}
-                aria-label={readyRepeat.ready ? `${readyRepeat.title} 수령` : `${readyRepeat.title} 진행 중`}
-                onClick={() => {
-                  if (readyRepeat.ready) {
-                    void claimRepeat(readyRepeat.id);
-                    return;
-                  }
-                  setMissionsOpen(true);
-                }}
-              >
-                <span className="yk-mission-card-kicker">
-                  {readyRepeat.ready ? "수령 가능" : "반복 목표"}
-                </span>
-                <strong>{readyRepeat.title}</strong>
-                <span className="yk-mission-marks" aria-hidden>
-                  <span className={`yk-mission-mark ${readyRepeat.ready ? "is-claim" : "is-next"}`}>
-                    {readyRepeat.ready ? "수령" : "다음"}
-                  </span>
-                </span>
-              </button>
-            ) : null}
           </div>
         </div>
       </div>
@@ -2613,11 +2528,15 @@ export function YardClient({
                             <b style={{ width: `${Math.round((selectedProgress?.ratio ?? 0) * 100)}%` }} />
                           </i>
                         </div>
-                        {!selected.locked && !selected.maxed ? (
-                          <p className="yk-gear-detail-cost">
-                            중복 {selected.needCopies} · <GameIcon id="gold" size={14} /> {selected.needGold}
-                          </p>
-                        ) : null}
+                        <p className="yk-gear-detail-cost">
+                          {!selected.locked && !selected.maxed ? (
+                            <>
+                              중복 {selected.needCopies} · <GameIcon id="gold" size={14} /> {selected.needGold}
+                            </>
+                          ) : (
+                            <span aria-hidden>&nbsp;</span>
+                          )}
+                        </p>
                         <button
                           type="button"
                           className="yk-gear-upgrade"
@@ -2658,7 +2577,7 @@ export function YardClient({
                                   style={{ borderColor: item.locked ? "#9ca3af" : item.gradeColor }}
                                   onClick={() => setSelectedGearKey(key)}
                                 >
-                                  <Image src={item.image} alt="" width={96} height={64} />
+                                  <Image src={item.image} alt="" width={48} height={32} />
                                   <span className="yk-gear-slot-count">{progress.label}</span>
                                   <span className="yk-gear-slot-bar" aria-hidden>
                                     <i style={{ width: `${Math.round(progress.ratio * 100)}%` }} />

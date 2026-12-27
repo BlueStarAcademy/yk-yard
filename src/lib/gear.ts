@@ -212,7 +212,7 @@ export const GEAR_CATALOG: Record<
   boom: {
     id: "boom",
     name: "붐",
-    effect: "노란 구간이 넓어집니다",
+    effect: "신의 한 삽 성공 범위 증가",
     defenseEffect: "전 중장비 작업능력 증가",
     image: "/images/gear/boom-normal.webp",
     price: cost(14),
@@ -222,7 +222,7 @@ export const GEAR_CATALOG: Record<
   arm: {
     id: "arm",
     name: "암",
-    effect: "게이지 속도가 느려집니다",
+    effect: "신의 한 삽 게이지 감속",
     defenseEffect: "전 중장비 작업효율 향상",
     image: "/images/gear/arm-normal.webp",
     price: cost(14),
@@ -232,7 +232,7 @@ export const GEAR_CATALOG: Record<
   bucket: {
     id: "bucket",
     name: "버켓",
-    effect: "현장 적재량이 늘어납니다",
+    effect: "신의 한 삽 적재 보상 증가",
     defenseEffect: "전 중장비 사거리 증가",
     image: "/images/gear/bucket-normal.webp",
     price: cost(12),
@@ -242,7 +242,7 @@ export const GEAR_CATALOG: Record<
   breaker: {
     id: "breaker",
     name: "브레이커",
-    effect: "현장 수확량이 늘어납니다",
+    effect: "신의 한 삽 보상 증가",
     defenseEffect: "보스 피해 증가",
     image: "/images/gear/breaker-normal.webp",
     price: cost(16, 4),
@@ -252,7 +252,7 @@ export const GEAR_CATALOG: Record<
   grapple: {
     id: "grapple",
     name: "집게",
-    effect: "수거 적재 한도가 늘어납니다",
+    effect: "기지 수거 한도 증가",
     defenseEffect: "일거리 이동 둔화",
     image: "/images/gear/grapple-normal.webp",
     price: cost(16, 0, 4),
@@ -262,7 +262,7 @@ export const GEAR_CATALOG: Record<
   track: {
     id: "track",
     name: "트랙",
-    effect: "자동 수확량이 늘어납니다",
+    effect: "기지 자동생산 증가",
     defenseEffect: "전 중장비 작업효율 향상",
     image: "/images/gear/track-normal.webp",
     price: cost(12),
@@ -272,7 +272,7 @@ export const GEAR_CATALOG: Record<
   drum: {
     id: "drum",
     name: "다짐 드럼",
-    effect: "다짐 현장의 성공 구간이 넓어집니다",
+    effect: "한 줄 다짐 성공 범위 증가",
     defenseEffect: "롤러 계열 작업효율 향상",
     image: "/images/gear/drum-normal.webp",
     price: cost(14, 4),
@@ -282,7 +282,7 @@ export const GEAR_CATALOG: Record<
   fork: {
     id: "fork",
     name: "포크",
-    effect: "철근 창고 한도와 출동 보상이 늘어납니다",
+    effect: "출동 좀 합시다! 보상·철근 창고 증가",
     defenseEffect: "텔레핸들러 사거리 증가",
     image: "/images/gear/fork-normal.webp",
     price: cost(12, 0, 4),
@@ -292,7 +292,7 @@ export const GEAR_CATALOG: Record<
   blade: {
     id: "blade",
     name: "블레이드",
-    effect: "밭길 수확량과 골재 생산이 늘어납니다",
+    effect: "밭길만 달리자! 보상·골재 생산 증가",
     defenseEffect: "트랙터 작업능력 증가",
     image: "/images/gear/blade-normal.webp",
     price: cost(14, 4),
@@ -302,7 +302,7 @@ export const GEAR_CATALOG: Record<
   cutter: {
     id: "cutter",
     name: "절삭날",
-    effect: "절삭 깊이 판정이 느긋해집니다",
+    effect: "노면 한 켜 성공 범위 증가",
     defenseEffect: "절삭기 작업효율 향상",
     image: "/images/gear/cutter-normal.webp",
     price: cost(16, 6),
@@ -312,7 +312,7 @@ export const GEAR_CATALOG: Record<
   screed: {
     id: "screed",
     name: "스크리드",
-    effect: "포설 안정 구간이 넓어집니다",
+    effect: "곧은 포설 안정 범위 증가",
     defenseEffect: "포설기 사거리 증가",
     image: "/images/gear/screed-normal.webp",
     price: cost(14, 6, 2),
@@ -322,7 +322,7 @@ export const GEAR_CATALOG: Record<
   jaw: {
     id: "jaw",
     name: "파쇄 죠",
-    effect: "암석 파쇄 보상과 골재 생산이 늘어납니다",
+    effect: "암석 파쇄 보상·골재 생산 증가",
     defenseEffect: "보스 피해 증가",
     image: "/images/gear/jaw-normal.webp",
     price: cost(12, 8),
@@ -332,7 +332,7 @@ export const GEAR_CATALOG: Record<
   loader: {
     id: "loader",
     name: "로더 버켓",
-    effect: "잔해 운반 보상과 수거 한도가 늘어납니다",
+    effect: "잔해 옮기기 보상·수거 한도 증가",
     defenseEffect: "스키드 로더 작업효율 향상",
     image: "/images/gear/loader-normal.webp",
     price: cost(12, 4),

@@ -1,7 +1,13 @@
 "use client";
 
 import { CircleGeometry } from "three";
-import { REGION_IDS, REGION_META, regionLockedSignLabel, type RegionId } from "@/src/lib/layout";
+import {
+  ACTIVE_REGION_IDS,
+  REGION_META,
+  nextSignRegion,
+  regionLockedSignLabel,
+  type RegionId,
+} from "@/src/lib/layout";
 import { SeasonGroundMat, SiteGroundMat, YARD_TREE_KINDS, YARD_TREES, YardSprite, type YardTreeKind } from "../look/yardMaps";
 import { PALETTE } from "../look/palette";
 import {
@@ -19,6 +25,20 @@ import { ToonMat } from "./ToonMat";
 import { YARD_SITE_WORLD } from "../look/yardSite";
 import { YARD_RIM } from "./yardRimBounds";
 
+const YARD_CURB = 0.64;
+const YARD_CURB_EDGES = (() => {
+  const siteW = YARD_SITE_WORLD.maxX - YARD_SITE_WORLD.minX;
+  const siteD = YARD_SITE_WORLD.maxZ - YARD_SITE_WORLD.minZ;
+  const cx = (YARD_SITE_WORLD.minX + YARD_SITE_WORLD.maxX) / 2;
+  const cz = (YARD_SITE_WORLD.minZ + YARD_SITE_WORLD.maxZ) / 2;
+  return [
+    { x: cx, z: YARD_SITE_WORLD.maxZ - YARD_CURB / 2, w: siteW, d: YARD_CURB },
+    { x: cx, z: YARD_SITE_WORLD.minZ + YARD_CURB / 2, w: siteW, d: YARD_CURB },
+    { x: YARD_SITE_WORLD.maxX - YARD_CURB / 2, z: cz, w: YARD_CURB, d: siteD - YARD_CURB * 2 },
+    { x: YARD_SITE_WORLD.minX + YARD_CURB / 2, z: cz, w: YARD_CURB, d: siteD - YARD_CURB * 2 },
+  ];
+})();
+
 const TREE_SHADOW = new CircleGeometry(1, 12);
 
 const SKY = "#20BBFB";
@@ -35,7 +55,7 @@ function regionTrees(region: RegionId, bounds: { minX: number; maxX: number; min
   const d = bounds.maxZ - bounds.minZ;
   const cx = (bounds.minX + bounds.maxX) / 2;
   const cz = (bounds.minZ + bounds.maxZ) / 2;
-  const count = 1;
+  const count = Math.min(5, Math.max(2, Math.round((w * d) / 90)));
   const trees: { x: number; z: number; scale: number; flip: boolean; kind: YardTreeKind }[] = [];
   for (let i = 0; i < count; i++) {
     const spin = ((seed >>> (i * 3)) % 1000) / 1000;
@@ -97,12 +117,14 @@ function GroundPatch({
   region,
   unlocked,
   unlockable,
+  showSign,
   reveal,
   emphasize,
 }: {
   region: RegionId;
   unlocked: boolean;
   unlockable: boolean;
+  showSign: boolean;
   reveal: boolean;
   emphasize: boolean;
 }) {
@@ -127,12 +149,14 @@ function GroundPatch({
           ))}
           <Bush position={[signX - 2.4, 0, signZ + 1.6]} />
           <Rock position={[signX + 2.2, 0.1, signZ - 1.2]} scale={1.1} rot={0.6} />
-          <LockedSign
-            position={[signX, 0, signZ + 0.2]}
-            ready={unlockable}
-            label={unlockable ? "개방 가능" : regionLockedSignLabel(region)}
-          />
-          {unlockable || emphasize ? (
+          {showSign ? (
+            <LockedSign
+              position={[signX, 0, signZ + 0.2]}
+              ready={unlockable}
+              label={unlockable ? "개방 가능" : regionLockedSignLabel(region)}
+            />
+          ) : null}
+          {showSign && (unlockable || emphasize) ? (
             <mesh rotation={[-Math.PI / 2, 0, 0]} position={[signX, 0.035, signZ]} raycast={() => null}>
               <ringGeometry args={[2.5, 3.15, 32]} />
               <meshStandardMaterial
@@ -170,6 +194,7 @@ export function YardWorld({
 }) {
   const lampsOn = officeLevel >= 2;
   const starter = REGION_META.starter.bounds;
+  const signRegion = nextSignRegion(unlockedRegions);
   return (
     <group>
       <mesh
@@ -189,7 +214,7 @@ export function YardWorld({
         rotation={[-Math.PI / 2, 0, 0]}
         position={[
           (YARD_SITE_WORLD.minX + YARD_SITE_WORLD.maxX) / 2,
-          0.014,
+          0.02,
           (YARD_SITE_WORLD.minZ + YARD_SITE_WORLD.maxZ) / 2,
         ]}
         receiveShadow
@@ -200,12 +225,29 @@ export function YardWorld({
         />
         <SiteGroundMat />
       </mesh>
-      {REGION_IDS.map((id) => (
+      {YARD_CURB_EDGES.map((edge) => (
+        <mesh
+          key={`${edge.x}-${edge.z}`}
+          position={[edge.x, 0.04, edge.z]}
+          receiveShadow
+          castShadow
+          raycast={() => null}
+        >
+          <boxGeometry args={[edge.w, 0.062, edge.d]} />
+          <meshStandardMaterial color="#b39d84" roughness={0.68} metalness={0.06} />
+        </mesh>
+      ))}
+      {ACTIVE_REGION_IDS.map((id) => (
         <GroundPatch
           key={id}
           region={id}
-          unlocked={unlockedRegions.includes(id)}
+          unlocked={
+            unlockedRegions.includes(id) ||
+            (id === "hangar" && unlockedRegions.includes("gravelYard")) ||
+            (id === "diamondYard" && unlockedRegions.includes("outer"))
+          }
           unlockable={unlockableRegions.includes(id)}
+          showSign={signRegion === id}
           reveal={revealRegion === id}
           emphasize={emphasizeRegion === id}
         />
@@ -225,14 +267,14 @@ export function YardWorld({
       ) : null}
 
       {[
-        [-45.6, -10.2, 2.7, false, "pine"],
-        [-45.2, 9.6, 2.15, true, "birch"],
-        [-45.8, 22.4, 2.05, false, "oak"],
-        [45.6, -10.4, 2.55, true, "cypress"],
-        [45.2, 10.2, 2.3, false, "autumn"],
-        [45.8, 22.8, 2.1, true, "willow"],
-        [-18.4, -34.8, 2.35, false, "blossom"],
-        [18.6, -34.6, 2.2, true, "pine"],
+        [-29.4, -10.2, 2.5, false, "pine"],
+        [-29.1, 9.6, 2.15, true, "birch"],
+        [-29.3, 20.4, 2.05, false, "oak"],
+        [29.4, -10.4, 2.45, true, "cypress"],
+        [29.1, 10.2, 2.3, false, "autumn"],
+        [29.3, 20.8, 2.1, true, "willow"],
+        [-12.4, -29.2, 2.25, false, "blossom"],
+        [12.6, -29.1, 2.15, true, "pine"],
       ].map(([x, z, s, flip, kind]) => (
         <YardTree
           key={`${x}-${z}`}
@@ -243,12 +285,12 @@ export function YardWorld({
           kind={kind as YardTreeKind}
         />
       ))}
-      <YardTree x={-8.3} z={-6.6} scale={2.55} kind="oak" />
-      <YardTree x={8.5} z={-6.3} scale={2.35} flip kind="pine" />
-      <YardTree x={-7.7} z={6.45} scale={2.4} kind="blossom" />
-      <YardTree x={7.9} z={6.55} scale={2.2} flip kind="birch" />
-      <YardTree x={-10.6} z={-7.4} scale={2.05} flip kind="willow" />
-      <YardTree x={10.8} z={-7.1} scale={2.15} kind="cypress" />
+      <YardTree x={-6.6} z={-5.6} scale={2.35} kind="oak" />
+      <YardTree x={6.7} z={-5.4} scale={2.2} flip kind="pine" />
+      <YardTree x={-6.4} z={5.7} scale={2.25} kind="blossom" />
+      <YardTree x={6.5} z={5.8} scale={2.1} flip kind="birch" />
+      <YardTree x={-7.1} z={-6.2} scale={1.95} flip kind="willow" />
+      <YardTree x={7.2} z={-6.0} scale={2.05} kind="cypress" />
       <Bush position={[-8.6, 0, -5.4]} />
       <Bush position={[8.8, 0, 5.6]} scale={1.1} />
       <Bush position={[-6.8, 0, 7.2]} />
@@ -313,7 +355,7 @@ export function Lights() {
   return (
     <>
       <color attach="background" args={[SKY]} />
-      <fog attach="fog" args={["#8FDBFB", 240, 430]} />
+      <fog attach="fog" args={["#8FDBFB", 420, 820]} />
       <hemisphereLight args={["#FFF6DE", "#5E8A45", 0.78]} />
       <directionalLight
         position={[12, 20, 7]}

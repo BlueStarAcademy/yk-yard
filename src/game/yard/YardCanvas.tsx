@@ -712,9 +712,9 @@ export const YardCanvas = memo(function YardCanvas({
     <CanvasOverlay>
       <Canvas
         shadows
-        dpr={[1, 1.25]}
+        dpr={[1, 3]}
         gl={{ antialias: true, powerPreference: "high-performance", alpha: false }}
-        camera={{ position: [30, 35, 30], fov: 34, near: 0.1, far: 560 }}
+        camera={{ position: [0, 128, 68], fov: 50, near: 2, far: 980 }}
         style={{ width: "100%", height: "100%", touchAction: "none" }}
       >
       <YardMonthProvider month={bgMonth}>
@@ -910,7 +910,7 @@ export const YardCanvas = memo(function YardCanvas({
           ) : null}
         </group>
       ) : null}
-      {yard.unlockedRegions.includes("outer") ? (
+      {yard.unlockedRegions.includes("outer") || yard.unlockedRegions.includes("diamondYard") ? (
         <>
           <group position={[OUTER_DISPLAY.x, 0, OUTER_DISPLAY.z]}>
             <HangarBuilding level={Math.max(2, yard.hangarLevel)} />

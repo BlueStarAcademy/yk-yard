@@ -1,9 +1,9 @@
-/** 공사현장 작업 바닥. 가장자리는 월별 배경이 비치도록 열어 둔다. */
+/** 공사현장 작업 바닥. 사각 경계 밖은 월별 배경이 이어진다. */
 export const YARD_SITE_MAP = "/images/yard/site-construction.webp";
 
 export const YARD_SITE_WORLD = {
-  minX: -47.2,
-  maxX: 69.2,
-  minZ: -36.4,
-  maxZ: 44.8,
+  minX: -28.2,
+  maxX: 28.2,
+  minZ: -28.2,
+  maxZ: 28.2,
 } as const;

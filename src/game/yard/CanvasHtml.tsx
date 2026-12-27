@@ -140,13 +140,15 @@ export function CanvasHtml({
     const dom = slot?.el;
     if (!node || !dom || size.width <= 0 || size.height <= 0) return;
     node.getWorldPosition(worldPos);
+    const dist = camera.position.distanceTo(worldPos);
+    const scale = Math.min(1, Math.max(0.48, 78 / Math.max(dist, 1)));
     worldPos.project(camera);
     const behind = worldPos.z < -1 || worldPos.z > 1;
     const x = (worldPos.x * 0.5 + 0.5) * size.width;
     const y = (-worldPos.y * 0.5 + 0.5) * size.height;
     const origin = slot.center ? "translate(-50%, -50%)" : "translate(0, 0)";
     dom.style.visibility = behind ? "hidden" : "visible";
-    dom.style.transform = `translate3d(${x}px, ${y}px, 0) ${origin}`;
+    dom.style.transform = `translate3d(${x}px, ${y}px, 0) ${origin} scale(${scale.toFixed(3)})`;
   });
 
   return <group ref={group} position={position} />;

@@ -79,8 +79,8 @@ export const REGION_META: Record<
     name: "시작 마당",
     unlockHint: "YK 사무소가 있는 작은 마당입니다.",
     lockedHint: "",
-    center: [0, 0.4],
-    bounds: { minX: -9.5, maxX: 9.5, minZ: -8.5, maxZ: 8.2 },
+    center: [0, 0],
+    bounds: { minX: -8.4, maxX: 8.4, minZ: -7.2, maxZ: 7.2 },
     unlockCost: cost(),
     opens: ["YK 사무소", "흙 창고", "얀마 굴착기", "흙 더미와 주문 트럭"],
     foundation: null,
@@ -89,78 +89,78 @@ export const REGION_META: Record<
     name: "정비 마당",
     unlockHint: "사무소 2레벨이 되면 정비동이 들어설 땅을 열 수 있습니다.",
     lockedHint: "사무소 2레벨에 정비 마당을 열 수 있습니다.",
-    center: [0.2, 13.4],
-    bounds: { minX: -9.2, maxX: 9.2, minZ: 8.4, maxZ: 19.2 },
+    center: [0, 12.5],
+    bounds: { minX: -8.4, maxX: 8.4, minZ: 7.4, maxZ: 17.6 },
     unlockCost: cost(15),
     opens: ["YK 정비동 기초", "골재 더미", "밭길만 달리자"],
     foundation: "workshop",
   },
   hangar: {
     name: "브랜드 마당",
-    unlockHint: "정비동을 올리면 격납고 부지를 열 수 있습니다.",
-    lockedHint: "정비동을 건설하면 브랜드 마당을 열 수 있습니다.",
-    center: [14.2, 0.6],
-    bounds: { minX: 9.6, maxX: 20.4, minZ: -8.2, maxZ: 8.6 },
-    unlockCost: cost(14, 8),
-    opens: ["브랜드 격납고 기초", "철근 야적", "출동 좀 합시다"],
+    unlockHint: "사무소 3레벨이 되면 격납고와 골재 창고가 들어설 넓은 땅을 열 수 있습니다.",
+    lockedHint: "사무소 3레벨과 정비동 건설이 필요합니다.",
+    center: [18.4, 3.5],
+    bounds: { minX: 8.6, maxX: 28.2, minZ: -7.2, maxZ: 14.2 },
+    unlockCost: cost(16, 10),
+    opens: ["브랜드 격납고 기초", "골재 창고 기초", "철근 야적"],
     foundation: "hangar",
   },
   gravelYard: {
     name: "골재 마당",
-    unlockHint: "브랜드 마당을 연 뒤 사무소 3레벨이 되면 골재 창고 부지를 열 수 있습니다.",
-    lockedHint: "브랜드 마당 개방과 사무소 3레벨이 필요합니다.",
-    center: [26.0, 0.2],
-    bounds: { minX: 20.6, maxX: 31.4, minZ: -8.2, maxZ: 8.6 },
+    unlockHint: "브랜드 마당에 골재 창고 자리가 있습니다.",
+    lockedHint: "브랜드 마당을 열면 골재 창고를 지을 수 있습니다.",
+    center: [22.2, 8.4],
+    bounds: { minX: 8.6, maxX: 28.2, minZ: -7.2, maxZ: 14.2 },
     unlockCost: cost(16, 10),
     opens: ["골재 창고 기초"],
     foundation: "gravelWarehouse",
   },
   steelYard: {
     name: "철근 마당",
-    unlockHint: "골재 마당을 연 뒤 사무소 4레벨이 되면 철근 창고 부지를 열 수 있습니다.",
-    lockedHint: "골재 마당 개방과 사무소 4레벨이 필요합니다.",
-    center: [37.0, 0.2],
-    bounds: { minX: 31.6, maxX: 42.4, minZ: -8.2, maxZ: 8.6 },
+    unlockHint: "사무소 4레벨이 되면 철근 창고 부지를 열 수 있습니다.",
+    lockedHint: "사무소 4레벨이 필요합니다.",
+    center: [-18.4, 0],
+    bounds: { minX: -28.2, maxX: -8.6, minZ: -7.2, maxZ: 7.2 },
     unlockCost: cost(16, 10, 8),
     opens: ["철근 창고 기초"],
     foundation: "steelWarehouse",
   },
   goldYard: {
-    name: "골드 마당",
-    unlockHint: "철근 마당을 연 뒤 사무소 5레벨이 되면 골드 생산소 부지를 열 수 있습니다.",
-    lockedHint: "철근 마당 개방과 사무소 5레벨이 필요합니다.",
-    center: [26.0, -14.5],
-    bounds: { minX: 20.6, maxX: 31.4, minZ: -20.4, maxZ: -8.6 },
+    name: "생산 마당",
+    unlockHint: "사무소 5레벨이 되면 골드 생산소와 교환소가 들어설 넓은 땅을 열 수 있습니다.",
+    lockedHint: "사무소 5레벨이 필요합니다.",
+    center: [-9.9, -13.9],
+    bounds: { minX: -28.2, maxX: 8.4, minZ: -20.4, maxZ: -7.4 },
     unlockCost: cost(20, 12, 8),
-    opens: ["골드 생산소 기초"],
+    opens: ["골드 생산소 기초", "교환소 기초"],
     foundation: "goldPlant",
   },
   diamondYard: {
-    name: "다이아 마당",
-    unlockHint: "골드 마당을 연 뒤 사무소 6레벨이 되면 다이아 생산소 부지를 열 수 있습니다.",
-    lockedHint: "골드 마당 개방과 사무소 6레벨이 필요합니다.",
-    center: [37.0, -14.5],
-    bounds: { minX: 31.6, maxX: 42.4, minZ: -20.4, maxZ: -8.6 },
+    name: "외곽 생산 마당",
+    unlockHint: "사무소 6레벨이 되면 다이아 생산소와 외곽 전시 부지를 열 수 있습니다.",
+    lockedHint: "사무소 6레벨이 필요합니다.",
+    center: [18.4, -13.9],
+    bounds: { minX: 8.6, maxX: 28.2, minZ: -20.4, maxZ: -7.4 },
     unlockCost: cost(24, 14, 10),
-    opens: ["다이아 생산소 기초"],
+    opens: ["다이아 생산소 기초", "외곽 브랜드 전시", "부품 회수"],
     foundation: "diamondPlant",
   },
   outer: {
     name: "외곽 부지",
-    unlockHint: "격납고와 사무소 5레벨이 되면 외곽을 열 수 있습니다.",
-    lockedHint: "격납고 건설과 사무소 5레벨이 필요합니다.",
-    center: [-14.4, 0.4],
-    bounds: { minX: -20.6, maxX: -9.6, minZ: -8.4, maxZ: 8.4 },
+    unlockHint: "외곽 생산 마당에 전시와 부품 회수 자리가 있습니다.",
+    lockedHint: "사무소 6레벨에 외곽 생산 마당을 열 수 있습니다.",
+    center: [18.4, -16.8],
+    bounds: { minX: 8.6, maxX: 28.2, minZ: -20.4, maxZ: -7.4 },
     unlockCost: cost(18, 14, 12),
     opens: ["외곽 브랜드 전시", "부품 회수"],
     foundation: null,
   },
-  north: expansion("북쪽 마당", [0, -14.6], { minX: -9.4, maxX: 9.4, minZ: -20.4, maxZ: -8.7 }, cost(22, 12, 6), "외곽 부지를 연 뒤 북쪽 마당을 열 수 있습니다."),
+  north: expansion("북쪽 마당", [0, -24.4], { minX: -28.2, maxX: 28.2, minZ: -28.2, maxZ: -20.6 }, cost(22, 12, 6), "사무소 7레벨에 북쪽 마당을 열 수 있습니다."),
   northWest: expansion("북서 부지", [-15.1, -14.5], { minX: -20.6, maxX: -9.6, minZ: -20.4, maxZ: -8.6 }, cost(24, 14, 8), "북쪽 마당을 연 뒤 북서 부지를 열 수 있습니다."),
   northEast: expansion("북동 부지", [15, -14.4], { minX: 9.6, maxX: 20.4, minZ: -20.4, maxZ: -8.4 }, cost(24, 14, 8), "북쪽 마당을 연 뒤 북동 부지를 열 수 있습니다."),
-  west: expansion("서쪽 부지", [-26.6, 0], { minX: -32.4, maxX: -20.8, minZ: -8.4, maxZ: 8.4 }, cost(26, 16, 10), "북서 부지를 연 뒤 서쪽 부지를 열 수 있습니다."),
-  east: expansion("동쪽 부지", [48.5, 0.2], { minX: 42.6, maxX: 54.4, minZ: -8.2, maxZ: 8.6 }, cost(26, 16, 10), "북동 부지를 연 뒤 동쪽 부지를 열 수 있습니다."),
-  south: expansion("남쪽 마당", [0, 25], { minX: -9.2, maxX: 9.2, minZ: 19.4, maxZ: 30.6 }, cost(26, 16, 10), "외곽 부지를 연 뒤 남쪽 마당을 열 수 있습니다."),
+  west: expansion("서쪽 부지", [-18.4, 17.8], { minX: -28.2, maxX: -8.6, minZ: 7.4, maxZ: 28.2 }, cost(26, 16, 10), "사무소 8레벨에 서쪽 부지를 열 수 있습니다."),
+  east: expansion("동쪽 부지", [18.4, 21.3], { minX: 8.6, maxX: 28.2, minZ: 14.4, maxZ: 28.2 }, cost(26, 16, 10), "사무소 9레벨에 동쪽 부지를 열 수 있습니다."),
+  south: expansion("남쪽 마당", [0, 22.9], { minX: -8.4, maxX: 8.4, minZ: 17.8, maxZ: 28.2 }, cost(26, 16, 10), "사무소 10레벨에 남쪽 마당을 열 수 있습니다."),
   southWest: expansion("남서 부지", [-15.1, 14], { minX: -20.6, maxX: -9.6, minZ: 8.6, maxZ: 19.2 }, cost(24, 14, 8), "서쪽 부지를 연 뒤 남서 부지를 열 수 있습니다."),
   southEast: expansion("남동 부지", [15, 14], { minX: 9.6, maxX: 20.4, minZ: 8.8, maxZ: 19.2 }, cost(24, 14, 8), "동쪽 부지를 연 뒤 남동 부지를 열 수 있습니다."),
   farNorth: expansion("먼 북쪽", [0, -27.8], { minX: -9.4, maxX: 9.4, minZ: -33.6, maxZ: -20.6 }, cost(32, 22, 14), "북쪽 마당을 연 뒤 먼 북쪽을 열 수 있습니다."),
@@ -214,92 +214,66 @@ function expansion(
   };
 }
 
-const EXPANSION_STEPS: { id: RegionId; need: RegionId; office: number }[] = [
-  { id: "north", need: "outer", office: 5 },
-  { id: "northWest", need: "north", office: 5 },
-  { id: "northEast", need: "north", office: 5 },
-  { id: "west", need: "northWest", office: 6 },
-  { id: "east", need: "northEast", office: 6 },
-  { id: "south", need: "outer", office: 6 },
-  { id: "southWest", need: "west", office: 6 },
-  { id: "southEast", need: "east", office: 6 },
-  { id: "farNorth", need: "north", office: 7 },
-  { id: "farNorthWest", need: "west", office: 7 },
-  { id: "farNorthEast", need: "east", office: 7 },
-  { id: "farWest", need: "west", office: 8 },
-  { id: "farEast", need: "east", office: 8 },
-  { id: "farSouth", need: "south", office: 8 },
-  { id: "farSouthWest", need: "southWest", office: 8 },
-  { id: "farSouthEast", need: "southEast", office: 8 },
-  { id: "northFarWest", need: "farNorth", office: 7 },
-  { id: "northFarEast", need: "farNorth", office: 7 },
-  { id: "farNorthWestOuter", need: "northFarWest", office: 8 },
-  { id: "farNorthEastOuter", need: "northFarEast", office: 8 },
-  { id: "farNorthWestTip", need: "farNorthWestOuter", office: 9 },
-  { id: "farNorthEastTip", need: "farNorthEastOuter", office: 9 },
-  { id: "westNorth", need: "farWest", office: 8 },
-  { id: "eastNorth", need: "farEast", office: 8 },
-  { id: "westSouth", need: "farWest", office: 8 },
-  { id: "eastSouth", need: "farEast", office: 8 },
-  { id: "midWestSouth", need: "southWest", office: 7 },
-  { id: "midEastSouth", need: "southEast", office: 7 },
-  { id: "southWestOuter", need: "south", office: 7 },
-  { id: "southEastOuter", need: "south", office: 7 },
-  { id: "farSouthWestTip", need: "farSouthWest", office: 9 },
-  { id: "farSouthEastTip", need: "farSouthEast", office: 9 },
-  { id: "southFarWest", need: "farSouth", office: 8 },
-  { id: "southFarEast", need: "farSouth", office: 8 },
-  { id: "farSouthWestOuter", need: "farSouth", office: 9 },
-  { id: "farSouthEastOuter", need: "farSouth", office: 9 },
-  { id: "farSouthWestEdge", need: "farSouthWestOuter", office: 9 },
-  { id: "farSouthEastEdge", need: "farSouthEastOuter", office: 9 },
+/** 사무소 레벨이 오를 때마다 여는 구역. 한 레벨에 하나만. */
+export const LEVEL_REGION_LADDER: { id: RegionId; need: RegionId; office: number }[] = [
+  { id: "workshop", need: "starter", office: 2 },
+  { id: "hangar", need: "workshop", office: 3 },
+  { id: "steelYard", need: "hangar", office: 4 },
+  { id: "goldYard", need: "steelYard", office: 5 },
+  { id: "diamondYard", need: "goldYard", office: 6 },
+  { id: "north", need: "diamondYard", office: 7 },
+  { id: "west", need: "north", office: 8 },
+  { id: "east", need: "west", office: 9 },
+  { id: "south", need: "east", office: 10 },
 ];
+
+export const ACTIVE_REGION_IDS: RegionId[] = ["starter", ...LEVEL_REGION_LADDER.map((step) => step.id)];
 
 /** 건물 기초 위치. 빈 땅에 순서대로 올린다. */
 export const LOTS: Record<
   BuildingId,
   { region: RegionId; x: number; z: number }
 > = {
-  office: { region: "starter", x: -3.4, z: -2.6 },
-  warehouse: { region: "starter", x: 3.8, z: 3.1 },
-  gravelWarehouse: { region: "gravelYard", x: 26.0, z: 0.6 },
-  steelWarehouse: { region: "steelYard", x: 37.0, z: 0.6 },
-  goldPlant: { region: "goldYard", x: 26.0, z: -14.5 },
-  diamondPlant: { region: "diamondYard", x: 37.0, z: -14.5 },
-  workshop: { region: "workshop", x: 0.2, z: 13.2 },
-  hangar: { region: "hangar", x: 14.4, z: 0.4 },
-  exchange: { region: "starter", x: -6.5, z: -0.8 },
+  office: { region: "starter", x: -3.1, z: -2.1 },
+  warehouse: { region: "starter", x: 3.3, z: 2.3 },
+  gravelWarehouse: { region: "hangar", x: 22.2, z: 8.2 },
+  steelWarehouse: { region: "steelYard", x: -18.4, z: 0.2 },
+  goldPlant: { region: "goldYard", x: 1.4, z: -13.8 },
+  diamondPlant: { region: "diamondYard", x: 14.2, z: -13.2 },
+  workshop: { region: "workshop", x: 0, z: 12.4 },
+  hangar: { region: "hangar", x: 14.6, z: 1.4 },
+  exchange: { region: "goldYard", x: -16.6, z: -13.8 },
 };
 
 export const EXCAVATOR_PAD = { x: 0.15, z: 0.35 };
-export const COLLECTOR_PAD = { x: 2.15, z: -1.15 };
-export const TRUCK_PAD = { x: 3.3, z: -1.0 };
-export const GRAVEL_PAD = { x: 3.4, z: 11.2 };
-export const STEEL_PAD = { x: 12.1, z: 3.2 };
-export const SALVAGE_PAD = { x: -12.6, z: 2.6 };
-export const OUTER_DISPLAY = { x: -14.2, z: 0.6 };
+export const COLLECTOR_PAD = { x: 2.05, z: -1.05 };
+export const TRUCK_PAD = { x: 3.5, z: -0.7 };
+export const GRAVEL_PAD = { x: 5.3, z: 10.4 };
+export const STEEL_PAD = { x: 22.6, z: 11.6 };
+export const SALVAGE_PAD = { x: 22.8, z: -17.8 };
+export const OUTER_DISPLAY = { x: 22.2, z: -12.2 };
 
 /** 해금된 라인업을 세워 두는 자리. 얀마는 마당을 돌아다니므로 전시에서 빠질 수 있다. */
 export const HANGAR_LINEUP_SLOTS = [
-  { x: 11.3, z: -3.4 },
-  { x: 13.1, z: -3.4 },
-  { x: 14.9, z: -3.4 },
-  { x: 16.7, z: -3.4 },
-  { x: 11.3, z: -5.2 },
-  { x: 13.1, z: -5.2 },
-  { x: 14.9, z: -5.2 },
-  { x: 16.7, z: -5.2 },
+  { x: 11.2, z: -3.8 },
+  { x: 13.2, z: -3.8 },
+  { x: 15.2, z: -3.8 },
+  { x: 17.2, z: -3.8 },
+  { x: 11.2, z: -5.6 },
+  { x: 13.2, z: -5.6 },
+  { x: 15.2, z: -5.6 },
+  { x: 17.2, z: -5.6 },
 ] as const;
 
 export const OUTER_LINEUP_SLOTS = [
-  { x: -17.2, z: -2.6 },
-  { x: -15.4, z: -2.6 },
-  { x: -13.6, z: -2.6 },
-  { x: -11.8, z: -2.6 },
-  { x: -17.2, z: 3.4 },
-  { x: -15.4, z: 3.4 },
-  { x: -13.6, z: 3.4 },
-  { x: -11.8, z: 3.4 },
+  { x: 11.4, z: -17.6 },
+  { x: 13.6, z: -17.6 },
+  { x: 15.8, z: -17.6 },
+  { x: 18.0, z: -17.6 },
+  { x: 11.4, z: -10.4 },
+  { x: 13.6, z: -10.4 },
+  { x: 15.8, z: -10.4 },
+  { x: 18.0, z: -10.4 },
 ] as const;
 
 export type LayoutSnapshot = {
@@ -333,36 +307,24 @@ export function isBuildingBuilt(yard: LayoutSnapshot, id: BuildingId) {
   return yard[builtFlag(id)];
 }
 
-/** 조건만 충족한 구역 (실제 개방 여부와 무관). */
+export function regionIsOpen(unlocked: readonly string[], id: RegionId) {
+  if (unlocked.includes(id)) return true;
+  if (id === "hangar") return unlocked.includes("gravelYard");
+  if (id === "diamondYard") return unlocked.includes("outer");
+  if (id === "gravelYard") return unlocked.includes("hangar");
+  if (id === "outer") return unlocked.includes("diamondYard");
+  return false;
+}
+
+/** 조건만 충족한 구역 (실제 개방 여부와 무관). 한 번에 다음 구역 하나만 연다. */
 export function eligibleRegions(yard: LayoutSnapshot): RegionId[] {
   const regions: RegionId[] = ["starter"];
-  if (yard.officeBuilt && yard.officeLevel >= 2) regions.push("workshop");
-  if (yard.workshopBuilt) regions.push("hangar");
-  if (yard.officeBuilt && yard.officeLevel >= 3 && yard.unlockedRegions.includes("hangar")) {
-    regions.push("gravelYard");
-  }
-  if (yard.officeBuilt && yard.officeLevel >= 4 && yard.unlockedRegions.includes("gravelYard")) {
-    regions.push("steelYard");
-  }
-  if (
-    yard.officeBuilt &&
-    yard.officeLevel >= GOLD_PLANT_UNLOCK_OFFICE_LEVEL &&
-    yard.unlockedRegions.includes("steelYard")
-  ) {
-    regions.push("goldYard");
-  }
-  if (
-    yard.officeBuilt &&
-    yard.officeLevel >= DIAMOND_PLANT_UNLOCK_OFFICE_LEVEL &&
-    yard.unlockedRegions.includes("goldYard")
-  ) {
-    regions.push("diamondYard");
-  }
-  if (yard.hangarBuilt && yard.officeLevel >= 5) regions.push("outer");
-  if (yard.unlockedRegions.includes("outer")) {
-    for (const step of EXPANSION_STEPS) {
-      if (yard.officeLevel >= step.office && yard.unlockedRegions.includes(step.need)) regions.push(step.id);
-    }
+  for (const step of LEVEL_REGION_LADDER) {
+    if (!yard.officeBuilt || yard.officeLevel < step.office) break;
+    if (!isRegionUnlocked(yard, step.need)) break;
+    if (step.id === "hangar" && !yard.workshopBuilt) break;
+    regions.push(step.id);
+    if (!isRegionUnlocked(yard, step.id)) break;
   }
   return regions;
 }
@@ -373,22 +335,22 @@ export function progressionRegions(yard: LayoutSnapshot): RegionId[] {
 }
 
 export function isRegionUnlocked(yard: LayoutSnapshot, id: RegionId) {
-  return yard.unlockedRegions.includes(id);
+  return regionIsOpen(yard.unlockedRegions, id);
 }
 
 /** 조건은 충족했으나 아직 CTA로 열지 않은 구역. 사다리 순 첫 번째. */
 export function nextUnlockableRegion(yard: LayoutSnapshot): RegionId | null {
-  for (const id of REGION_IDS) {
-    if (id === "starter") continue;
-    if (isRegionUnlocked(yard, id)) continue;
-    if (eligibleRegions(yard).includes(id)) return id;
+  for (const step of LEVEL_REGION_LADDER) {
+    if (isRegionUnlocked(yard, step.id)) continue;
+    if (eligibleRegions(yard).includes(step.id)) return step.id;
+    return null;
   }
   return null;
 }
 
 export function regionStatus(yard: LayoutSnapshot, id: RegionId): RegionStatus {
   if (isRegionUnlocked(yard, id)) return "open";
-  if (eligibleRegions(yard).includes(id)) return "unlockable";
+  if (nextUnlockableRegion(yard) === id) return "unlockable";
   return "locked";
 }
 
@@ -398,20 +360,21 @@ export function regionUnlockCost(id: RegionId): Cost {
 
 /** 팻말에 적을 사무소 레벨. 레벨 조건이 없으면 null. */
 export function regionUnlockOfficeLevel(id: RegionId): number | null {
-  if (id === "workshop") return 2;
-  if (id === "gravelYard") return 3;
-  if (id === "steelYard") return 4;
-  if (id === "goldYard") return GOLD_PLANT_UNLOCK_OFFICE_LEVEL;
-  if (id === "diamondYard") return DIAMOND_PLANT_UNLOCK_OFFICE_LEVEL;
-  if (id === "outer") return 5;
-  return EXPANSION_STEPS.find((step) => step.id === id)?.office ?? null;
+  return LEVEL_REGION_LADDER.find((step) => step.id === id)?.office ?? null;
 }
 
 /** 잠긴 구역 팻말 문구. 개방 가능하면 호출하지 않는다. */
 export function regionLockedSignLabel(id: RegionId): string {
-  if (id === "hangar") return "정비동";
   const level = regionUnlockOfficeLevel(id);
   return level == null ? "잠김" : `Lv.${level}`;
+}
+
+/** 레벨 표시는 다음에 열 구역 하나에만 붙인다. */
+export function nextSignRegion(unlocked: readonly string[]): RegionId | null {
+  for (const step of LEVEL_REGION_LADDER) {
+    if (!regionIsOpen(unlocked, step.id)) return step.id;
+  }
+  return null;
 }
 
 export function nextBuildTarget(yard: LayoutSnapshot): BuildingId | null {
@@ -422,7 +385,7 @@ export function nextBuildTarget(yard: LayoutSnapshot): BuildingId | null {
   if (!yard.workshopBuilt) return "workshop";
   if (!isRegionUnlocked(yard, "hangar")) return null;
   if (!yard.hangarBuilt) return "hangar";
-  if (yard.officeLevel >= 3 && isRegionUnlocked(yard, "gravelYard") && !yard.gravelWarehouseBuilt) {
+  if (yard.officeLevel >= 3 && isRegionUnlocked(yard, "hangar") && !yard.gravelWarehouseBuilt) {
     return "gravelWarehouse";
   }
   if (yard.officeLevel >= 4 && isRegionUnlocked(yard, "steelYard") && !yard.steelWarehouseBuilt) {
@@ -447,7 +410,7 @@ export function nextBuildTarget(yard: LayoutSnapshot): BuildingId | null {
 }
 
 export function unlockedBounds(regions: readonly string[]) {
-  const open = REGION_IDS.filter((id) => regions.includes(id));
+  const open = ACTIVE_REGION_IDS.filter((id) => regionIsOpen(regions, id));
   const list = open.length ? open : (["starter"] as RegionId[]);
   return list.reduce(
     (acc, id) => {
@@ -463,9 +426,9 @@ export function unlockedBounds(regions: readonly string[]) {
   );
 }
 
-/** 카메라가 잠긴 구역까지 훑을 수 있게 전 구역을 포함한다. */
+/** 카메라가 잠긴 구역까지 훑을 수 있게 정사각형 작업장 전체를 포함한다. */
 export function worldBounds() {
-  return unlockedBounds(REGION_IDS);
+  return unlockedBounds(ACTIVE_REGION_IDS);
 }
 
 /** 2D 기지 맵 줌. 작을수록 더 멀리 보인다. */
@@ -482,8 +445,8 @@ export function cameraLimits(regions: readonly string[]) {
   const worldSpan = Math.max(peek.maxX - peek.minX, peek.maxZ - peek.minZ);
   return {
     minDistance: 9.5,
-    maxDistance: Math.min(240, 110 + worldSpan * 1.2),
-    defaultDistance: Math.min(128, 56 + openSpan * 1.35),
+    maxDistance: Math.min(320, 160 + worldSpan * 1.6),
+    defaultDistance: Math.min(168, 64 + openSpan * 1.2),
     pan: {
       minX: peek.minX - 2.2,
       maxX: peek.maxX + 2.2,

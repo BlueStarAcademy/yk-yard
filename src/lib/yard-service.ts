@@ -628,7 +628,7 @@ function layoutOf(yard: Yard): LayoutSnapshot {
     diamondPlantLevel: yard.diamondPlantLevel,
     exchangeLevel: yard.exchangeLevel,
     layoutMigrated: yard.layoutMigrated,
-    unlockedRegions: yard.unlockedRegions,
+    unlockedRegions: unlockedList(yard),
   };
 }
 
@@ -1100,7 +1100,12 @@ function unlockedList(yard: Yard): RegionId[] {
   const filtered = yard.unlockedRegions.filter((id): id is RegionId =>
     (REGION_IDS as readonly string[]).includes(id),
   );
-  return (filtered.length ? filtered : (["starter"] as RegionId[])) as RegionId[];
+  const open = new Set(filtered.length ? filtered : (["starter"] as RegionId[]));
+  if (open.has("gravelYard")) open.add("hangar");
+  if (open.has("hangar")) open.add("gravelYard");
+  if (open.has("outer")) open.add("diamondYard");
+  if (open.has("diamondYard")) open.add("outer");
+  return [...open] as RegionId[];
 }
 
 export async function getYardState(userId: string) {

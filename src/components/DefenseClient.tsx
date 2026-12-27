@@ -263,6 +263,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
   const [bossMenuOpen, setBossMenuOpen] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [hint, setHint] = useState("입장하면 출동 티켓 1장을 사용합니다");
+  const [upgradeFx, setUpgradeFx] = useState<{ slot: number; nonce: number } | null>(null);
   const [lobby, setLobby] = useState<DefenseLobby | null>(null);
   const [starting, setStarting] = useState(false);
   const speedRef = useRef(1);
@@ -275,8 +276,15 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
   const finishing = useRef(false);
   const started = useRef(false);
   const startingRef = useRef(false);
+  const upgradeFxTimer = useRef<number | null>(null);
   const workSeen = useRef(new Map<number, { hp: number; progress: number; lane: number }>());
   const workFx = useRef<WorkFx[]>([]);
+
+  useEffect(() => {
+    return () => {
+      if (upgradeFxTimer.current != null) window.clearTimeout(upgradeFxTimer.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (started.current) return;
@@ -511,6 +519,16 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
         ? `${next.brandKo} ${LEVEL_NAMES[next.level]} 강화 · ${price} 중장비코인`
         : `${unit.brandKo} 강화`,
     );
+    flashUpgrade(selectedSlot);
+  }
+
+  function flashUpgrade(slot: number) {
+    if (upgradeFxTimer.current != null) window.clearTimeout(upgradeFxTimer.current);
+    setUpgradeFx(null);
+    upgradeFxTimer.current = window.setTimeout(() => {
+      setUpgradeFx({ slot, nonce: Date.now() });
+      upgradeFxTimer.current = window.setTimeout(() => setUpgradeFx(null), 860);
+    }, 20);
   }
 
   function replaceSelected() {
@@ -710,6 +728,34 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
                 배치 {battle?.units.length ?? 0}/{SLOT_COUNT}
               </span>
             </div>
+            <div
+              className="yk-defense-wavebar-marks"
+              aria-live="polite"
+              aria-label={
+                battle?.wavePhase === "countdown" && !result
+                  ? `다음 웨이브 일거리 ${waveKinds(battle.wave)
+                      .map((kind) => WORK_META[kind].name)
+                      .join(", ")}${isBossWave(battle.wave) ? ", 보스" : ""}`
+                  : undefined
+              }
+            >
+              {battle?.wavePhase === "countdown" && !result
+                ? waveKinds(battle.wave).map((kind) => (
+                    <span
+                      key={kind}
+                      className={`yk-defense-wave-mark is-${kind}`}
+                      title={WORK_META[kind].name}
+                    >
+                      <DefenseWorkSprite kind={kind} boss={false} />
+                    </span>
+                  ))
+                : null}
+              {battle?.wavePhase === "countdown" && !result && isBossWave(battle.wave) ? (
+                <span className="yk-defense-wave-mark is-boss" title="보스">
+                  <DefenseWorkSprite kind="dirt" boss />
+                </span>
+              ) : null}
+            </div>
           </div>
           {battle?.wavePhase === "countdown" && !result ? (
             <div className="yk-defense-wavebar-count" aria-live="polite">
@@ -728,22 +774,6 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
             </div>
           ) : null}
         </div>
-        {battle?.wavePhase === "countdown" && !result ? (
-          <div className="yk-defense-nextwave" aria-live="polite">
-            <small>
-              다음 웨이브 일거리
-              <b>{battle.wave}</b>
-            </small>
-            <div>
-              {waveKinds(battle.wave).map((kind) => (
-                <span key={kind} className={`is-${kind}`}>
-                  {WORK_META[kind].name}
-                </span>
-              ))}
-              {isBossWave(battle.wave) ? <span className="is-boss">보스</span> : null}
-            </div>
-          </div>
-        ) : null}
       </div>
 
       <div className="yk-defense-currency" aria-label="보유 재화">
@@ -884,7 +914,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
                   type="button"
                   className={`yk-defense-slot${occupant ? ` is-filled ${defenseGradeClass(occupant.level)}` : ""}${
                     selectedSlot === slot.id ? " is-selected" : ""
-                  }`}
+                  }${upgradeFx?.slot === slot.id ? " is-upgraded" : ""}`}
                   data-slot={slot.id}
                   style={{ left: `${slot.x}%`, top: `${slot.y}%` }}
                   onClick={() => tapSlot(slot.id)}
@@ -893,6 +923,9 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
                     <>
                       <DefenseUnitSprite brandId={occupant.brandId} />
                       <span className="yk-defense-unit-lv">{occupant.level}</span>
+                      {upgradeFx?.slot === slot.id ? (
+                        <span key={upgradeFx.nonce} className="yk-defense-upgrade-ring" aria-hidden="true" />
+                      ) : null}
                     </>
                   ) : (
                     slot.id + 1
@@ -918,7 +951,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
             ref={bubbleRef}
             className={`yk-defense-bubble${bubbleBox?.below === false ? " is-above" : " is-below"} ${
               selectedUnit ? defenseGradeClass(selectedUnit.level) : "is-grade-1"
-            }`}
+            }${upgradeFx && selectedSlot === upgradeFx.slot ? " is-upgraded" : ""}`}
             style={{
               left: bubbleBox?.left ?? 0,
               top: bubbleBox?.top ?? 0,
@@ -982,7 +1015,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
             <div
               className={`yk-defense-info ${
                 selectedUnit ? defenseGradeClass(selectedUnit.level) : "is-grade-1"
-              }`}
+              }${upgradeFx && selectedSlot === upgradeFx.slot ? " is-upgraded" : ""}`}
             >
               {selectedUnit && selectedCatalog ? (
                 <>

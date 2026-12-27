@@ -125,9 +125,9 @@ export function PlayDumpStage({
     <div className={className ?? "yk-play-cast"} aria-hidden="true">
       <Canvas
         shadows
-        camera={{ position: [3.6, 2.15, 4.1], fov: 30, near: 0.1, far: 30 }}
+        camera={{ position: [4.1, 2.32, 4.62], fov: 31, near: 0.1, far: 30 }}
         gl={{ alpha: true, antialias: true }}
-        onCreated={({ camera }) => camera.lookAt(0, 0.72, 0)}
+        onCreated={({ camera }) => camera.lookAt(0, 0.42, 0)}
         style={{ width: "100%", height: "100%", background: "transparent", pointerEvents: "none", overflow: "visible" }}
       >
         <hemisphereLight args={["#fff6dd", "#8fd36a", 1.05]} />

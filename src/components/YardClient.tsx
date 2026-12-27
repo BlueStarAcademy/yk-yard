@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BUILDING_MARKS, BUILDING_META, isWarehouseId, warehouseMaterial, type BuildingId, type JobId } from "@/src/lib/balance";
+import { cafeGiftHint, type CafeGiftGrant } from "@/src/lib/cafe";
 import { GEAR_GRADES } from "@/src/lib/gear";
 import { BRAND_LINEUP, COMPANY } from "@/src/lib/company";
 import { LOTS, REGION_META, type RegionId, type RegionStatus } from "@/src/lib/layout";
@@ -49,7 +50,6 @@ type MissionJump =
   | { kind: "job"; jobId: JobId }
   | { kind: "jobs" }
   | { kind: "shop" }
-  | { kind: "salvage" }
   | { kind: "defense" };
 
 type RegionRow = {
@@ -95,6 +95,7 @@ type YardState = {
     goldPlantLevel: number;
     diamondPlantLevel: number;
     exchangeLevel: number;
+    cafeLevel: number;
     excavatorLevel: number;
     officeBuilt: boolean;
     hangarBuilt: boolean;
@@ -105,6 +106,7 @@ type YardState = {
     goldPlantBuilt: boolean;
     diamondPlantBuilt: boolean;
     exchangeBuilt: boolean;
+    cafeBuilt: boolean;
     unlockedRegions: string[];
     upgrades: {
       office: string | null;
@@ -116,6 +118,7 @@ type YardState = {
       goldPlant: string | null;
       diamondPlant: string | null;
       exchange: string | null;
+      cafe: string | null;
       excavator: string | null;
     };
   };
@@ -142,12 +145,13 @@ type YardState = {
     returnAt: string | null;
     waitMs: number;
   };
-  salvage: {
+  cafeGift: {
     open: boolean;
     ready: boolean;
     waitMs: number;
-    reward: Cost;
+    nextAt: string | null;
     lastAt: string | null;
+    cooldownMs: number;
   };
   buildings: Array<{
     id: BuildingId;
@@ -393,6 +397,7 @@ function buildPreviewSrc(id: BuildingId) {
   if (id === "workshop") return "/images/play/workshop.webp";
   if (id === "goldPlant") return "/images/icons/gold.webp";
   if (id === "diamondPlant") return "/images/icons/diamond.webp";
+  if (id === "cafe") return "/images/ui/cafe-gift-elite.webp";
   return "/images/play/warehouse.webp";
 }
 
@@ -421,7 +426,7 @@ function regionPreviewSrc(region: RegionRow) {
 
 function regionRole(region: RegionRow) {
   if (region.foundation) return `${BUILDING_META[region.foundation].name} 기초`;
-  if (region.id === "outer") return "브랜드 전시와 부품 회수";
+  if (region.id === "outer") return "브랜드 전시와 YK갤러리 Cafe";
   return "기지 확장 부지";
 }
 
@@ -567,6 +572,8 @@ export function YardClient({
   const [pullReveal, setPullReveal] = useState<YardState["lastPull"] | null>(null);
   const [packReveal, setPackReveal] = useState<NonNullable<YardState["lastPulls"]> | null>(null);
   const [packDetail, setPackDetail] = useState<YardState["lastPull"] | null>(null);
+  const [cafeReward, setCafeReward] = useState<CafeGiftGrant | null>(null);
+  const cafeBusyRef = useRef(false);
   const [marketOpen, setMarketOpen] = useState(false);
   const [buyConfirm, setBuyConfirm] = useState<{ boxId: "standard" | "premium"; pack: "one" | "ten" } | null>(null);
   const [shopBusy, setShopBusy] = useState(false);
@@ -878,9 +885,6 @@ export function YardClient({
     );
   }, [now, state]);
 
-  const salvageAmount = state
-    ? state.salvage.reward.dirt + state.salvage.reward.gravel + state.salvage.reward.steel
-    : 0;
   const harvestKey = state
     ? [
         liveDirt,
@@ -889,7 +893,6 @@ export function YardClient({
         state.gravelIdle.pileCap,
         liveSteel,
         state.steelIdle.pileCap,
-        salvageAmount,
         liveGold,
         state.goldIdle.pileCap,
         liveDiamond,
@@ -898,13 +901,12 @@ export function YardClient({
     : "";
   const canvasHarvest = useMemo(() => {
     if (!harvestKey) return undefined;
-    const [dirt, dirtCap, gravel, gravelCap, steel, steelCap, salvage, gold, goldCap, diamond, diamondCap] =
+    const [dirt, dirtCap, gravel, gravelCap, steel, steelCap, gold, goldCap, diamond, diamondCap] =
       harvestKey.split("|").map(Number);
     return {
       dirt: { amount: dirt, cap: dirtCap },
       gravel: { amount: gravel, cap: gravelCap },
       steel: { amount: steel, cap: steelCap },
-      salvage: { amount: salvage, cap: Math.max(1, salvage) },
       gold: { amount: gold, cap: goldCap },
       diamond: { amount: diamond, cap: diamondCap },
     };
@@ -917,8 +919,7 @@ export function YardClient({
       selected !== "collector" &&
       selected !== "truck" &&
       selected !== "gravel" &&
-      selected !== "steel" &&
-      selected !== "salvage"
+      selected !== "steel"
         ? state?.buildings.find((item) => item.id === selected) ?? null
         : null,
     [selected, state],
@@ -1077,15 +1078,6 @@ export function YardClient({
     }
     if (jump.kind === "shop") {
       setShopOpen(true);
-      return;
-    }
-    if (jump.kind === "salvage") {
-      if (!state.salvage.open) {
-        showToast("외곽 부지를 먼저 여세요");
-        if (state.unlockableRegion === "outer") setSheetOpen(true);
-        return;
-      }
-      void collect("salvage");
       return;
     }
     if (jump.kind === "defense") {
@@ -1251,6 +1243,21 @@ export function YardClient({
     }
   }
 
+  async function claimCafeGift() {
+    if (cafeBusyRef.current) return;
+    cafeBusyRef.current = true;
+    try {
+      const data = await post("/api/yard/cafe-gift");
+      if (!data) return;
+      const payload = data as YardState & { reward?: CafeGiftGrant; state?: YardState };
+      if (payload.state) applyState(payload.state);
+      else applyState(payload);
+      if (payload.reward) setCafeReward(payload.reward);
+    } finally {
+      cafeBusyRef.current = false;
+    }
+  }
+
   async function actTruck(action: "fill" | "refresh" | "claim") {
     if (truckBusyRef.current) return;
     truckBusyRef.current = true;
@@ -1339,6 +1346,7 @@ export function YardClient({
         state.yard.goldPlantLevel,
         state.yard.diamondPlantLevel,
         state.yard.exchangeLevel,
+        state.yard.cafeLevel,
         state.yard.excavatorLevel,
         state.yard.officeBuilt ? 1 : 0,
         state.yard.hangarBuilt ? 1 : 0,
@@ -1349,6 +1357,7 @@ export function YardClient({
         state.yard.goldPlantBuilt ? 1 : 0,
         state.yard.diamondPlantBuilt ? 1 : 0,
         state.yard.exchangeBuilt ? 1 : 0,
+        state.yard.cafeBuilt ? 1 : 0,
         state.yard.unlockedRegions.join(","),
         state.yard.upgrades.office ?? "",
         state.yard.upgrades.hangar ?? "",
@@ -1359,6 +1368,7 @@ export function YardClient({
         state.yard.upgrades.goldPlant ?? "",
         state.yard.upgrades.diamondPlant ?? "",
         state.yard.upgrades.exchange ?? "",
+        state.yard.upgrades.cafe ?? "",
         state.yard.upgrades.excavator ?? "",
       ].join("|")
     : "";
@@ -1393,10 +1403,6 @@ export function YardClient({
     }
     if (id === "steel") {
       void collect("steel");
-      return;
-    }
-    if (id === "salvage") {
-      void collect("salvage");
       return;
     }
     if (id.startsWith("brand:")) {
@@ -1448,14 +1454,13 @@ export function YardClient({
   const unlockableIds = state.regions.filter((r) => r.unlockable).map((r) => r.id);
   const stock = { dirt: state.yard.dirt, gravel: state.yard.gravel, steel: state.yard.steel };
   const openJobs = state.jobs.filter((job) => job.unlocked);
-  const salvageWait = Math.max(
-    0,
-    Math.ceil(
-      (state.salvage.lastAt
-        ? 28000 - (now - Date.parse(state.salvage.lastAt))
-        : state.salvage.waitMs) / 1000,
-    ),
-  );
+  const cafeWaitMs = state.cafeGift.ready
+    ? 0
+    : Math.max(
+        0,
+        state.cafeGift.nextAt ? Date.parse(state.cafeGift.nextAt) - now : state.cafeGift.waitMs,
+      );
+  const cafeReady = Boolean(state.cafeGift.open && (state.cafeGift.ready || cafeWaitMs <= 0));
 
   return (
     <main className="yk-yard-shell relative mx-auto h-dvh w-full max-w-md overflow-hidden bg-[#8ed0f0]">
@@ -1507,7 +1512,7 @@ export function YardClient({
           }
           gravelFill={liveGravel / Math.max(1, state.gravelIdle.pileCap)}
           steelFill={liveSteel / Math.max(1, state.steelIdle.pileCap)}
-          salvageReady={state.salvage.ready || salvageWait <= 0}
+          cafeGiftReady={cafeReady}
           ownedBrandIds={ownedBrandIds}
           harvest={canvasHarvest}
           onHarvest={stableHarvest}
@@ -2098,6 +2103,80 @@ export function YardClient({
             </div>
             ) : null}
 
+            {selectedBuilding.id === "cafe" && selectedBuilding.built ? (
+              <div className="yk-cafe-gift">
+                <div className={`yk-cafe-gift-stage${cafeReady ? " is-ready" : " is-wait"}${cafeReward ? " is-open" : ""}`}>
+                  <img
+                    className="yk-cafe-gift-art"
+                    src={cafeReward ? "/images/ui/cafe-gift-elite-open.webp" : "/images/ui/cafe-gift-elite.webp"}
+                    alt={cafeReward ? "열린 특급 선물상자" : "특급 선물상자"}
+                  />
+                  <div className="yk-cafe-gift-caption">
+                    <strong>{cafeReward ? "특급 선물상자 개봉" : cafeReady ? "특급 선물상자" : "다음 선물상자"}</strong>
+                    <span>{cafeReady ? "지금 열 수 있습니다" : `${waitLabel(cafeWaitMs)} 남음`}</span>
+                  </div>
+                </div>
+                <div className="yk-hall-facts">
+                  <div className="yk-hall-fact">
+                    <span>선물상자</span>
+                    <strong>{cafeReady ? "수령 가능" : waitLabel(cafeWaitMs)}</strong>
+                  </div>
+                  <div className="yk-hall-fact">
+                    <span>다음 선물</span>
+                    <strong>{cafeReady ? "지금 열 수 있습니다" : `${waitLabel(cafeWaitMs)} 남음`}</strong>
+                  </div>
+                </div>
+                <p className="yk-hall-note">{cafeGiftHint(selectedBuilding.level)}</p>
+                {cafeReward ? (
+                  <div className="yk-cafe-reward" aria-live="polite">
+                    <p>방금 연 선물상자</p>
+                    <div className="yk-cafe-reward-row">
+                      {cafeReward.dirt > 0 ? (
+                        <span>
+                          <GameIcon id="dirt" size={18} /> 흙 {cafeReward.dirt}
+                        </span>
+                      ) : null}
+                      {cafeReward.gravel > 0 ? (
+                        <span>
+                          <GameIcon id="gravel" size={18} /> 골재 {cafeReward.gravel}
+                        </span>
+                      ) : null}
+                      {cafeReward.steel > 0 ? (
+                        <span>
+                          <GameIcon id="steel" size={18} /> 철근 {cafeReward.steel}
+                        </span>
+                      ) : null}
+                      {cafeReward.gold > 0 ? (
+                        <span>
+                          <GameIcon id="gold" size={18} /> 골드 {cafeReward.gold}
+                        </span>
+                      ) : null}
+                      {cafeReward.diamonds > 0 ? (
+                        <span>
+                          <GameIcon id="diamond" size={18} /> 다이아 {cafeReward.diamonds}
+                        </span>
+                      ) : null}
+                      {cafeReward.stamina > 0 ? (
+                        <span>
+                          <GameIcon id="stamina" size={18} /> 행동력 {cafeReward.stamina}
+                        </span>
+                      ) : null}
+                      {cafeReward.gear && cafeReward.gearImage ? (
+                        <span>
+                          <img src={cafeReward.gearImage} alt="" />
+                          {cafeReward.gearName}
+                        </span>
+                      ) : null}
+                    </div>
+                    {cafeReward.leftoverDirt + cafeReward.leftoverGravel + cafeReward.leftoverSteel + cafeReward.leftoverStamina >
+                    0 ? (
+                      <p className="yk-hall-note">창고나 행동력이 가득 차 일부 보상은 들어가지 않았습니다.</p>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
             {selectedBuilding.built && selectedBuilding.reqs.some((req) => !req.met) ? (
               <div className="yk-hall-reqs">
                 {selectedBuilding.reqs
@@ -2174,6 +2253,16 @@ export function YardClient({
                     onClick={() => void collect(selectedBuilding.id === "goldPlant" ? "gold" : "diamond")}
                   >
                     {selectedBuilding.id === "goldPlant" ? "골드 수거" : "다이아 수거"}
+                  </button>
+                ) : null}
+                {selectedBuilding.id === "cafe" ? (
+                  <button
+                    className="yk-hall-sub"
+                    type="button"
+                    disabled={!cafeReady}
+                    onClick={() => void claimCafeGift()}
+                  >
+                    {cafeReady ? "선물상자 열기" : `다음 선물 ${waitLabel(cafeWaitMs)}`}
                   </button>
                 ) : null}
               </>

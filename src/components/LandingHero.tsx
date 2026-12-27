@@ -1,37 +1,31 @@
-import QRCode from "qrcode";
-
 const LANDING_LINKS = [
   {
-    title: "행사용",
+    title: "신의 한 삽",
     href: "https://ykyard.up.railway.app/play",
+    image: "/images/landing/scoop-qr.webp?v=qr2",
   },
   {
-    title: "YK타워디펜스",
+    title: "YK 타워디펜스",
     href: "https://ykyard.up.railway.app/login",
+    image: "/images/landing/defense-qr.webp?v=qr2",
   },
 ] as const;
 
-export async function LandingHero() {
-  const cards = await Promise.all(
-    LANDING_LINKS.map(async (item) => ({
-      ...item,
-      qr: await QRCode.toDataURL(item.href, {
-        errorCorrectionLevel: "M",
-        margin: 1,
-        width: 320,
-        color: { dark: "#1f2937", light: "#ffffff" },
-      }),
-    })),
-  );
-
+export function LandingHero() {
   return (
     <main className="yk-qr-landing">
-      {cards.map((card) => (
+      {LANDING_LINKS.map((card) => (
         <section key={card.href} className="yk-qr-card">
-          <h1>{card.title}</h1>
-          <a href={card.href}>{card.href}</a>
-          <a href={card.href} className="yk-qr-code" aria-label={`${card.title} QR코드`}>
-            <img src={card.qr} alt={`${card.title} QR코드`} width={240} height={240} />
+          <a href={card.href} className="yk-qr-poster" aria-label={`${card.title} 바로가기`}>
+            <img src={card.image} alt={`${card.title} QR코드`} />
+          </a>
+          <a href={card.href}>
+            {card.href.split("/").map((part, index, parts) => (
+              <span key={`${card.href}-${index}`}>
+                {index === 0 ? part : `/${part}`}
+                {index < parts.length - 1 ? <wbr /> : null}
+              </span>
+            ))}
           </a>
         </section>
       ))}

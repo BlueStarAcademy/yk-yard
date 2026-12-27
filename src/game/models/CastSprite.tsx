@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, type MutableRefObject } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useTexture } from "@react-three/drei";
-import { DoubleSide, SRGBColorSpace, type Group, type Texture } from "three";
+import { DoubleSide, LinearFilter, SRGBColorSpace, type Group, type Texture } from "three";
 
 export const CAST_BRANDS = [
   "yanmar",
@@ -39,7 +39,10 @@ export function preloadCastArt() {
 
 function prepareTexture(texture: Texture) {
   texture.colorSpace = SRGBColorSpace;
-  texture.anisotropy = 4;
+  texture.anisotropy = 8;
+  texture.generateMipmaps = false;
+  texture.minFilter = LinearFilter;
+  texture.magFilter = LinearFilter;
   texture.needsUpdate = true;
 }
 

@@ -6,6 +6,7 @@ import {
   BoxGeometry,
   CanvasTexture,
   DoubleSide,
+  LinearFilter,
   Matrix4,
   MeshBasicMaterial,
   MeshStandardMaterial,
@@ -179,6 +180,9 @@ function paintBanner(image: CanvasImageSource & { width: number; height: number 
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = SRGBColorSpace;
   texture.anisotropy = 8;
+  texture.generateMipmaps = false;
+  texture.minFilter = LinearFilter;
+  texture.magFilter = LinearFilter;
   texture.needsUpdate = true;
   return texture;
 }
@@ -195,6 +199,9 @@ function paintPost() {
   }
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = SRGBColorSpace;
+  texture.generateMipmaps = false;
+  texture.minFilter = LinearFilter;
+  texture.magFilter = LinearFilter;
   texture.needsUpdate = true;
   return texture;
 }

@@ -13,7 +13,6 @@ import {
   OUTER_DISPLAY,
   REGION_IDS,
   REGION_META,
-  SALVAGE_PAD,
   STEEL_PAD,
   TRUCK_PAD,
   type RegionId,
@@ -22,6 +21,7 @@ import { preloadYardMaps } from "../look/yardMaps";
 import { YardMonthProvider } from "../look/yardMonthView";
 import { yardMonthMap, yardMonthNow, type YardMonth } from "../look/yardSeason";
 import {
+  CafeBuilding,
   ExchangeBuilding,
   HangarBuilding,
   OfficeBuilding,
@@ -35,7 +35,6 @@ import { CuteMachine } from "../models/CuteMachines";
 import {
   DirtPile,
   EmptyLot,
-  SalvageCrates,
   Scaffolding,
   SteelRack,
 } from "../models/Props";
@@ -56,6 +55,7 @@ export type YardView = {
   goldPlantLevel: number;
   diamondPlantLevel: number;
   exchangeLevel: number;
+  cafeLevel: number;
   excavatorLevel: number;
   officeBuilt: boolean;
   hangarBuilt: boolean;
@@ -66,6 +66,7 @@ export type YardView = {
   goldPlantBuilt: boolean;
   diamondPlantBuilt: boolean;
   exchangeBuilt: boolean;
+  cafeBuilt: boolean;
   unlockedRegions: string[];
   upgrades: {
     office: string | null;
@@ -77,6 +78,7 @@ export type YardView = {
     goldPlant: string | null;
     diamondPlant: string | null;
     exchange: string | null;
+    cafe: string | null;
     excavator: string | null;
   };
 };
@@ -88,7 +90,6 @@ export type SelectTarget =
   | "truck"
   | "gravel"
   | "steel"
-  | "salvage"
   | `brand:${string}`;
 
 function shownHarvest(amount: number, cap: number) {
@@ -99,7 +100,6 @@ const HARVEST_ICON: Record<CollectKind, string> = {
   dirt: "/images/ui/icon-dirt.webp",
   gravel: "/images/ui/icon-gravel.webp",
   steel: "/images/ui/icon-steel.webp",
-  salvage: "/images/ui/icon-part.webp",
   gold: "/images/icons/gold.webp",
   diamond: "/images/icons/diamond.webp",
 };
@@ -260,6 +260,7 @@ const UPGRADE_MARK: Record<BuildingId, { x: number; y: number; z: number }> = {
   workshop: { x: 0.04, y: 0.08, z: 2.08 },
   hangar: { x: 0.04, y: 0.08, z: 2.28 },
   exchange: { x: 0.04, y: 0.08, z: 1.9 },
+  cafe: { x: 0.04, y: 0.08, z: 1.95 },
 };
 
 function UpgradeMark({
@@ -328,6 +329,7 @@ function buildTimerHeight(id: BuildingId, level: number) {
   if (id === "workshop") return 3.6;
   if (id === "exchange") return 3.4;
   if (id === "goldPlant" || id === "diamondPlant") return 3.5;
+  if (id === "cafe") return 3.3;
   return 3.5;
 }
 
@@ -340,6 +342,7 @@ function buildingBuilt(view: YardView, id: BuildingId) {
   if (id === "steelWarehouse") return view.steelWarehouseBuilt;
   if (id === "goldPlant") return view.goldPlantBuilt;
   if (id === "diamondPlant") return view.diamondPlantBuilt;
+  if (id === "cafe") return view.cafeBuilt;
   return view.warehouseBuilt;
 }
 
@@ -352,6 +355,7 @@ function buildingLevel(view: YardView, id: BuildingId) {
   if (id === "steelWarehouse") return view.steelWarehouseLevel;
   if (id === "goldPlant") return view.goldPlantLevel;
   if (id === "diamondPlant") return view.diamondPlantLevel;
+  if (id === "cafe") return view.cafeLevel;
   return view.warehouseLevel;
 }
 
@@ -365,6 +369,7 @@ const BLOCKS = [
   { x: LOTS.workshop.x, z: LOTS.workshop.z, r: 1.96 },
   { x: LOTS.hangar.x, z: LOTS.hangar.z, r: 2.06 },
   { x: LOTS.exchange.x, z: LOTS.exchange.z, r: 1.7 },
+  { x: LOTS.cafe.x, z: LOTS.cafe.z, r: 2.45 },
   { x: COLLECTOR_PAD.x, z: COLLECTOR_PAD.z, r: 1.15 },
   { x: TRUCK_PAD.x, z: TRUCK_PAD.z, r: 1.2 },
 ];
@@ -590,6 +595,7 @@ function LotBuilding({
   view,
   nextBuild,
   highlightLot,
+  cafeGiftReady = false,
   onSelect,
   draggedRef,
 }: {
@@ -597,6 +603,7 @@ function LotBuilding({
   view: YardView;
   nextBuild: BuildingId | null;
   highlightLot: BuildingId | null;
+  cafeGiftReady?: boolean;
   onSelect: (id: SelectTarget) => void;
   draggedRef: MutableRefObject<boolean>;
 }) {
@@ -613,6 +620,9 @@ function LotBuilding({
   if (id === "exchange" && view.officeLevel < 5 && !built && !constructing) return null;
   if (id === "goldPlant" && view.officeLevel < 5 && !built && !constructing) return null;
   if (id === "diamondPlant" && view.officeLevel < 6 && !built && !constructing) return null;
+  if (id === "cafe" && !view.unlockedRegions.includes("diamondYard") && !view.unlockedRegions.includes("outer")) {
+    return null;
+  }
 
   return (
     <group
@@ -625,6 +635,12 @@ function LotBuilding({
     >
       {!present ? (
         <EmptyLot highlight={nextBuild === id || highlightLot === id} />
+      ) : null}
+      {id === "cafe" ? (
+        <mesh position={[0, 0.72, 0.12]}>
+          <boxGeometry args={[2.55, 1.35, 2.35]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>
       ) : null}
       {constructing || upgrading ? <Scaffolding /> : null}
       {until ? (
@@ -644,6 +660,7 @@ function LotBuilding({
       {present && id === "goldPlant" ? <PlantBuilding level={level} kind="gold" /> : null}
       {present && id === "diamondPlant" ? <PlantBuilding level={level} kind="diamond" /> : null}
       {present && id === "exchange" ? <ExchangeBuilding /> : null}
+      {present && id === "cafe" ? <CafeBuilding level={level} giftReady={cafeGiftReady} /> : null}
     </group>
   );
 }
@@ -660,7 +677,7 @@ export const YardCanvas = memo(function YardCanvas({
   truckReward = null,
   gravelFill = 0,
   steelFill = 0,
-  salvageReady = false,
+  cafeGiftReady = false,
   harvest,
   ownedBrandIds = ["yanmar"],
   upgradeReady,
@@ -689,13 +706,12 @@ export const YardCanvas = memo(function YardCanvas({
   truckReward?: { gold: number; diamonds: number } | null;
   gravelFill?: number;
   steelFill?: number;
-  salvageReady?: boolean;
+  cafeGiftReady?: boolean;
   ownedBrandIds?: string[];
   harvest?: {
     dirt: { amount: number; cap: number };
     gravel: { amount: number; cap: number };
     steel: { amount: number; cap: number };
-    salvage: { amount: number; cap: number };
     gold: { amount: number; cap: number };
     diamond: { amount: number; cap: number };
   };
@@ -731,7 +747,7 @@ export const YardCanvas = memo(function YardCanvas({
     <CanvasOverlay>
       <Canvas
         shadows
-        dpr={[1, 3]}
+        dpr={[2, 3]}
         gl={{ antialias: true, powerPreference: "high-performance", alpha: false }}
         camera={{ position: [0, 128, 68], fov: 50, near: 2, far: 980 }}
         style={{ width: "100%", height: "100%", touchAction: "none" }}
@@ -754,6 +770,7 @@ export const YardCanvas = memo(function YardCanvas({
           view={yard}
           nextBuild={nextBuild}
           highlightLot={highlightLot}
+          cafeGiftReady={cafeGiftReady}
           onSelect={onSelect}
           draggedRef={draggedRef}
         />
@@ -940,35 +957,11 @@ export const YardCanvas = memo(function YardCanvas({
               onSelect("hangar");
             }}
           >
-            <mesh position={[0, 1.15, 0]}>
-              <boxGeometry args={[3.35, 2.45, 2.85]} />
+            <mesh position={[0, 0.82, 0.18]}>
+              <boxGeometry args={[3.15, 1.55, 2.15]} />
               <meshBasicMaterial transparent opacity={0} depthWrite={false} />
             </mesh>
             <HangarBuilding level={Math.max(2, yard.hangarLevel)} />
-          </group>
-          <group
-            position={[SALVAGE_PAD.x, 0, SALVAGE_PAD.z]}
-            onClick={(event) => {
-              event.stopPropagation();
-              if (draggedRef.current) return;
-              onSelect("salvage");
-            }}
-          >
-            <SalvageCrates ready={salvageReady} />
-            {!worldUiHidden && harvest && onHarvest ? (
-              <HarvestBadge
-                amount={salvageReady ? harvest.salvage.amount : 0}
-                cap={harvest.salvage.cap}
-                label="부품"
-                height={2.05}
-                offsetX={0}
-                offsetZ={0}
-                kind="salvage"
-                pops={harvestPops.filter((pop) => pop.kind === "salvage")}
-                onHarvest={onHarvest}
-                onHarvestPop={showHarvestPop}
-              />
-            ) : null}
           </group>
         </>
       ) : null}

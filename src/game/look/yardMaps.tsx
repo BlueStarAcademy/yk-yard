@@ -160,6 +160,14 @@ export function preloadYardMaps(monthSrc = yardMonthMap()) {
   useTexture.preload(monthSrc);
 }
 
+function textureSize(texture: Texture) {
+  const image = texture.image as { width?: number; height?: number } | undefined;
+  return {
+    width: Math.max(1, image?.width ?? 1),
+    height: Math.max(1, image?.height ?? 1),
+  };
+}
+
 function prepGroundTexture(texture: Texture) {
   const map = texture.clone();
   map.wrapS = ClampToEdgeWrapping;
@@ -178,12 +186,23 @@ function prepDetailTexture(texture: Texture) {
   map.wrapS = RepeatWrapping;
   map.wrapT = RepeatWrapping;
   map.colorSpace = SRGBColorSpace;
-  map.anisotropy = 8;
+  map.anisotropy = 16;
   map.generateMipmaps = true;
   map.minFilter = LinearMipmapLinearFilter;
   map.magFilter = LinearFilter;
   map.needsUpdate = true;
   return map;
+}
+
+function prepSpriteTexture(texture: Texture) {
+  texture.wrapS = ClampToEdgeWrapping;
+  texture.wrapT = ClampToEdgeWrapping;
+  texture.colorSpace = SRGBColorSpace;
+  texture.anisotropy = 8;
+  texture.generateMipmaps = false;
+  texture.minFilter = LinearFilter;
+  texture.magFilter = LinearFilter;
+  texture.needsUpdate = true;
 }
 
 const MAP_CACHE = new Map<string, Texture>();
@@ -193,7 +212,7 @@ const SPRITE_MATERIALS = new Map<string, SpriteMaterial>();
 export function useYardMap(src: string, repeatX: number, repeatY: number, clamp = false) {
   const texture = useTexture(src);
   return useMemo(() => {
-    const key = `${src}|${repeatX}|${repeatY}|${clamp ? 1 : 0}`;
+    const key = `${src}|${repeatX}|${repeatY}|${clamp ? 1 : 0}|sharp`;
     const cached = MAP_CACHE.get(key);
     if (cached) return cached;
     const map = texture.clone();
@@ -201,7 +220,10 @@ export function useYardMap(src: string, repeatX: number, repeatY: number, clamp 
     map.wrapT = clamp ? ClampToEdgeWrapping : RepeatWrapping;
     map.repeat.set(repeatX, repeatY);
     map.colorSpace = SRGBColorSpace;
-    map.anisotropy = 4;
+    map.anisotropy = 16;
+    map.generateMipmaps = true;
+    map.minFilter = LinearMipmapLinearFilter;
+    map.magFilter = LinearFilter;
     map.needsUpdate = true;
     MAP_CACHE.set(key, map);
     return map;
@@ -264,8 +286,9 @@ export function SiteGroundMat() {
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
     });
-    mat.customProgramCacheKey = () => "yard-site-ground-stone";
+    mat.customProgramCacheKey = () => "yard-site-ground-stone-sharp";
     mat.onBeforeCompile = (shader) => {
+      const size = textureSize(map);
       shader.uniforms.uWorldMin = { value: new Vector2(YARD_SITE_WORLD.minX, YARD_SITE_WORLD.minZ) };
       shader.uniforms.uWorldSpan = {
         value: new Vector2(
@@ -275,6 +298,7 @@ export function SiteGroundMat() {
       };
       shader.uniforms.uPacked = { value: packed };
       shader.uniforms.uGravel = { value: gravel };
+      shader.uniforms.uTexel = { value: new Vector2(1 / size.width, 1 / size.height) };
       shader.vertexShader = shader.vertexShader
         .replace("#include <common>", "#include <common>\nvarying vec3 vYardWorld;")
         .replace(
@@ -284,7 +308,7 @@ export function SiteGroundMat() {
       shader.fragmentShader = shader.fragmentShader
         .replace(
           "#include <common>",
-          "#include <common>\nuniform vec2 uWorldMin;\nuniform vec2 uWorldSpan;\nuniform sampler2D uPacked;\nuniform sampler2D uGravel;\nvarying vec3 vYardWorld;",
+          "#include <common>\nuniform vec2 uWorldMin;\nuniform vec2 uWorldSpan;\nuniform vec2 uTexel;\nuniform sampler2D uPacked;\nuniform sampler2D uGravel;\nvarying vec3 vYardWorld;",
         )
         .replace(
           "#include <map_fragment>",
@@ -293,7 +317,15 @@ export function SiteGroundMat() {
 	float yardNz = clamp((vYardWorld.z - uWorldMin.y) / max(uWorldSpan.y, 0.001), 0.0, 1.0);
 	float yardU = mix(0.07, 0.93, yardNx);
 	float yardV = mix(0.08, 0.92, yardNz);
-	vec4 sampledDiffuseColor = texture2D(map, vec2(yardU, 1.0 - yardV));
+	vec2 yardUv = vec2(yardU, 1.0 - yardV);
+	vec4 sampledDiffuseColor = texture2D(map, yardUv, -0.65);
+	vec4 yardBlur = 0.25 * (
+		texture2D(map, yardUv + vec2(uTexel.x, 0.0), -0.65) +
+		texture2D(map, yardUv - vec2(uTexel.x, 0.0), -0.65) +
+		texture2D(map, yardUv + vec2(0.0, uTexel.y), -0.65) +
+		texture2D(map, yardUv - vec2(0.0, uTexel.y), -0.65)
+	);
+	sampledDiffuseColor.rgb = clamp(sampledDiffuseColor.rgb + (sampledDiffuseColor.rgb - yardBlur.rgb) * 0.32, 0.0, 1.0);
 	vec3 yardPacked = texture2D(uPacked, vYardWorld.xz * 0.16).rgb;
 	vec3 yardGravel = texture2D(uGravel, vYardWorld.xz * 0.21).rgb;
 	vec3 yardFloor = sampledDiffuseColor.rgb;
@@ -336,33 +368,46 @@ export function SeasonGroundMat() {
       toneMapped: false,
       fog: false,
     });
-    mat.customProgramCacheKey = () => `yard-month-ground-${month}-${YARD_MONTH_WORLD.span}-full`;
+    mat.customProgramCacheKey = () => `yard-month-ground-${month}-${YARD_MONTH_WORLD.span}-full-sharp`;
     mat.onBeforeCompile = (shader) => {
+      const size = textureSize(map);
       shader.uniforms.uCenter = { value: new Vector2(YARD_MONTH_WORLD.centerX, YARD_MONTH_WORLD.centerZ) };
       shader.uniforms.uSpan = { value: YARD_MONTH_WORLD.span };
       shader.uniforms.uRight = { value: new Vector2(YARD_MONTH_WORLD.rightX, YARD_MONTH_WORLD.rightZ) };
       shader.uniforms.uUp = { value: new Vector2(YARD_MONTH_WORLD.upX, YARD_MONTH_WORLD.upZ) };
       shader.uniforms.uFrame = { value: new Vector4(frame.u0, frame.u1, frame.top, frame.bottom) };
+      shader.uniforms.uTexel = { value: new Vector2(1 / size.width, 1 / size.height) };
       shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", "#include <common>\nvarying vec3 vYardWorld;")
+        .replace(
+          "#include <common>",
+          "#include <common>\nuniform vec2 uCenter;\nuniform float uSpan;\nuniform vec2 uRight;\nuniform vec2 uUp;\nuniform vec4 uFrame;\nvarying vec2 vYardUv;",
+        )
         .replace(
           "#include <begin_vertex>",
-          "#include <begin_vertex>\nvYardWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;",
+          `#include <begin_vertex>
+	vec3 yardWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
+	vec2 yardDelta = vec2(yardWorld.x - uCenter.x, yardWorld.z - uCenter.y);
+	float yardNx = 0.5 + dot(yardDelta, uRight) / max(uSpan, 0.001);
+	float yardNz = 0.5 - dot(yardDelta, uUp) / max(uSpan, 0.001);
+	vYardUv = vec2(mix(uFrame.x, uFrame.y, yardNx), 1.0 - mix(uFrame.z, uFrame.w, yardNz));`,
         );
       shader.fragmentShader = shader.fragmentShader
         .replace(
           "#include <common>",
-          "#include <common>\nuniform vec2 uCenter;\nuniform float uSpan;\nuniform vec2 uRight;\nuniform vec2 uUp;\nuniform vec4 uFrame;\nvarying vec3 vYardWorld;",
+          "#include <common>\nuniform vec2 uTexel;\nvarying vec2 vYardUv;",
         )
         .replace(
           "#include <map_fragment>",
           `#ifdef USE_MAP
-	vec2 yardDelta = vec2(vYardWorld.x - uCenter.x, vYardWorld.z - uCenter.y);
-	float yardNx = clamp(0.5 + dot(yardDelta, uRight) / max(uSpan, 0.001), 0.0, 1.0);
-	float yardNz = clamp(0.5 - dot(yardDelta, uUp) / max(uSpan, 0.001), 0.0, 1.0);
-	float yardU = mix(uFrame.x, uFrame.y, yardNx);
-	float yardFromTop = mix(uFrame.z, uFrame.w, yardNz);
-	vec4 sampledDiffuseColor = texture2D(map, vec2(yardU, 1.0 - yardFromTop));
+	vec2 yardUv = clamp(vYardUv, 0.0, 1.0);
+	vec4 sampledDiffuseColor = texture2D(map, yardUv, -0.7);
+	vec4 yardBlur = 0.25 * (
+		texture2D(map, clamp(yardUv + vec2(uTexel.x, 0.0), 0.0, 1.0), -0.7) +
+		texture2D(map, clamp(yardUv - vec2(uTexel.x, 0.0), 0.0, 1.0), -0.7) +
+		texture2D(map, clamp(yardUv + vec2(0.0, uTexel.y), 0.0, 1.0), -0.7) +
+		texture2D(map, clamp(yardUv - vec2(0.0, uTexel.y), 0.0, 1.0), -0.7)
+	);
+	sampledDiffuseColor.rgb = clamp(sampledDiffuseColor.rgb + (sampledDiffuseColor.rgb - yardBlur.rgb) * 0.36, 0.0, 1.0);
 	diffuseColor *= sampledDiffuseColor;
 #endif`,
         );
@@ -395,11 +440,7 @@ export function useYardSprite(src: string) {
   const texture = useTexture(src);
   return useMemo(() => {
     if (!SPRITE_TEXTURES.has(texture)) {
-      texture.wrapS = ClampToEdgeWrapping;
-      texture.wrapT = ClampToEdgeWrapping;
-      texture.colorSpace = SRGBColorSpace;
-      texture.anisotropy = 4;
-      texture.needsUpdate = true;
+      prepSpriteTexture(texture);
       SPRITE_TEXTURES.add(texture);
     }
     return texture;
@@ -407,7 +448,7 @@ export function useYardSprite(src: string) {
 }
 
 function yardSpriteMaterial(src: string, map: Texture, cutout: boolean, color = "#ffffff") {
-  const key = `${src}|${cutout ? 1 : 0}|${color}`;
+  const key = `${src}|${cutout ? 1 : 0}|${color}|sharp`;
   const cached = SPRITE_MATERIALS.get(key);
   if (cached) return cached;
   const material = new SpriteMaterial({
@@ -417,6 +458,7 @@ function yardSpriteMaterial(src: string, map: Texture, cutout: boolean, color = 
     alphaTest: cutout ? 0.06 : 0,
     depthWrite: false,
     fog: false,
+    toneMapped: false,
   });
   SPRITE_MATERIALS.set(key, material);
   return material;

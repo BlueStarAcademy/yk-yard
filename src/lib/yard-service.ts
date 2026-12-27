@@ -28,7 +28,6 @@ import {
   GOLD_PLANT_UNLOCK_OFFICE_LEVEL,
   JOB_IDS,
   JOBS,
-  SALVAGE_COOLDOWN_MS,
   type BuildingId,
   type JobId,
   type YardPowerInput,
@@ -64,7 +63,6 @@ import {
   jobUnlockedInRegion,
   jobXpNeed,
   regionPileCap,
-  salvageReward,
   steelRatePerSec,
   rushDiamondCost,
   upgradeCost,
@@ -76,6 +74,14 @@ import {
   materialWarehouseCaps,
   type BuildingLevelSnapshot,
 } from "./balance";
+import {
+  CAFE_GIFT_COOLDOWN_MS,
+  cafeGiftHasLoot,
+  decorateCafeGrant,
+  rollCafeGift,
+  type CafeGiftGrant,
+} from "./cafe";
+import { randomInt } from "node:crypto";
 import {
   JOB_STAGE_MAX,
   jobStageCap,
@@ -137,6 +143,7 @@ import {
   type RegionId,
   cameraLimits,
   isRegionId,
+  regionIsOpen,
   nextBuildTarget,
   nextUnlockableRegion,
   regionStatus,
@@ -202,6 +209,7 @@ const upgradeField = {
   goldPlant: "goldPlantUpgradeAt",
   diamondPlant: "diamondPlantUpgradeAt",
   exchange: "exchangeUpgradeAt",
+  cafe: "cafeUpgradeAt",
 } as const;
 
 const levelField = {
@@ -214,6 +222,7 @@ const levelField = {
   goldPlant: "goldPlantLevel",
   diamondPlant: "diamondPlantLevel",
   exchange: "exchangeLevel",
+  cafe: "cafeLevel",
 } as const;
 
 const builtField = {
@@ -226,6 +235,7 @@ const builtField = {
   goldPlant: "goldPlantBuilt",
   diamondPlant: "diamondPlantBuilt",
   exchange: "exchangeBuilt",
+  cafe: "cafeBuilt",
 } as const;
 
 function partsOf(machine: Machine | undefined, fallback: number): PartLevels {
@@ -632,6 +642,7 @@ function layoutOf(yard: Yard): LayoutSnapshot {
     goldPlantBuilt: yard.goldPlantBuilt,
     diamondPlantBuilt: yard.diamondPlantBuilt,
     exchangeBuilt: yard.exchangeBuilt,
+    cafeBuilt: yard.cafeBuilt,
     officeLevel: yard.officeLevel,
     hangarLevel: yard.hangarLevel,
     workshopLevel: yard.workshopLevel,
@@ -641,6 +652,7 @@ function layoutOf(yard: Yard): LayoutSnapshot {
     goldPlantLevel: yard.goldPlantLevel,
     diamondPlantLevel: yard.diamondPlantLevel,
     exchangeLevel: yard.exchangeLevel,
+    cafeLevel: yard.cafeLevel,
     layoutMigrated: yard.layoutMigrated,
     unlockedRegions: unlockedList(yard),
   };
@@ -680,6 +692,7 @@ function buildingLevelSnapshot(yard: Yard): BuildingLevelSnapshot {
     goldPlant: { built: yard.goldPlantBuilt, level: yard.goldPlantLevel },
     diamondPlant: { built: yard.diamondPlantBuilt, level: yard.diamondPlantLevel },
     exchange: { built: yard.exchangeBuilt, level: yard.exchangeLevel },
+    cafe: { built: yard.cafeBuilt, level: yard.cafeLevel },
   };
 }
 
@@ -851,16 +864,6 @@ async function settleIdle(
     paused: !yard.diamondPlantBuilt || diamondPile <= 0,
     now,
   });
-  const salvageAt = unskew(yard.lastSalvageAt, now);
-  const outerOpen = yard.unlockedRegions.includes("outer");
-  const salvageReady =
-    outerOpen && (!salvageAt || now.getTime() - salvageAt.getTime() >= SALVAGE_COOLDOWN_MS);
-  const salvageWaitMs = !outerOpen
-    ? 0
-    : salvageAt
-      ? Math.max(0, SALVAGE_COOLDOWN_MS - (now.getTime() - salvageAt.getTime()))
-      : 0;
-
   return {
     cap: caps.dirt,
     caps,
@@ -879,10 +882,29 @@ async function settleIdle(
     diamondPile,
     gold,
     diamond,
-    salvageReady,
-    salvageWaitMs,
-    salvageReward: salvageReward(power),
     stages,
+  };
+}
+
+function cafeRandom() {
+  return randomInt(0, 1_000_000) / 1_000_000;
+}
+
+function cafeGiftStatus(yard: Yard, now: Date) {
+  const lastAt = unskew(yard.lastCafeGiftAt, now);
+  const open = Boolean(yard.cafeBuilt);
+  const elapsed = lastAt ? now.getTime() - lastAt.getTime() : CAFE_GIFT_COOLDOWN_MS;
+  const ready = open && (!lastAt || elapsed >= CAFE_GIFT_COOLDOWN_MS);
+  const waitMs = !open || ready || !lastAt ? 0 : Math.max(0, CAFE_GIFT_COOLDOWN_MS - elapsed);
+  const nextAt =
+    open && lastAt && !ready ? new Date(lastAt.getTime() + CAFE_GIFT_COOLDOWN_MS).toISOString() : null;
+  return {
+    open,
+    ready,
+    waitMs,
+    nextAt,
+    lastAt: lastAt?.toISOString() ?? null,
+    cooldownMs: CAFE_GIFT_COOLDOWN_MS,
   };
 }
 
@@ -902,6 +924,7 @@ export async function ensureYard(userId: string) {
       goldPlantBuilt: false,
       diamondPlantBuilt: false,
       exchangeBuilt: false,
+      cafeBuilt: false,
       layoutMigrated: true,
       resourcesMigrated: true,
       warehousesMigrated: true,
@@ -1254,6 +1277,7 @@ export async function getYardState(userId: string) {
       goldPlantLevel: yard.goldPlantLevel,
       diamondPlantLevel: yard.diamondPlantLevel,
       exchangeLevel: yard.exchangeLevel,
+      cafeLevel: yard.cafeLevel,
       excavatorLevel: yard.excavatorLevel,
       officeBuilt: yard.officeBuilt,
       hangarBuilt: yard.hangarBuilt,
@@ -1264,6 +1288,7 @@ export async function getYardState(userId: string) {
       goldPlantBuilt: yard.goldPlantBuilt,
       diamondPlantBuilt: yard.diamondPlantBuilt,
       exchangeBuilt: yard.exchangeBuilt,
+      cafeBuilt: yard.cafeBuilt,
       unlockedRegions,
       upgrades: {
         office: yard.officeUpgradeAt?.toISOString() ?? null,
@@ -1275,6 +1300,7 @@ export async function getYardState(userId: string) {
         goldPlant: yard.goldPlantUpgradeAt?.toISOString() ?? null,
         diamondPlant: yard.diamondPlantUpgradeAt?.toISOString() ?? null,
         exchange: yard.exchangeUpgradeAt?.toISOString() ?? null,
+        cafe: yard.cafeUpgradeAt?.toISOString() ?? null,
         excavator: yard.excavatorUpgradeAt?.toISOString() ?? null,
       },
     },
@@ -1336,13 +1362,7 @@ export async function getYardState(userId: string) {
         ? Math.max(0, (unskewTruckReturnAt(yard.truckReturnAt, now)?.getTime() ?? now.getTime()) - now.getTime())
         : 0,
     },
-    salvage: {
-      open: unlockedRegions.includes("outer"),
-      ready: idle.salvageReady,
-      waitMs: idle.salvageWaitMs,
-      reward: idle.salvageReward,
-      lastAt: yard.lastSalvageAt?.toISOString() ?? null,
-    },
+    cafeGift: cafeGiftStatus(yard, now),
     buildings: BUILDING_IDS.map((id) => {
       const built = yard[builtField[id]];
       const level = yard[levelField[id]];
@@ -1374,7 +1394,7 @@ export async function getYardState(userId: string) {
           : 0,
         canRush: Boolean(yard[upgradeField[id]]) && yard.diamonds >= rushDiamondCost((yard[upgradeField[id]]?.getTime() ?? now.getTime()) - now.getTime()),
         preview:
-          built && id !== "exchange" && id !== "goldPlant" && id !== "diamondPlant"
+          built && id !== "exchange" && id !== "goldPlant" && id !== "diamondPlant" && id !== "cafe"
             ? upgradePreview(
                 withStages(id === "workshop" ? gravelPowerIn : powerIn, idle.stages),
                 id,
@@ -1619,7 +1639,7 @@ export async function unlockRegion(userId: string, regionId: RegionId) {
       unlockedRegions: nextUnlocked,
       lastGravelAt: regionId === "workshop" ? now : undefined,
       lastSteelAt: regionId === "hangar" ? now : undefined,
-      lastSalvageAt: regionId === "outer" ? null : undefined,
+      lastCafeGiftAt: regionId === "diamondYard" ? null : undefined,
     },
   });
   return getYardState(userId);
@@ -1671,7 +1691,11 @@ export async function startBuild(userId: string, buildingId: BuildingId) {
     throw new Error("다른 작업이 끝난 뒤 시작할 수 있습니다.");
   }
   const lotRegion = LOTS[buildingId].region;
-  if (!yard.unlockedRegions.includes(lotRegion)) {
+  const lotOpen =
+    buildingId === "cafe"
+      ? regionIsOpen(yard.unlockedRegions, "diamondYard") || regionIsOpen(yard.unlockedRegions, "outer")
+      : yard.unlockedRegions.includes(lotRegion);
+  if (!lotOpen) {
     throw new Error(`${REGION_META[lotRegion].name}을 먼저 개방하세요.`);
   }
   if (buildingId === "office" && yard.officeBuilt) {
@@ -1799,46 +1823,6 @@ export async function collectYard(userId: string, kind: CollectKind = "dirt") {
   const machines = await ensureMachines(yard);
   const idle = await settleIdle(yard, now, machines, await loadGear(yard.id));
   const caps = idle.caps;
-
-  if (kind === "salvage") {
-    if (!yard.unlockedRegions.includes("outer")) {
-      throw new Error("외곽 부지를 먼저 여세요.");
-    }
-    if (!idle.salvageReady) {
-      return {
-        collected: 0,
-        rewards: cost(),
-        leftover: 0,
-        full: false,
-        label: "외곽 정리는 잠시 뒤에 다시 할 수 있습니다.",
-        state: await getYardState(userId),
-      };
-    }
-    const reward = idle.salvageReward;
-    const dirt = addCapped(yard.materials, reward.dirt, caps.dirt);
-    const gravel = addCapped(yard.gravel, reward.gravel, caps.gravel);
-    const steel = addCapped(yard.steel, reward.steel, caps.steel);
-    const added = cost(dirt.added, gravel.added, steel.added);
-    await prisma.yard.update({
-      where: { id: yard.id },
-      data: {
-        materials: dirt.next,
-        gravel: gravel.next,
-        steel: steel.next,
-        lastSalvageAt: now,
-        lastCollectedAt: now,
-        collectCount: { increment: 1 },
-      },
-    });
-    return {
-      collected: added.dirt + added.gravel + added.steel,
-      rewards: added,
-      leftover: 0,
-      full: added.dirt + added.gravel + added.steel === 0,
-      label: formatCost(added),
-      state: await getYardState(userId),
-    };
-  }
 
   if (kind === "gold" || kind === "diamond") {
     const plantBuilt = kind === "gold" ? yard.goldPlantBuilt : yard.diamondPlantBuilt;
@@ -1999,6 +1983,111 @@ export async function collectYard(userId: string, kind: CollectKind = "dirt") {
 /** @deprecated collectYard 사용 */
 export async function collectIdle(userId: string) {
   return collectYard(userId, "dirt");
+}
+
+async function grantCafeGear(
+  tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
+  yardId: string,
+  gearId: GearId,
+  grade: GearGrade,
+) {
+  const stock = await tx.gearStock.findUnique({
+    where: { yardId_gearId_grade: { yardId, gearId, grade } },
+  });
+  if (!stock || stock.level <= 0) {
+    await tx.gearStock.upsert({
+      where: { yardId_gearId_grade: { yardId, gearId, grade } },
+      create: { yardId, gearId, grade, level: 1, copies: 0 },
+      update: { level: 1, copies: 0 },
+    });
+    return;
+  }
+  await tx.gearStock.update({
+    where: { id: stock.id },
+    data: { copies: stock.copies + 1 },
+  });
+}
+
+/** 카페 선물상자는 서버가 추첨하고 저장한다. 1시간 쿨다운. */
+export async function claimCafeGift(userId: string) {
+  const yard = await ensureYard(userId);
+  const now = new Date();
+  if (!yard.cafeBuilt) {
+    throw new Error("YK갤러리 Cafe를 먼저 지으세요.");
+  }
+  const machines = await ensureMachines(yard);
+  const idle = await settleIdle(yard, now, machines, await loadGear(yard.id));
+  const status = cafeGiftStatus(yard, now);
+  if (!status.ready) {
+    throw new Error("다음 선물상자는 1시간 뒤에 받을 수 있습니다.");
+  }
+
+  const drop = rollCafeGift(yard.cafeLevel, cafeRandom);
+  const cutoff = new Date(now.getTime() - CAFE_GIFT_COOLDOWN_MS);
+
+  const granted = await prisma.$transaction(async (tx) => {
+    const locked = await tx.yard.updateMany({
+      where: {
+        id: yard.id,
+        cafeBuilt: true,
+        OR: [{ lastCafeGiftAt: null }, { lastCafeGiftAt: { lte: cutoff } }],
+      },
+      data: { lastCafeGiftAt: now },
+    });
+    if (locked.count === 0) {
+      throw new Error("다음 선물상자는 1시간 뒤에 받을 수 있습니다.");
+    }
+
+    const fresh = await tx.yard.findUniqueOrThrow({ where: { id: yard.id } });
+    const dirt = addCapped(fresh.materials, drop.dirt, idle.caps.dirt);
+    const gravel = addCapped(fresh.gravel, drop.gravel, idle.caps.gravel);
+    const steel = addCapped(fresh.steel, drop.steel, idle.caps.steel);
+    const staminaNow = regenMeter(
+      fresh.stamina,
+      unskew(fresh.staminaAt, now) ?? now,
+      STAMINA_MAX,
+      STAMINA_REGEN_MS,
+      now,
+    );
+    const staminaNext = Math.min(STAMINA_MAX, staminaNow.value + drop.stamina);
+    const staminaAdded = staminaNext - staminaNow.value;
+
+    await tx.yard.update({
+      where: { id: yard.id },
+      data: {
+        materials: dirt.next,
+        gravel: gravel.next,
+        steel: steel.next,
+        gold: fresh.gold + drop.gold,
+        diamonds: fresh.diamonds + drop.diamonds,
+        stamina: staminaNext,
+        staminaAt: staminaNext >= STAMINA_MAX ? now : staminaNow.at,
+      },
+    });
+
+    if (drop.gear) {
+      await grantCafeGear(tx, yard.id, drop.gear.gearId, drop.gear.grade);
+    }
+
+    return decorateCafeGrant(drop, {
+      dirt: dirt.added,
+      gravel: gravel.added,
+      steel: steel.added,
+      gold: drop.gold,
+      diamonds: drop.diamonds,
+      stamina: staminaAdded,
+      leftoverDirt: Math.max(0, drop.dirt - dirt.added),
+      leftoverGravel: Math.max(0, drop.gravel - gravel.added),
+      leftoverSteel: Math.max(0, drop.steel - steel.added),
+      leftoverStamina: Math.max(0, drop.stamina - staminaAdded),
+    });
+  });
+
+  return {
+    reward: granted,
+    empty: !cafeGiftHasLoot(granted),
+    state: await getYardState(userId),
+  };
 }
 
 export async function actTruck(userId: string, action: string) {

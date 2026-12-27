@@ -536,40 +536,6 @@ export function SteelRack({ fill }: { fill: number }) {
   );
 }
 
-export function SalvageCrates({ ready }: { ready: boolean }) {
-  return (
-    <group>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, 0]}>
-        <planeGeometry args={[2.45, 2.2]} />
-        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
-      </mesh>
-      <mesh position={[0, 0.62, 0]}>
-        <boxGeometry args={[1.85, 1.2, 1.7]} />
-        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
-      </mesh>
-      <Pallet position={[0, 0, 0]} />
-      <mesh position={[-0.22, 0.34, 0.06]} castShadow>
-        <boxGeometry args={[0.5, 0.4, 0.44]} />
-        <Gloss color={ready ? "#a16207" : "#78716c"} />
-      </mesh>
-      <mesh position={[0.26, 0.3, -0.08]} castShadow>
-        <boxGeometry args={[0.44, 0.32, 0.4]} />
-        <Gloss color={ready ? "#b45309" : "#57534e"} />
-      </mesh>
-      <mesh position={[-0.22, 0.55, 0.06]}>
-        <boxGeometry args={[0.52, 0.04, 0.08]} />
-        <ToonMat color="#44403C" />
-      </mesh>
-      {ready ? (
-        <mesh position={[0.04, 0.62, 0.02]} castShadow>
-          <boxGeometry args={[0.38, 0.22, 0.34]} />
-          <Gloss color="#f5c518" />
-        </mesh>
-      ) : null}
-    </group>
-  );
-}
-
 export function DumpTruck({ fill = 0, lights = false }: { fill?: number; lights?: boolean }) {
   return (
     <group scale={1.12}>

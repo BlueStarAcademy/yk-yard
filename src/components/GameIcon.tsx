@@ -9,7 +9,6 @@ const ICON_SRC = {
   heavyCoin: "/images/icons/heavyCoin.webp",
   part: "/images/ui/icon-part.webp",
   truck: "/images/icons/truck.svg",
-  salvage: "/images/ui/icon-gravel.webp",
 } as const;
 
 export type GameIconId = keyof typeof ICON_SRC;

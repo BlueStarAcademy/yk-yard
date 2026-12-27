@@ -28,7 +28,7 @@
 - 건물: `src/game/models/Buildings.tsx` 절차 메시 (`OfficeBuilding` 등)
 - 장비: `CuteMachine` → `TrialMachine` → `public/models/free-trial/cute-*.glb`
 - 트럭: `src/game/models/Props.tsx`의 박스 `DumpTruck`
-- 더미/철근/부품: `DirtPile`, `SteelRack`, `SalvageCrates` 원기둥·원뿔·박스
+- 더미/철근: `DirtPile`, `SteelRack` 원기둥·원뿔·박스
 
 로컬 `http://localhost:3001/yard`에서 확인한 화면:
 - 단색 초록 잔디 + 단색 황토 마당

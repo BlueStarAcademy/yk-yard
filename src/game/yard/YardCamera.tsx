@@ -9,6 +9,18 @@ import { YARD_MONTH_WORLD, yardMonthBounds } from "../look/yardSeason";
 const ISO = new Vector3(0, 1.72, 0.92).normalize();
 /** 화면 1px당 시점 이동. 거리와 곱해 확대 상태에서도 같은 손맛을 유지한다. */
 const PAN_PER_PIXEL = 0.00058;
+/** 휠 1px당 거리 비율. 한 칸(약 100px)이면 약 22% 당겨지거나 멀어진다. */
+const WHEEL_ZOOM = 0.0025;
+/** 트랙패드 한 번에 너무 크게 튀지 않게 휠 입력을 자른다. */
+const WHEEL_PIXEL_CAP = 140;
+/** 손가락 간격 변화에 맞춰 핀치 줌이 조금 더 빨리 따라가게 한다. */
+const PINCH_ZOOM = 1.28;
+
+function wheelPixels(event: WheelEvent) {
+  if (event.deltaMode === 1) return event.deltaY * 16;
+  if (event.deltaMode === 2) return event.deltaY * Math.max(window.innerHeight, 1);
+  return event.deltaY;
+}
 
 /** 시점 중심이 그림 가장자리에 너무 붙으면 화면 끝이 배경 밖으로 나간다. */
 function panInset(distance: number, aspect: number) {
@@ -119,6 +131,7 @@ export function YardCamera({
 
   useEffect(() => {
     const el = gl.domElement;
+    const wheelEl = (el.closest(".yk-canvas-shell") as HTMLElement | null) ?? el;
     const clampTarget = () => {
       if (cinematic.current && cue?.freePan) return;
       const map = yardMonthBounds();
@@ -134,13 +147,15 @@ export function YardCamera({
     const onWheel = (event: WheelEvent) => {
       if (cinematic.current) return;
       event.preventDefault();
+      const pixels = Math.max(-WHEEL_PIXEL_CAP, Math.min(WHEEL_PIXEL_CAP, wheelPixels(event)));
+      const next = desiredDist.current * Math.exp(pixels * WHEEL_ZOOM);
       desiredDist.current = Math.min(
         limits.maxDistance,
         paintMaxDistance(size.width / Math.max(size.height, 1)),
         Math.max(
           limits.minDistance,
           paintMinDistance(size.height, ("fov" in camera ? camera.fov : 50) as number),
-          desiredDist.current + event.deltaY * 0.018,
+          next,
         ),
       );
       clampTarget();
@@ -177,7 +192,7 @@ export function YardCamera({
             Math.max(
               limits.minDistance,
               paintMinDistance(size.height, ("fov" in camera ? camera.fov : 50) as number),
-              desiredDist.current * (pinch.current / dist),
+              desiredDist.current * Math.pow(pinch.current / dist, PINCH_ZOOM),
             ),
           );
         }
@@ -198,13 +213,13 @@ export function YardCamera({
       pinch.current = 0;
     };
 
-    el.addEventListener("wheel", onWheel, { passive: false });
+    wheelEl.addEventListener("wheel", onWheel, { passive: false });
     el.addEventListener("pointerdown", onDown);
     el.addEventListener("pointermove", onMove);
     el.addEventListener("pointerup", onUp);
     el.addEventListener("pointercancel", onUp);
     return () => {
-      el.removeEventListener("wheel", onWheel);
+      wheelEl.removeEventListener("wheel", onWheel);
       el.removeEventListener("pointerdown", onDown);
       el.removeEventListener("pointermove", onMove);
       el.removeEventListener("pointerup", onUp);
@@ -214,6 +229,7 @@ export function YardCamera({
 
   useFrame((_, dt) => {
     const k = 1 - Math.exp(-16 * dt);
+    const zoomK = 1 - Math.exp(-28 * dt);
     if (!cinematic.current) {
       const floor = Math.max(
         limits.minDistance,
@@ -236,7 +252,7 @@ export function YardCamera({
       desired.current.z = Math.min(maxZ, Math.max(minZ, desired.current.z));
     }
     target.current.lerp(desired.current, k);
-    distance.current += (desiredDist.current - distance.current) * k;
+    distance.current += (desiredDist.current - distance.current) * zoomK;
     camera.position.copy(target.current).addScaledVector(ISO, distance.current);
     camera.lookAt(target.current.x, 0.4, target.current.z);
   });

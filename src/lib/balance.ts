@@ -11,6 +11,7 @@ export const BUILDING_IDS = [
   "goldPlant",
   "diamondPlant",
   "exchange",
+  "cafe",
 ] as const;
 export const WAREHOUSE_IDS = ["warehouse", "gravelWarehouse", "steelWarehouse"] as const;
 export type WarehouseId = (typeof WAREHOUSE_IDS)[number];
@@ -73,6 +74,11 @@ export const BUILDING_META: Record<
     role: "자원과 골드 교환",
     promo: "수수료를 내고 흙·골재·철근을 골드와 바꿉니다.",
   },
+  cafe: {
+    name: "YK갤러리 Cafe",
+    role: "시간마다 선물상자",
+    promo: "한 시간에 한 번 선물상자를 열어 자원·재화·행동력·부품을 받습니다.",
+  },
 };
 
 export const BUILDING_MARKS: Record<BuildingId, string[]> = {
@@ -85,6 +91,7 @@ export const BUILDING_MARKS: Record<BuildingId, string[]> = {
   goldPlant: ["골드 생산"],
   diamondPlant: ["다이아 생산"],
   exchange: ["자원 교환"],
+  cafe: ["선물상자", "1시간 수령"],
 };
 
 export const JOB_LEVEL_MAX = 5;
@@ -346,8 +353,6 @@ export function jobDispatch(jobId: JobId, ownedBrandIds: readonly string[]): Job
   };
 }
 
-export const SALVAGE_COOLDOWN_MS = 28000;
-
 export type YardPowerInput = {
   officeLevel: number;
   hangarLevel: number;
@@ -463,6 +468,7 @@ export function buildCost(buildingId: BuildingId): Cost {
   if (buildingId === "diamondPlant") return cost(28, 16, 12);
   if (buildingId === "workshop") return cost(16);
   if (buildingId === "exchange") return cost(24, 16, 10);
+  if (buildingId === "cafe") return cost(26, 14, 10);
   return cost(18, 8, 8);
 }
 
@@ -479,6 +485,7 @@ export function buildDurationMs(buildingId: BuildingId) {
   }
   if (buildingId === "workshop") return 16000;
   if (buildingId === "exchange") return 20000;
+  if (buildingId === "cafe") return 20000;
   return 18000;
 }
 
@@ -506,6 +513,9 @@ export function upgradeCost(buildingId: BuildingId, level: number): Cost {
   }
   if (buildingId === "workshop") {
     return cost(dirt, Math.round(8 * level ** 1.25));
+  }
+  if (buildingId === "cafe") {
+    return cost(dirt, Math.round(5 * level ** 1.15), Math.round(4 * level ** 1.1));
   }
   return cost(dirt, Math.round(4 * level), Math.round(6 * level ** 1.22));
 }
@@ -568,7 +578,7 @@ export function upgradeLevelReqs(buildingId: BuildingId, level: number): Buildin
   if (buildingId === "workshop") {
     return [{ buildingId: "warehouse", minLevel: Math.max(1, next - 1) }];
   }
-  if (buildingId === "exchange" || buildingId === "goldPlant" || buildingId === "diamondPlant") {
+  if (buildingId === "exchange" || buildingId === "goldPlant" || buildingId === "diamondPlant" || buildingId === "cafe") {
     return [];
   }
   if (buildingId === "hangar") {
@@ -732,14 +742,6 @@ export function truckCap(yard: YardPowerInput) {
 
 export function regionPileCap(yard: YardPowerInput) {
   return 10 + yard.attachmentLevel * 4 + (yard.workshopBuilt ? yard.workshopLevel * 2 : 0) + (yard.gearCollect ?? 0) * 4;
-}
-
-export function salvageReward(yard: YardPowerInput): Cost {
-  return cost(
-    6 + yard.attachmentLevel,
-    3 + (yard.workshopBuilt ? yard.workshopLevel : 1),
-    3 + (yard.hangarBuilt ? yard.hangarLevel : 1),
-  );
 }
 
 export function jobRewardAmounts(jobId: JobId, reward: number): Cost {

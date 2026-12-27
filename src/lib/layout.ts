@@ -142,17 +142,17 @@ export const REGION_META: Record<
     center: [18.4, -13.9],
     bounds: { minX: 8.6, maxX: 28.2, minZ: -20.4, maxZ: -7.4 },
     unlockCost: cost(24, 14, 10),
-    opens: ["다이아 생산소 기초", "외곽 브랜드 전시", "부품 회수"],
+    opens: ["다이아 생산소 기초", "외곽 브랜드 전시", "YK갤러리 Cafe"],
     foundation: "diamondPlant",
   },
   outer: {
     name: "외곽 부지",
-    unlockHint: "외곽 생산 마당에 전시와 부품 회수 자리가 있습니다.",
+    unlockHint: "외곽 생산 마당에 전시와 YK갤러리 Cafe 자리가 있습니다.",
     lockedHint: "사무소 6레벨에 외곽 생산 마당을 열 수 있습니다.",
     center: [18.4, -16.8],
     bounds: { minX: 8.6, maxX: 28.2, minZ: -20.4, maxZ: -7.4 },
     unlockCost: cost(18, 14, 12),
-    opens: ["외곽 브랜드 전시", "부품 회수"],
+    opens: ["외곽 브랜드 전시", "YK갤러리 Cafe"],
     foundation: null,
   },
   north: expansion("북쪽 마당", [0, -24.4], { minX: -28.2, maxX: 28.2, minZ: -28.2, maxZ: -20.6 }, cost(22, 12, 6), "사무소 7레벨에 북쪽 마당을 열 수 있습니다."),
@@ -243,6 +243,7 @@ export const LOTS: Record<
   workshop: { region: "workshop", x: 0, z: 12.4 },
   hangar: { region: "hangar", x: 14.6, z: 1.4 },
   exchange: { region: "goldYard", x: -16.6, z: -13.8 },
+  cafe: { region: "diamondYard", x: 22.8, z: -17.8 },
 };
 
 export const EXCAVATOR_PAD = { x: 0.15, z: 0.35 };
@@ -250,7 +251,7 @@ export const COLLECTOR_PAD = { x: 2.05, z: -1.05 };
 export const TRUCK_PAD = { x: 3.5, z: -0.7 };
 export const GRAVEL_PAD = { x: 5.3, z: 10.4 };
 export const STEEL_PAD = { x: 22.6, z: 11.6 };
-export const SALVAGE_PAD = { x: 22.8, z: -17.8 };
+export const CAFE_PAD = { x: 22.8, z: -17.8 };
 export const OUTER_DISPLAY = { x: 22.2, z: -12.2 };
 
 /** 해금된 라인업을 세워 두는 자리. 얀마는 마당을 돌아다니므로 전시에서 빠질 수 있다. */
@@ -286,6 +287,7 @@ export type LayoutSnapshot = {
   goldPlantBuilt: boolean;
   diamondPlantBuilt: boolean;
   exchangeBuilt: boolean;
+  cafeBuilt: boolean;
   officeLevel: number;
   hangarLevel: number;
   workshopLevel: number;
@@ -295,6 +297,7 @@ export type LayoutSnapshot = {
   goldPlantLevel: number;
   diamondPlantLevel: number;
   exchangeLevel: number;
+  cafeLevel: number;
   layoutMigrated: boolean;
   unlockedRegions: string[];
 };
@@ -405,6 +408,9 @@ export function nextBuildTarget(yard: LayoutSnapshot): BuildingId | null {
     !yard.diamondPlantBuilt
   ) {
     return "diamondPlant";
+  }
+  if (isRegionUnlocked(yard, "diamondYard") && !yard.cafeBuilt) {
+    return "cafe";
   }
   return null;
 }

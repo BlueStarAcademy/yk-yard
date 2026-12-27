@@ -65,6 +65,7 @@ model Yard {
   goldPlantLevel     Int        @default(1)
   diamondPlantLevel  Int        @default(1)
   exchangeLevel      Int        @default(1)
+  cafeLevel          Int        @default(1)
   excavatorLevel     Int        @default(1)
   officeUpgradeAt    DateTime?
   hangarUpgradeAt    DateTime?
@@ -75,6 +76,7 @@ model Yard {
   goldPlantUpgradeAt DateTime?
   diamondPlantUpgradeAt DateTime?
   exchangeUpgradeAt  DateTime?
+  cafeUpgradeAt      DateTime?
   excavatorUpgradeAt DateTime?
   officeBuilt        Boolean    @default(true)
   hangarBuilt        Boolean    @default(false)
@@ -85,6 +87,7 @@ model Yard {
   goldPlantBuilt     Boolean    @default(false)
   diamondPlantBuilt  Boolean    @default(false)
   exchangeBuilt      Boolean    @default(false)
+  cafeBuilt          Boolean    @default(false)
   layoutMigrated     Boolean    @default(false)
   warehousesMigrated Boolean    @default(false)
   resourcesMigrated  Boolean    @default(false)
@@ -125,6 +128,7 @@ model Yard {
   lastTruckAt        DateTime   @default(now())
   lastCollectedAt    DateTime   @default(now())
   lastSalvageAt      DateTime?
+  lastCafeGiftAt     DateTime?
   updatedAt          DateTime   @updatedAt
   jobRuns            JobRun[]
   jobBests           JobBest[]

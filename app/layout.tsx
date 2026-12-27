@@ -3,7 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "YK BASE | YK건기",
-  description: "행사용과 YK타워디펜스 바로가기",
+  description: "신의 한 삽과 YK 타워디펜스 바로가기",
 };
 
 export const viewport: Viewport = {

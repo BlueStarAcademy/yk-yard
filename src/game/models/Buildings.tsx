@@ -384,6 +384,74 @@ export function PlantBuilding({
   );
 }
 
+export function CafeBuilding({ level, giftReady = false }: { level: number; giftReady?: boolean }) {
+  const tier = visualTier(level);
+  return (
+    <group scale={1.16}>
+      <Plinth w={2.45} d={2.15} />
+      <SoftBox
+        args={[2.02, 1.18, 1.62]}
+        radius={0.04}
+        color={tier >= 3 ? "#FDE68A" : "#F6E7C1"}
+        position={[0, 0.76, 0]}
+        mapSrc={YARD_MAPS.plaster}
+      />
+      <mesh position={[0, 1.4, 0]} castShadow>
+        <boxGeometry args={[2.22, 0.1, 1.8]} />
+        <ToonMat color="#7C2D12" />
+      </mesh>
+      <PitchRoof w={2.28} d={1.84} y={1.44} color={tier >= 2 ? PALETTE.ykRed : "#B45309"} rise={0.28} mapSrc={YARD_MAPS.roofTile} />
+      <mesh position={[0, 1.12, 0.84]}>
+        <boxGeometry args={[1.28, 0.22, 0.06]} />
+        <ToonMat color={PALETTE.ykBlue} />
+      </mesh>
+      <Door position={[0, 0.58, 0.84]} w={0.4} h={0.7} color="#7C2D12" />
+      <FrameWindow position={[-0.62, 0.86, 0.84]} w={0.34} h={0.3} glow={0.22} />
+      <FrameWindow position={[0.62, 0.86, 0.84]} w={0.34} h={0.3} glow={0.22} />
+      <mesh position={[0, 0.42, 1.08]} receiveShadow>
+        <boxGeometry args={[1.46, 0.1, 0.34]} />
+        <ToonMat color="#A16207" />
+      </mesh>
+      <mesh position={[-0.48, 0.58, 1.1]} castShadow>
+        <cylinderGeometry args={[0.11, 0.12, 0.22, 12]} />
+        <ToonMat color="#F8FAFC" />
+      </mesh>
+      <mesh position={[0.46, 0.56, 1.08]} castShadow>
+        <cylinderGeometry args={[0.1, 0.11, 0.18, 12]} />
+        <ToonMat color="#FEF3C7" />
+      </mesh>
+      <YardSprite
+        src="/images/ui/cafe-gift-elite.webp"
+        position={[0.06, giftReady ? 0.78 : 0.62, 1.14]}
+        scale={giftReady ? 0.72 : 0.52}
+        anchor="bottom"
+        color={giftReady ? "#ffffff" : "#d6d3d1"}
+      />
+      {tier >= 2 ? (
+        <>
+          <mesh position={[0, 1.12, 0.88]}>
+            <boxGeometry args={[0.86, 0.12, 0.04]} />
+            <ToonMat color="#FEF3C7" />
+          </mesh>
+          <group position={[1.08, 0, 0.86]}>
+            <Flag color={PALETTE.ykBlue} tall={1.35} />
+          </group>
+        </>
+      ) : null}
+      {tier >= 3 ? (
+        <>
+          <SoftBox args={[1.42, 0.52, 1.18]} radius={0.03} color="#FFF7ED" position={[0, 1.92, 0]} mapSrc={YARD_MAPS.plaster} />
+          <FrameWindow position={[0, 1.92, 0.62]} w={0.3} h={0.24} glow={0.28} />
+          <mesh position={[0.72, 2.22, -0.12]} castShadow>
+            <cylinderGeometry args={[0.04, 0.04, 0.42, 8]} />
+            <ToonMat color="#334155" />
+          </mesh>
+        </>
+      ) : null}
+    </group>
+  );
+}
+
 export function ExchangeBuilding() {
   return (
     <group scale={1.12}>

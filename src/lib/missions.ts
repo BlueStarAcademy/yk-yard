@@ -43,7 +43,6 @@ export type MissionJump =
   | { kind: "job"; jobId: JobId }
   | { kind: "jobs" }
   | { kind: "shop" }
-  | { kind: "salvage" }
   | { kind: "defense" };
 
 export type MissionDef = {
@@ -311,7 +310,7 @@ export function requirementJump(req: MissionRequirement): MissionJump {
     case "allJobsLevel":
       return { kind: "jobs" };
     case "outerOpen":
-      return { kind: "salvage" };
+      return { kind: "building", buildingId: "cafe" };
     case "defenseWaves":
       return { kind: "defense" };
     default:

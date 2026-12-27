@@ -344,8 +344,8 @@ export function Lights() {
         intensity={1.72}
         color="#FFF4D2"
         castShadow
-        shadow-mapSize-width={1024}
-        shadow-mapSize-height={1024}
+        shadow-mapSize-width={2048}
+        shadow-mapSize-height={2048}
         shadow-camera-far={140}
         shadow-camera-left={-64}
         shadow-camera-right={64}

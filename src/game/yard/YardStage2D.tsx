@@ -22,7 +22,7 @@ const SPOTS: Record<string, { x: number; y: number }> = {
   truck: { x: 60, y: 68 },
   gravel: { x: 62, y: 24 },
   steel: { x: 70, y: 38 },
-  salvage: { x: 16, y: 50 },
+  cafe: { x: 16, y: 50 },
   excavator: { x: 42, y: 52 },
 };
 
@@ -92,14 +92,14 @@ export function YardStage2D({
   truckFill?: number;
   gravelFill?: number;
   steelFill?: number;
-  salvageReady?: boolean;
+  cafeGiftReady?: boolean;
   ownedBrandIds?: string[];
   harvest?: {
     dirt: { amount: number; cap: number };
     truck: { amount: number; cap: number };
     gravel: { amount: number; cap: number };
     steel: { amount: number; cap: number };
-    salvage: { amount: number; cap: number };
+    cafe?: { amount: number; cap: number };
   };
   upgradeReady?: Partial<Record<BuildingId, boolean>>;
   nextBuild: BuildingId | null;
@@ -342,10 +342,15 @@ export function YardStage2D({
             <Harvest amount={harvest?.steel.amount ?? 0} cap={harvest?.steel.cap ?? 1} hidden={worldUiHidden} onClick={() => onHarvest?.("steel")} />
           </div>
         ) : null}
-        {yard.unlockedRegions.includes("outer") ? (
-          <div className="yk-yard-pile" style={{ left: "18%", top: "48%" }}>
-            <Harvest amount={harvest?.salvage.amount ?? 0} cap={harvest?.salvage.cap ?? 1} hidden={worldUiHidden} onClick={() => onHarvest?.("salvage")} />
-          </div>
+        {yard.unlockedRegions.includes("outer") || yard.unlockedRegions.includes("diamondYard") ? (
+          <button
+            type="button"
+            className="yk-yard-unit"
+            style={{ left: "18%", top: "48%" }}
+            onClick={() => onSelect("cafe")}
+          >
+            YK갤러리 Cafe
+          </button>
         ) : null}
       </div>
     </div>

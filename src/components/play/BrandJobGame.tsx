@@ -14,6 +14,7 @@ import { PlanPause, PlanStage } from "./PlanChrome";
 import { PlayBoard } from "./PlayBoard";
 import { PlayCastStage } from "./PlayCastStage";
 import { LuxDock, LuxHud } from "./PlayLux";
+import { PlayStageChip } from "./PlayStageChip";
 import { PLAY_RESULT_MS, PlayVerdict, usePlayBeat } from "./PlayVerdict";
 import { AsphaltStrip, CrushRock, FreshPave, HaulPile, MillCut } from "./PlayWorkBits";
 import { usePlayClock } from "./usePlayClock";
@@ -195,9 +196,9 @@ function CompactGame({ stage, onDone }: { brandId: string; stage: number; onDone
         items={[
           { label: "남은 시간", value: `${Math.ceil(Math.max(0, limit - elapsed) / 1000)}초` },
           { label: "다짐", value: `${hits}/${need}`, gold: true },
-          { label: "스테이지", value: `${stage}` },
         ]}
       />
+      <PlayStageChip stage={stage} />
       <LuxDock>
         <p className="yk-lux-speech">롤러가 빛나는 구간을 지날 때 다짐을 누르세요 · 빗나감 {miss}</p>
         <div className="yk-brand-meter yk-lux-meter" aria-hidden>
@@ -318,9 +319,9 @@ function MillGame({ brandId, stage, onDone }: { brandId: string; stage: number; 
         items={[
           { label: "남은 시간", value: `${Math.ceil(Math.max(0, limit - elapsed) / 1000)}초` },
           { label: "절삭", value: `${good}/${spec.need}`, gold: true },
-          { label: "스테이지", value: `${stage}` },
         ]}
       />
+      <PlayStageChip stage={stage} />
       <LuxDock>
         <p className="yk-lux-speech">목표 깊이 {target}에서 손을 떼세요</p>
         <div className="yk-brand-meter is-depth yk-lux-meter" aria-hidden>
@@ -440,9 +441,9 @@ function PaveGame({ brandId, stage, onDone }: { brandId: string; stage: number; 
         items={[
           { label: "남은 시간", value: `${Math.ceil(Math.max(0, limit - elapsed) / 1000)}초` },
           { label: "안정", value: `${Math.round(steady / 1000)}초`, gold: true },
-          { label: "스테이지", value: `${stage}` },
         ]}
       />
+      <PlayStageChip stage={stage} />
       <LuxDock>
         <p className="yk-lux-speech">스크리드를 가운데에 맞추세요</p>
         <div className="yk-brand-meter yk-lux-meter" aria-hidden>
@@ -547,9 +548,9 @@ function HaulGame({ brandId, stage, onDone }: { brandId: string; stage: number; 
         items={[
           { label: "남은 시간", value: `${Math.ceil(Math.max(0, limit - elapsed) / 1000)}초` },
           { label: "운반", value: `${hits}/${spec.need}`, gold: true },
-          { label: "스테이지", value: `${stage}` },
         ]}
       />
+      <PlayStageChip stage={stage} />
       <LuxDock>
         <p className="yk-lux-speech">{PILES[target]} 더미를 옮기세요</p>
         <div className="yk-lux-row">
@@ -659,9 +660,9 @@ function CrushGame({ brandId, stage, onDone }: { brandId: string; stage: number;
         items={[
           { label: "남은 시간", value: `${Math.ceil(Math.max(0, limit - elapsed) / 1000)}초` },
           { label: "파쇄", value: `${hits}/${spec.need}`, gold: true },
-          { label: "스테이지", value: `${stage}` },
         ]}
       />
+      <PlayStageChip stage={stage} />
       <LuxDock>
         <p className="yk-lux-speech">지금 들어온 암석 · {ROCKS[rock].label}</p>
         <div className="yk-lux-row">

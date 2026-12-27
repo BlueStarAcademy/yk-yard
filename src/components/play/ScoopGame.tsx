@@ -8,27 +8,55 @@ import {
   scoopRemainLabel,
   scoopWeight,
 } from "@/src/game/play/scoop";
-import { PLAN_ART, PLAN_SCOOP, SCOOP_LAYOUT, boxStyle, scoopOrdinal } from "@/src/game/play/plan";
-import { PlanPause, PlanSprite, PlanStage } from "./PlanChrome";
-import { PlayCastStage } from "./PlayCastStage";
-import { LuxDock, LuxHud } from "./PlayLux";
+import { scoopOrdinal } from "@/src/game/play/plan";
+import {
+  DUMP_BED_YAW,
+  PlayCastStage,
+  PlayDumpStage,
+  YANMAR_DIG_YAW,
+  YANMAR_DUMP_YAW,
+  type ScoopPhase,
+} from "./PlayCastStage";
+import { PlayStageChip } from "./PlayStageChip";
 import { PLAY_RESULT_MS, PlayVerdict, usePlayBeat } from "./PlayVerdict";
-import { PlayBoard } from "./PlayBoard";
-import { DirtPile } from "./PlayWorkBits";
 import { usePlayClock } from "./usePlayClock";
 import { useScoopGauge } from "./useScoopGauge";
 import type { PlayDonePayload } from "@/src/game/play/result";
 
+const YARD_DUMP_MS = 2400;
+
+function TargetIcon() {
+  return (
+    <svg className="yk-expo-badge-ico" viewBox="0 0 48 48" aria-hidden>
+      <circle cx="24" cy="24" r="20" fill="#fff" />
+      <circle cx="24" cy="24" r="15" fill="#ef4444" />
+      <circle cx="24" cy="24" r="9" fill="#fff" />
+      <circle cx="24" cy="24" r="4.5" fill="#ef4444" />
+      <path d="M34 8 L40 4 L38 12 Z" fill="#f5c518" />
+    </svg>
+  );
+}
+
+function TruckIcon() {
+  return (
+    <svg className="yk-expo-badge-ico" viewBox="0 0 48 48" aria-hidden>
+      <rect x="4" y="16" width="24" height="16" rx="3" fill="#ffd23a" />
+      <rect x="26" y="20" width="16" height="12" rx="3" fill="#f5b400" />
+      <circle cx="14" cy="34" r="5" fill="#1f2937" />
+      <circle cx="34" cy="34" r="5" fill="#1f2937" />
+      <circle cx="34" cy="24" r="2.2" fill="#1d4ed8" />
+    </svg>
+  );
+}
+
 export function ScoopGame({
   onDone,
-  screen = "yard",
   stage = 1,
 }: {
   onDone: (result: PlayDonePayload) => void;
-  screen?: "yard" | "expo";
   stage?: number;
 }) {
-  const spec = scoopStageSpec(screen === "expo" ? 1 : stage);
+  const spec = scoopStageSpec(stage);
   const scoopCount = spec.count;
   const targetKg = spec.targetKg;
   const limitMs = spec.limitMs;
@@ -38,17 +66,21 @@ export function ScoopGame({
   const [live, setLive] = useState(0);
   const [holding, setHolding] = useState(false);
   const [dumping, setDumping] = useState(false);
+  const [haul, setHaul] = useState<"lift" | "approach" | "pour" | null>(null);
   const holdAt = useRef(0);
+  const holdingRef = useRef(false);
   const weightsRef = useRef<number[]>([]);
-  const scoopIndexRef = useRef(0);
-  const scoopPhaseRef = useRef<"idle" | "dig" | "dump">("idle");
+  const scoopPhaseRef = useRef<ScoopPhase>("idle");
+  const haulTimers = useRef<number[]>([]);
   const scoopFillRef = useRef(0);
+  const yawRef = useRef(YANMAR_DIG_YAW);
+  const scoopIndexRef = useRef(0);
   const busy = useRef(false);
   const done = useRef(false);
   const dumpTimer = useRef<number | null>(null);
   const resultTimer = useRef<number | null>(null);
   const { beat, title, detail, flash } = usePlayBeat();
-  const { fillRef, kgRef } = useScoopGauge({
+  const { fillRef, kgRef, pinRef } = useScoopGauge({
     holding,
     paused,
     dumping,
@@ -63,9 +95,12 @@ export function ScoopGame({
   const total = weights.reduce((sum, value) => sum + value, 0);
   const scoopIndex = Math.min(weights.length, scoopCount - 1);
   scoopIndexRef.current = weightsRef.current.length;
-  scoopPhaseRef.current = dumping ? "dump" : holding ? "dig" : "idle";
+  scoopPhaseRef.current = holding ? "dig" : haul === "pour" ? "dump" : haul ? "carry" : "idle";
   scoopFillRef.current = holding || dumping ? Math.min(1, live / 500) : 0;
-  const bedFill = Math.min(1, total / targetKg);
+  yawRef.current = haul === "approach" || haul === "pour" ? YANMAR_DUMP_YAW : YANMAR_DIG_YAW;
+  const bedFill = Math.min(1, (dumping && haul !== "pour" ? total - live : total) / targetKg);
+  const shownKg = holding || dumping ? live : 0;
+  const loadKg = holding ? total + live : total;
 
   function finish(next: number[], played = next) {
     if (done.current) return;
@@ -99,26 +134,39 @@ export function ScoopGame({
   }, [elapsed, holding, limitMs, paused, scoopCount, spec.halfMs, spec.lastHalfMs]);
 
   useEffect(() => {
+    if (!paused || !holdingRef.current) return;
+    holdingRef.current = false;
+    setHolding(false);
+    setLive(0);
+  }, [paused]);
+
+  useEffect(() => {
     return () => {
       if (dumpTimer.current != null) window.clearTimeout(dumpTimer.current);
       if (resultTimer.current != null) window.clearTimeout(resultTimer.current);
+      haulTimers.current.forEach((id) => window.clearTimeout(id));
     };
   }, []);
 
-  function startHold(event: React.PointerEvent<HTMLButtonElement>) {
-    if (pausedRef.current || busy.current || done.current || weightsRef.current.length >= scoopCount) return;
+  function startHold(event: React.PointerEvent<HTMLElement>) {
+    if (pausedRef.current || busy.current || done.current || holdingRef.current) return;
+    if (weightsRef.current.length >= scoopCount) return;
+    const target = event.target as HTMLElement;
+    if (target.closest(".yk-expo-pause, .yk-expo-pause-layer")) return;
     try {
       event.currentTarget.setPointerCapture(event.pointerId);
     } catch {
       /* capture is optional; hold still starts */
     }
     holdAt.current = elapsedRef.current;
+    holdingRef.current = true;
     setHolding(true);
     setLive(0);
   }
 
   function endHold() {
-    if (!holding || busy.current || done.current || pausedRef.current) return;
+    if (!holdingRef.current || busy.current || done.current || pausedRef.current) return;
+    holdingRef.current = false;
     const kg = scoopWeight(elapsedRef.current - holdAt.current, weightsRef.current.length, spec.halfMs, spec.lastHalfMs);
     const next = [...weightsRef.current, kg];
     const sum = next.reduce((acc, value) => acc + value, 0);
@@ -129,122 +177,118 @@ export function ScoopGame({
     setLive(kg);
     busy.current = true;
     setDumping(true);
+    setHaul("lift");
+    if (next.length < scoopCount) {
+      flash("ok", `${scoopOrdinal(next.length - 1)} ${kg}kg`, scoopRemainLabel(sum));
+    }
+    haulTimers.current.forEach((id) => window.clearTimeout(id));
+    haulTimers.current = [
+      window.setTimeout(() => setHaul("approach"), 420),
+      window.setTimeout(() => setHaul("pour"), 1180),
+    ];
     dumpTimer.current = window.setTimeout(() => {
       busy.current = false;
       setDumping(false);
+      setHaul(null);
       setLive(0);
-      if (next.length < scoopCount) {
-        flash("ok", `${scoopOrdinal(next.length - 1)} ${kg}kg`, scoopRemainLabel(sum));
-      } else {
-        finish(next);
-      }
-    }, SCOOP_DUMP_MS);
+      if (next.length >= scoopCount) finish(next);
+    }, Math.max(SCOOP_DUMP_MS, YARD_DUMP_MS));
   }
 
-  const remain = Math.ceil(Math.max(0, limitMs - elapsed) / 1000);
-  const speech = dumping ? "덤프에 붓는 중" : holding ? `${live}kg에서 손을 떼세요` : "버튼을 누른 만큼 흙이 담깁니다";
-  const shownKg = holding || dumping ? live : 0;
-
-  if (screen === "expo") {
-    return (
-      <PlanStage bg={PLAN_ART.scoopScreen} className="yk-plan-scoop is-expo">
-        <span className="yk-plan-cover is-scoop-load">{`${total}kg`}</span>
-        <span className="yk-plan-cover is-scoop-step">{scoopOrdinal(scoopIndex)}</span>
-        <div className="yk-plan-scoop-gauge" aria-hidden>
-          <i ref={fillRef} />
-          <b ref={kgRef}>{shownKg}kg</b>
-        </div>
-        <span className="yk-plan-cover is-scoop-speech">
-          {dumping ? "덤프에 붓는 중!" : holding ? `${live}kg · 손을 떼세요!` : "꾹 누르고, 손을 떼요!"}
-        </span>
-        <button
-          type="button"
-          className="yk-plan-hit is-scoop-action"
-          aria-label="흙 담기"
-          onPointerDown={startHold}
-          onPointerUp={endHold}
-          onPointerCancel={() => {
-            if (!holding || busy.current || done.current) return;
-            setHolding(false);
-            setLive(0);
-          }}
-        >
-          흙 담기
-        </button>
-        <PlanPause paused={paused} onToggle={() => setPaused((value) => !value)} />
-        <PlayVerdict beat={beat} title={title} detail={detail} />
-        <span className="yk-sr-only">목표 {targetKg}kg</span>
-      </PlanStage>
-    );
-  }
+  const speech = dumping
+    ? haul === "pour"
+      ? "덤프에 붓는 중!"
+      : "덤프로 옮기는 중!"
+    : holding
+      ? `${live}kg · 손을 떼세요!`
+      : "화면을 꾹 누르고 타이밍에 맞춰 손을 떼세요!";
 
   return (
-    <PlanStage bg={PLAN_ART.scoopPlay} className="yk-plan-scoop yk-lux">
-      <LuxHud
-        items={[
-          { label: "남은 시간", value: `${remain}초` },
-          { label: "적재", value: `${total}kg`, gold: true },
-          { label: "목표", value: `${targetKg}kg` },
-        ]}
+    <section
+      className="yk-expo-stage yk-yard-scoop"
+      onPointerDown={startHold}
+      onPointerUp={endHold}
+      onPointerCancel={() => {
+        if (!holdingRef.current || busy.current || done.current) return;
+        holdingRef.current = false;
+        setHolding(false);
+        setLive(0);
+      }}
+    >
+      <img
+        className="yk-expo-scene"
+        src="/images/play/expo/play-bg.webp?v=clay2"
+        alt=""
+        draggable={false}
       />
-      <p className="yk-lux-banner">{`${stage}스테이지 · ${scoopOrdinal(scoopIndex)}`}</p>
-      <PlayBoard mode="scoop" />
-      <DirtPile fill={1 - Math.min(0.55, total / 1800)} beat={beat} />
-      <div
-        className={`yk-scoop-cast-live${holding ? " is-hold" : ""}${dumping ? " is-dump" : ""}${beat === "ok" || beat === "win" ? " is-ok" : ""}`}
-        style={boxStyle(SCOOP_LAYOUT.excavator, PLAN_SCOOP)}
-      >
+      <div className={`yk-expo-cast-play${holding ? " is-hold" : ""}${haul === "approach" || haul === "pour" ? " is-dump" : ""}`}>
         <PlayCastStage
           brandId="yanmar"
           working={holding || dumping}
-          driving={false}
-          scale={1.22}
+          driving={haul === "approach"}
+          yaw={YANMAR_DIG_YAW}
+          yawRef={yawRef}
           scoopPhaseRef={scoopPhaseRef}
           scoopFillRef={scoopFillRef}
+          scoopGround
         />
       </div>
-      <div className="yk-scoop-truck-wrap" style={boxStyle(SCOOP_LAYOUT.truck, PLAN_SCOOP)}>
-        <PlanSprite
-          src={PLAN_ART.scoopTruck}
-          className={`yk-scoop-truck${dumping ? " is-dump" : ""}${beat === "ok" || beat === "win" ? " is-ok" : ""}`}
-        />
-        <div className={`yk-scoop-hopper${dumping ? " is-pour" : ""}`} aria-hidden>
-          <svg viewBox="0 0 160 64" preserveAspectRatio="none">
-            <path d="M10 20 L24 8 H136 L150 20 L144 58 H16 Z" fill="#8a5a2c" />
-            <path d="M22 24 L32 14 H128 L138 24 L134 50 H26 Z" fill="#3a2414" />
-            <path d="M22 24 L32 14 H128 L138 24" fill="none" stroke="#f3d7a4" strokeWidth="2.4" />
-            <path d="M16 58 H144" stroke="#d4a05a" strokeWidth="3.2" />
-          </svg>
-          <div className={`yk-scoop-bed${dumping ? " is-pour" : ""}`}>
-            {dumping ? <i /> : null}
-            {bedFill > 0.02 ? <b style={{ transform: `translateX(-50%) scale(${0.42 + bedFill * 0.7})` }} /> : null}
-          </div>
-        </div>
+      <div className={`yk-expo-truck${haul === "pour" ? " is-dump is-pour" : ""}`} aria-hidden>
+        <PlayDumpStage fill={bedFill} yaw={DUMP_BED_YAW} settle={haul === "pour"} />
+        <div className={`yk-scoop-bed${haul === "pour" ? " is-pour" : ""}`}>{haul === "pour" ? <i /> : null}</div>
       </div>
-      <PlayVerdict beat={beat} title={title} detail={detail} />
-      <LuxDock>
-        <div className="yk-lux-gauge" aria-hidden>
-          <i ref={fillRef} />
-          <b ref={kgRef}>{shownKg}kg</b>
-          <span>500kg</span>
+
+      <header className="yk-expo-hud">
+        <div className="yk-expo-badge is-goal">
+          <TargetIcon />
+          <span>
+            목표 <b>{targetKg.toLocaleString("ko-KR")}kg</b>
+          </span>
         </div>
-        <p className="yk-lux-speech">{speech}</p>
+        <div className="yk-expo-badge is-load">
+          <TruckIcon />
+          <span>
+            적재 <b>{loadKg}kg</b>
+          </span>
+        </div>
         <button
           type="button"
-          className={`yk-lux-cta${holding ? " is-hold" : ""}`}
-          aria-label="흙 담기"
-          onPointerDown={startHold}
-          onPointerUp={endHold}
-          onPointerCancel={() => {
-            if (!holding || busy.current || done.current) return;
-            setHolding(false);
-            setLive(0);
-          }}
+          className="yk-expo-pause"
+          aria-label={paused ? "계속하기" : "일시정지"}
+          onClick={() => setPaused((value) => !value)}
         >
-          {holding ? "손을 떼면 적재" : "흙 담기"}
+          <i />
+          <i />
         </button>
-      </LuxDock>
-      <PlanPause paused={paused} onToggle={() => setPaused((value) => !value)} />
-    </PlanStage>
+      </header>
+
+      <PlayStageChip stage={stage} hint={scoopOrdinal(scoopIndex)} />
+
+      <div className="yk-expo-gauge" aria-hidden>
+        <span className="yk-expo-gauge-pin" ref={pinRef} />
+        <div className="yk-expo-gauge-track">
+          <i ref={fillRef} />
+          <b ref={kgRef}>{shownKg}kg</b>
+          <em>500kg</em>
+          <span className="yk-expo-ticks">
+            {Array.from({ length: 9 }, (_, index) => (
+              <u key={index} />
+            ))}
+          </span>
+        </div>
+      </div>
+
+      <p className="yk-expo-speech">{speech}</p>
+      <PlayVerdict beat={beat} title={title} detail={detail} />
+
+      {paused ? (
+        <div className="yk-expo-pause-layer">
+          <strong>일시정지</strong>
+          <button type="button" className="yk-expo-start" onClick={() => setPaused(false)}>
+            계속하기
+          </button>
+        </div>
+      ) : null}
+    </section>
   );
 }

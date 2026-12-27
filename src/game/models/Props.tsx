@@ -10,7 +10,8 @@ import {
   type InstancedMesh,
 } from "three";
 import { PALETTE } from "../look/palette";
-import { SurfaceMat, YardSprite, YARD_MAPS } from "../look/yardMaps";
+import { SurfaceMat, YardSprite, YARD_MAPS, yardBushSrc, yardBushTint } from "../look/yardMaps";
+import { useYardMonth } from "../look/yardMonthView";
 import { CanvasHtml } from "../yard/CanvasHtml";
 import { Gloss, Lamp as CastLamp, Rubber, Steel } from "./cast/CastMaterials";
 import { Tire } from "./cast/CastParts";
@@ -156,9 +157,17 @@ export function Bush({
   position: [number, number, number];
   scale?: number;
 }) {
+  const month = useYardMonth();
   return (
     <group position={position}>
-      <YardSprite src={YARD_MAPS.bush} position={[0, 0.02, 0]} scale={1.15 * scale} aspect={200 / 280} anchor="bottom" />
+      <YardSprite
+        src={yardBushSrc(month)}
+        position={[0, 0.02, 0]}
+        scale={1.15 * scale}
+        aspect={200 / 280}
+        anchor="bottom"
+        color={yardBushTint(month)}
+      />
     </group>
   );
 }
@@ -412,9 +421,9 @@ export function EmptyLot({
   });
   return (
     <group>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.025, 0]} receiveShadow>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]}>
         <planeGeometry args={[2.5, 2.15]} />
-        <meshStandardMaterial color="#9a8b74" roughness={0.86} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, 0]}>
         <ringGeometry args={[1.02, 1.2, 24]} />
@@ -530,6 +539,14 @@ export function SteelRack({ fill }: { fill: number }) {
 export function SalvageCrates({ ready }: { ready: boolean }) {
   return (
     <group>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, 0]}>
+        <planeGeometry args={[2.45, 2.2]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
+      <mesh position={[0, 0.62, 0]}>
+        <boxGeometry args={[1.85, 1.2, 1.7]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
       <Pallet position={[0, 0, 0]} />
       <mesh position={[-0.22, 0.34, 0.06]} castShadow>
         <boxGeometry args={[0.5, 0.4, 0.44]} />

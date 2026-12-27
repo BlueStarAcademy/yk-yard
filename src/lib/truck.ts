@@ -54,7 +54,7 @@ function jitter(base: number) {
 function unitSellGold(material: "dirt" | "gravel" | "steel") {
   const offer = tradeOffer(material);
   if (!offer) return 0;
-  return offer.sellGold / offer.amount;
+  return offer.unitWorth;
 }
 
 export function truckSellGold(want: Cost) {

@@ -16,7 +16,13 @@ import {
   type Texture,
 } from "three";
 import { useYardMonth } from "./yardMonthView";
-import { YARD_MONTH_FRAME, YARD_MONTH_WORLD, yardMonthMap } from "./yardSeason";
+import {
+  YARD_MONTH_FRAME,
+  YARD_MONTH_WORLD,
+  yardFoliage,
+  yardMonthMap,
+  type YardMonth,
+} from "./yardSeason";
 import { YARD_SITE_MAP, YARD_SITE_WORLD } from "./yardSite";
 
 export const YARD_MAPS = {
@@ -38,7 +44,12 @@ export const YARD_MAPS = {
   treeCypress: "/images/yard/props/tree-cypress.webp",
   treeBlossom: "/images/yard/props/tree-blossom.webp",
   treeWillow: "/images/yard/props/tree-willow.webp",
+  treeBare: "/images/yard/props/tree-bare.webp",
+  treeSnowPine: "/images/yard/props/tree-snow-pine.webp",
+  treeSnowCypress: "/images/yard/props/tree-snow-cypress.webp",
   bush: "/images/yard/props/bush.webp",
+  bushBare: "/images/yard/props/bush-bare.webp",
+  bushSnow: "/images/yard/props/bush-snow.webp",
   rock: "/images/yard/props/rock.webp",
   flowerPink: "/images/yard/props/flower-pink.webp",
   flowerYellow: "/images/yard/props/flower-yellow.webp",
@@ -73,16 +84,80 @@ export const YARD_TREES = {
   cypress: { src: YARD_MAPS.treeCypress, aspect: 500 / 200 },
   blossom: { src: YARD_MAPS.treeBlossom, aspect: 410 / 320 },
   willow: { src: YARD_MAPS.treeWillow, aspect: 430 / 340 },
+  bare: { src: YARD_MAPS.treeBare, aspect: 430 / 320 },
+  snowPine: { src: YARD_MAPS.treeSnowPine, aspect: 480 / 280 },
+  snowCypress: { src: YARD_MAPS.treeSnowCypress, aspect: 500 / 200 },
 } as const;
 
 export type YardTreeKind = keyof typeof YARD_TREES;
 
-export const YARD_TREE_KINDS = Object.keys(YARD_TREES) as YardTreeKind[];
+const TREE_KINDS_BY_FOLIAGE: Record<ReturnType<typeof yardFoliage>, YardTreeKind[]> = {
+  snow: ["snowPine", "bare"],
+  thaw: ["snowPine", "bare"],
+  bud: ["pine", "bare", "cypress"],
+  blossom: ["blossom", "pine", "oak", "birch", "willow", "round"],
+  leaf: ["pine", "oak", "birch", "willow", "cypress", "round", "tall"],
+  dry: ["pine", "oak", "willow", "cypress", "round"],
+  turn: ["autumn", "oak", "pine", "round", "cypress"],
+  autumn: ["autumn", "pine", "cypress"],
+  bare: ["bare", "pine", "autumn", "cypress"],
+};
+
+export function yardTreeKindsForMonth(month: YardMonth): YardTreeKind[] {
+  if (month === 5) return ["blossom", "pine", "oak", "birch", "willow", "round"];
+  return TREE_KINDS_BY_FOLIAGE[yardFoliage(month)];
+}
+
+export function yardTreeKindForMonth(kind: YardTreeKind, month: YardMonth): YardTreeKind {
+  const kinds = yardTreeKindsForMonth(month);
+  if (kinds.includes(kind)) return kind;
+  const foliage = yardFoliage(month);
+  if (kind === "pine" || kind === "tall" || kind === "cypress") {
+    if (foliage === "snow" || foliage === "thaw") return "snowPine";
+    return kind === "cypress" ? "cypress" : "pine";
+  }
+  if (foliage === "blossom" && (kind === "blossom" || kind === "round" || kind === "oak")) return "blossom";
+  if ((foliage === "turn" || foliage === "autumn" || foliage === "bare") && kind === "autumn") return kinds.includes("autumn") ? "autumn" : "bare";
+  if (foliage === "snow" || foliage === "thaw" || foliage === "bud" || foliage === "bare") return "bare";
+  if (foliage === "autumn" || foliage === "turn") return "autumn";
+  return kinds[0] ?? "oak";
+}
+
+export function yardTreeLook(kind: YardTreeKind, month: YardMonth) {
+  const resolved = yardTreeKindForMonth(kind, month);
+  const tree = YARD_TREES[resolved];
+  const foliage = yardFoliage(month);
+  const tint =
+    foliage === "dry" && resolved !== "pine" && resolved !== "cypress"
+      ? "#f0e2a8"
+      : foliage === "turn" && (resolved === "oak" || resolved === "round")
+        ? "#e7d08a"
+        : "#ffffff";
+  return { ...tree, kind: resolved, tint };
+}
+
+export function yardBushSrc(month: YardMonth) {
+  const foliage = yardFoliage(month);
+  if (foliage === "snow" || foliage === "thaw") return YARD_MAPS.bushSnow;
+  if (foliage === "bud" || foliage === "bare" || foliage === "autumn") return YARD_MAPS.bushBare;
+  return YARD_MAPS.bush;
+}
+
+export function yardBushTint(month: YardMonth) {
+  const foliage = yardFoliage(month);
+  if (foliage === "dry") return "#efe0a4";
+  if (foliage === "turn") return "#e4d39a";
+  return "#ffffff";
+}
+
+export function yardTreeShadow(month: YardMonth) {
+  const foliage = yardFoliage(month);
+  return foliage === "snow" || foliage === "thaw" ? "#5d6d78" : "#1F3B22";
+}
 
 export function preloadYardMaps(monthSrc = yardMonthMap()) {
   for (const src of Object.values(YARD_MAPS)) useTexture.preload(src);
   useTexture.preload(monthSrc);
-  useTexture.preload(YARD_SITE_MAP);
 }
 
 function prepGroundTexture(texture: Texture) {
@@ -331,12 +406,13 @@ export function useYardSprite(src: string) {
   }, [texture]);
 }
 
-function yardSpriteMaterial(src: string, map: Texture, cutout: boolean) {
-  const key = `${src}|${cutout ? 1 : 0}`;
+function yardSpriteMaterial(src: string, map: Texture, cutout: boolean, color = "#ffffff") {
+  const key = `${src}|${cutout ? 1 : 0}|${color}`;
   const cached = SPRITE_MATERIALS.get(key);
   if (cached) return cached;
   const material = new SpriteMaterial({
     map,
+    color,
     transparent: true,
     alphaTest: cutout ? 0.06 : 0,
     depthWrite: false,
@@ -356,6 +432,7 @@ export function YardSprite({
   flip = false,
   anchor = "center",
   cutout = true,
+  color = "#ffffff",
 }: {
   src: string;
   position: [number, number, number];
@@ -364,9 +441,10 @@ export function YardSprite({
   flip?: boolean;
   anchor?: "center" | "bottom";
   cutout?: boolean;
+  color?: string;
 }) {
   const map = useYardSprite(src);
-  const material = useMemo(() => yardSpriteMaterial(src, map, cutout), [cutout, map, src]);
+  const material = useMemo(() => yardSpriteMaterial(src, map, cutout, color), [color, cutout, map, src]);
   return (
     <sprite
       position={position}

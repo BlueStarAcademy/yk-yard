@@ -102,7 +102,7 @@ export const JOBS = {
     rewards: cost(1, 0, 0),
     materialLabel: "흙",
     mode: "scoop",
-    hint: "흙 담기를 누른 시간으로 한 삽의 무게를 정합니다. 스테이지마다 정해진 삽 수의 합계를 1,000kg에 가깝게 맞추세요.",
+    hint: "화면을 꾹 누르고 타이밍에 맞춰 손을 떼세요. 스테이지마다 정해진 삽 수의 합계를 1,000kg에 가깝게 맞추면 흙을 더 많이 모읍니다.",
     minClearMs: 2500,
   },
   "roll-grade": {
@@ -772,6 +772,13 @@ export function jobRewardBounds(
   const timeBonus = Math.max(0, 8 - Math.floor(fastestMs / 10000));
   const skillBonus = Math.max(jobLoadCap(jobId), 1) * 2;
   const mul = jobLevelRewardMul(level);
+  if (job.mode === "scoop") {
+    const maxReward = Math.max(1, Math.round((base + timeBonus) * mul));
+    return {
+      min: jobRewardAmounts(jobId, 0),
+      max: jobRewardAmounts(jobId, maxReward),
+    };
+  }
   const minReward = Math.max(1, Math.round(base * mul));
   const maxReward = Math.max(minReward, Math.round((base + timeBonus + skillBonus) * mul));
   return {

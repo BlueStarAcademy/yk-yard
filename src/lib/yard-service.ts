@@ -78,8 +78,10 @@ import {
 } from "./balance";
 import {
   JOB_STAGE_MAX,
+  jobStageCap,
   jobStageCleared,
   jobStageOf,
+  scoopStageSpec,
   JOB_UNLOCK_STAGE,
   jobChainOpen,
   jobStageUnlocked,
@@ -87,6 +89,7 @@ import {
   previousUnlockJob,
   resolvedClearedStage,
 } from "./job-stages";
+import { scoopDirtFactor } from "@/src/game/play/scoop";
 import { buildDefenseMachine } from "./defense";
 import { BRAND_LINEUP } from "./company";
 import {
@@ -149,7 +152,18 @@ import {
   type CollectKind,
   type Cost,
 } from "./materials";
-import { TRADE_FEE_RATE, TRADE_OFFERS, isTradeSide, tradeFeePercent, tradeOffer, type TradeSide } from "./trade";
+import {
+  TRADE_FEE_RATE,
+  TRADE_OFFERS,
+  isTradeSide,
+  maxBuyAmount,
+  minSellAmount,
+  parseTradeAmount,
+  tradeFeePercent,
+  tradeGold,
+  tradeOffer,
+  type TradeSide,
+} from "./trade";
 import {
   nextTruckOrderPatch,
   settleTruck,
@@ -1184,6 +1198,8 @@ export async function getYardState(userId: string) {
     const xpNeed = jobXpNeed(level);
     const xp = level >= JOB_LEVEL_MAX ? 0 : Math.max(0, xpByJob.get(id) ?? 0);
     const cleared = (bestByJob.get(id) ?? 0) > 0;
+    const stageCap = jobStageCap(yard.officeLevel);
+    const clearedStage = resolvedClearedStage(clearedStageByJob.get(id) ?? 0, cleared);
     const bounds = jobRewardBounds(id, jobStats.rewardBase, jobStats.loadSize, level);
     const nextBounds =
       level < JOB_LEVEL_MAX ? jobRewardBounds(id, jobStats.rewardBase, jobStats.loadSize, level + 1) : bounds;
@@ -1205,9 +1221,10 @@ export async function getYardState(userId: string) {
       rewardMul: jobLevelRewardMul(level),
       nextRewardMul: level < JOB_LEVEL_MAX ? jobLevelRewardMul(level + 1) : jobLevelRewardMul(level),
       cleared,
-      clearedStage: resolvedClearedStage(clearedStageByJob.get(id) ?? 0, cleared),
+      clearedStage,
       stageMax: JOB_STAGE_MAX,
-      nextStage: nextJobStage(resolvedClearedStage(clearedStageByJob.get(id) ?? 0, cleared)),
+      stageCap,
+      nextStage: nextJobStage(clearedStage, stageCap),
       lockLabel: open
         ? ""
         : !regionOpen
@@ -1514,17 +1531,21 @@ export async function getYardState(userId: string) {
           (offer.unlock === "hangar" && unlockedRegions.includes("hangar")));
       const held = stock[offer.material];
       const room = Math.max(0, caps[offer.material] - held);
+      const maxSell = held;
+      const maxBuy = maxBuyAmount(offer, yard.gold, room);
       return {
         material: offer.material,
         name: offer.name,
-        amount: offer.amount,
-        baseGold: offer.baseGold,
-        sellGold: offer.sellGold,
-        buyGold: offer.buyGold,
+        unitWorth: offer.unitWorth,
+        sellGold: tradeGold("sell", offer, 10),
+        buyGold: tradeGold("buy", offer, 1),
         open,
         held,
-        canSell: open && held >= offer.amount,
-        canBuy: open && yard.gold >= offer.buyGold && Math.max(0, caps[offer.material] - held) >= offer.amount,
+        room,
+        maxSell,
+        maxBuy,
+        canSell: open && tradeGold("sell", offer, maxSell) >= 1 && maxSell >= minSellAmount(offer),
+        canBuy: open && maxBuy >= 1,
         lockHint: !yard.exchangeBuilt
           ? "교환소를 지으면 거래할 수 있습니다"
           : offer.unlock === "workshop"
@@ -2070,7 +2091,11 @@ export async function startJob(userId: string, jobId: string, stage = 1) {
   const best = bests.find((row) => row.jobId === jobId) ?? null;
   const clearedStage = resolvedClearedStage(progress?.clearedStage ?? 0, Boolean(best && best.bestMs > 0));
   const playStage = jobStageOf(stage);
-  if (!jobStageUnlocked(playStage, clearedStage)) {
+  const stageCap = jobStageCap(yard.officeLevel);
+  if (playStage > stageCap) {
+    throw new Error(`사무소 Lv.${playStage}이 필요합니다.`);
+  }
+  if (!jobStageUnlocked(playStage, clearedStage, stageCap)) {
     throw new Error("이전 스테이지를 먼저 클리어하세요.");
   }
   const now = new Date();
@@ -2143,12 +2168,19 @@ export async function finishJob(
   const safeLoads = Math.max(0, Math.min(loadCap, Math.floor(loads)));
   const rawMs = Math.max(0, Math.floor(clearedMs));
   const safeMs = Math.max(1000, Math.min(180000, rawMs));
-  const safePerfects = Math.max(0, Math.min(Math.max(safeLoads, 1), Math.floor(perfects)));
+  const stage = jobStageOf(run.stage ?? 1);
+  const scoopKg =
+    job.mode === "scoop"
+      ? Math.max(0, Math.min(scoopStageSpec(stage).count * 500, Math.floor(perfects)))
+      : 0;
+  const safePerfects =
+    job.mode === "scoop"
+      ? scoopKg
+      : Math.max(0, Math.min(Math.max(safeLoads, 1), Math.floor(perfects)));
   const safeGoods = Math.max(0, Math.floor(goods));
   const tooFast = rawMs < job.minClearMs;
   const finishedRound =
     job.mode === "scoop" ? safeLoads >= 1 || rawMs >= 29000 : rawMs >= job.minClearMs;
-  const stage = jobStageOf(run.stage ?? 1);
   const stageClear =
     finishedRound &&
     !tooFast &&
@@ -2156,11 +2188,11 @@ export async function finishJob(
       run.jobId as JobId,
       stage,
       safeLoads,
-      Math.max(0, Math.floor(perfects)),
+      job.mode === "scoop" ? scoopKg : Math.max(0, Math.floor(perfects)),
       successes ?? safeLoads,
     );
   const success = stageClear;
-  const skillBonus = safePerfects * 2 + safeGoods;
+  const skillBonus = job.mode === "scoop" ? 0 : safePerfects * 2 + safeGoods;
   const progress = await prisma.jobProgress.findUnique({
     where: { yardId_jobId: { yardId: yard.id, jobId: run.jobId } },
   });
@@ -2176,12 +2208,19 @@ export async function finishJob(
   const xpBonus = Math.max(0, Math.round(xpBase * xpBonusPct));
   const xpGained = xpBase + xpBonus;
   const nextProgress = applyJobXp(jobLevel, jobXp, xpGained);
-  const reward = success
-    ? Math.round(
-        (power.rewardBase * power.loadSize + Math.max(0, 8 - Math.floor(safeMs / 10000)) + skillBonus) *
-          jobLevelRewardMul(jobLevel),
-      )
-    : Math.max(4, Math.floor((power.rewardBase * power.loadSize) / 3));
+  const timeBonus = Math.max(0, 8 - Math.floor(safeMs / 10000));
+  const reward =
+    job.mode === "scoop"
+      ? Math.round(
+          (power.rewardBase * power.loadSize + timeBonus) *
+            jobLevelRewardMul(jobLevel) *
+            scoopDirtFactor(scoopKg),
+        )
+      : success
+        ? Math.round(
+            (power.rewardBase * power.loadSize + timeBonus + skillBonus) * jobLevelRewardMul(jobLevel),
+          )
+        : Math.max(4, Math.floor((power.rewardBase * power.loadSize) / 3));
   const wanted = jobRewardAmounts(run.jobId, reward);
   const gearBonus = bonusFromCollection(await loadGear(yard.id));
   const caps = materialWarehouseCaps({
@@ -2197,6 +2236,18 @@ export async function finishJob(
   const gravel = addCapped(yard.gravel, wanted.gravel, caps.gravel);
   const steel = addCapped(yard.steel, wanted.steel, caps.steel);
   const added = cost(dirt.added, gravel.added, steel.added);
+  const coreReward =
+    job.mode === "scoop"
+      ? Math.round(power.rewardBase * power.loadSize * scoopDirtFactor(scoopKg))
+      : success
+        ? Math.round(power.rewardBase * power.loadSize)
+        : reward;
+  const coreWanted = jobRewardAmounts(run.jobId, Math.max(0, coreReward));
+  const rewardBonus = cost(
+    Math.max(0, added.dirt - Math.min(added.dirt, coreWanted.dirt)),
+    Math.max(0, added.gravel - Math.min(added.gravel, coreWanted.gravel)),
+    Math.max(0, added.steel - Math.min(added.steel, coreWanted.steel)),
+  );
 
   await prisma.$transaction(async (tx) => {
     await tx.jobRun.update({
@@ -2259,6 +2310,7 @@ export async function finishJob(
     success,
     reward: added.dirt + added.gravel + added.steel,
     rewards: added,
+    rewardBonus,
     rewardLabel: formatCost(added),
     capped:
       yard.materials + wanted.dirt > caps.dirt ||
@@ -2367,12 +2419,16 @@ export async function tradeMaterial(
   userId: string,
   sideRaw: string,
   materialRaw: string,
+  amountRaw: unknown,
 ) {
   if (!isTradeSide(sideRaw)) throw new Error("판매 또는 구매를 선택하세요.");
   if (!isMaterialId(materialRaw)) throw new Error("거래할 수 없는 재료입니다.");
+  const amount = parseTradeAmount(amountRaw);
+  if (!amount) throw new Error("거래 수량을 선택하세요.");
   const side: TradeSide = sideRaw;
   const offer = tradeOffer(materialRaw);
   if (!offer) throw new Error("거래할 수 없는 재료입니다.");
+  const goldAmount = tradeGold(side, offer, amount);
   const yard = await ensureYard(userId);
   if (!yard.exchangeBuilt) throw new Error("교환소를 지은 뒤 거래할 수 있습니다.");
   const unlocked = unlockedList(yard);
@@ -2399,19 +2455,21 @@ export async function tradeMaterial(
   );
 
   if (side === "sell") {
-    if (held < offer.amount) throw new Error(`${offer.name}이 부족합니다.`);
+    if (held < amount) throw new Error(`${offer.name}이 부족합니다.`);
+    if (goldAmount < 1) throw new Error("판매 수량이 너무 적어 골드가 나오지 않습니다.");
     await prisma.yard.update({
       where: { id: yard.id },
       data: {
-        [field]: held - offer.amount,
-        gold: yard.gold + offer.sellGold,
+        [field]: held - amount,
+        gold: yard.gold + goldAmount,
       },
     });
     return getYardState(userId);
   }
 
-  if (yard.gold < offer.buyGold) throw new Error("골드가 부족합니다.");
-  if (held + offer.amount > cap) {
+  if (goldAmount < 1) throw new Error("구매 수량을 선택하세요.");
+  if (yard.gold < goldAmount) throw new Error("골드가 부족합니다.");
+  if (held + amount > cap) {
     throw new Error(
       offer.material === "gravel"
         ? "골재 창고가 가득 찼습니다."
@@ -2423,8 +2481,8 @@ export async function tradeMaterial(
   await prisma.yard.update({
     where: { id: yard.id },
     data: {
-      [field]: held + offer.amount,
-      gold: yard.gold - offer.buyGold,
+      [field]: held + amount,
+      gold: yard.gold - goldAmount,
     },
   });
   return getYardState(userId);

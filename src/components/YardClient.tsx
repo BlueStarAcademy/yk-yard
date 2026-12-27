@@ -15,6 +15,7 @@ import type { CameraCue } from "@/src/game/yard/YardCamera";
 import type { SelectTarget } from "@/src/game/yard/YardCanvas";
 import Image from "next/image";
 import { BrandLogo } from "./BrandLogo";
+import { ExchangeTradeCard } from "./ExchangeTradeCard";
 import { ProfileAvatar } from "./ProfileAvatar";
 import { RankingBoard } from "./RankingBoard";
 import { DefenseDifficultyModal } from "./DefenseDifficultyModal";
@@ -275,12 +276,14 @@ type YardState = {
   market: Array<{
     material: "dirt" | "gravel" | "steel";
     name: string;
-    amount: number;
-    baseGold: number;
+    unitWorth: number;
     sellGold: number;
     buyGold: number;
     open: boolean;
     held: number;
+    room: number;
+    maxSell: number;
+    maxBuy: number;
     canSell: boolean;
     canBuy: boolean;
     lockHint: string;
@@ -326,6 +329,7 @@ type YardState = {
     cleared: boolean;
     clearedStage: number;
     stageMax: number;
+    stageCap?: number;
     nextStage: number;
     nextRewardMin: Cost;
     nextRewardMax: Cost;
@@ -411,7 +415,7 @@ function regionPreviewSrc(region: RegionRow) {
   if (region.foundation === "goldPlant") return "/images/icons/gold.webp";
   if (region.foundation === "diamondPlant") return "/images/icons/diamond.webp";
   if (region.foundation) return buildPreviewSrc(region.foundation);
-  if (region.id === "outer") return "/images/play/truck.webp";
+  if (region.id === "outer") return "/images/play/truck.webp?v=dump4";
   return "/images/play/yard.webp";
 }
 
@@ -1200,7 +1204,7 @@ export function YardClient({
   }
 
   async function tradeMarket(side: "sell" | "buy", material: string, name: string, amount: number, gold: number) {
-    const data = await post("/api/yard/trade", { side, material });
+    const data = await post("/api/yard/trade", { side, material, amount });
     if (data) {
       applyState(data as YardState);
       showToast(side === "sell" ? `${name} ${amount}개를 팔아 골드 ${gold}` : `${name} ${amount}개를 골드 ${gold}에 샀습니다`);
@@ -1495,6 +1499,11 @@ export function YardClient({
                   ? `골드 ${state.truck.rewardGold} · 다이아 ${state.truck.rewardDiamonds}`
                   : `골드 ${state.truck.rewardGold}`
                 : "주문"
+          }
+          truckReward={
+            state.truck.open && !truckDeparting && state.truck.phase === "ready"
+              ? { gold: state.truck.rewardGold, diamonds: state.truck.rewardDiamonds }
+              : null
           }
           gravelFill={liveGravel / Math.max(1, state.gravelIdle.pileCap)}
           steelFill={liveSteel / Math.max(1, state.steelIdle.pileCap)}
@@ -1812,7 +1821,7 @@ export function YardClient({
             </header>
             <div className="yk-truck-load">
               <div className="yk-truck-art">
-                <img src="/images/play/truck.webp?v=dump1" alt="" />
+                <img src="/images/play/truck.webp?v=dump4" alt="" />
               </div>
               <div className="yk-truck-side">
                 {state.truck.phase === "order" ? (
@@ -1838,13 +1847,28 @@ export function YardClient({
                       })}
                   </div>
                 ) : (
-                  <p className="yk-truck-status">
-                    {state.truck.phase === "ready"
-                      ? "트럭이 보상을 가지고 돌아왔습니다"
-                      : `${state.truck.trip === "skip" ? "새 주문을 받으러 갔습니다" : "재료를 싣고 골드를 벌러 갔습니다"} · ${waitLabel(
-                          Math.max(0, state.truck.returnAt ? Date.parse(state.truck.returnAt) - now : state.truck.waitMs),
-                        )} 뒤 돌아옵니다`}
-                  </p>
+                  <>
+                    <p className="yk-truck-status">
+                      {state.truck.phase === "ready"
+                        ? "트럭이 보상을 가지고 돌아왔습니다"
+                        : state.truck.trip === "skip"
+                          ? "새 주문을 받으러 갔습니다."
+                          : "재료 배달을 나갔습니다."}
+                    </p>
+                    {state.truck.phase === "away" ? (
+                      <p className="yk-truck-return">
+                        <span>복귀까지</span>
+                        <strong>
+                          {waitLabel(
+                            Math.max(
+                              0,
+                              state.truck.returnAt ? Date.parse(state.truck.returnAt) - now : state.truck.waitMs,
+                            ),
+                          )}
+                        </strong>
+                      </p>
+                    ) : null}
+                  </>
                 )}
               </div>
             </div>
@@ -2368,8 +2392,7 @@ export function YardClient({
                         <em>{job.nextStage ?? 1}스테이지</em>
                       </span>
                       <span className="yk-job-card-meta">
-                        <span>클리어 {job.clearedStage ?? 0}/{job.stageMax ?? 30}</span>
-                        <span>{job.level >= job.maxLevel ? "XP 최대" : `XP ${job.xp}/${job.xpNeed}`}</span>
+                        <span>클리어 {job.clearedStage ?? 0}/{job.stageMax ?? 10}</span>
                         <JobRewardRange min={job.rewardMin} max={job.rewardMax} />
                       </span>
                       <span className="yk-job-dispatch">
@@ -2431,9 +2454,7 @@ export function YardClient({
                   <p className="yk-fleet-info-title">
                     {fleetFocus.brandKo} {fleetFocus.category}
                   </p>
-                  <p className="yk-fleet-info-meta">
-                    {fleetFocus.brandEn} · 장비 Lv.{fleetFocus.level}
-                  </p>
+                  <p className="yk-fleet-info-meta">장비 Lv.{fleetFocus.level}</p>
                   {fleetFocus.blurb ? <p className="yk-fleet-info-blurb">{fleetFocus.blurb}</p> : null}
                   <p className="yk-fleet-info-parts">
                     {fleetFocus.parts
@@ -2705,8 +2726,7 @@ export function YardClient({
               <div>
                 <h2 className="text-lg font-black">교환소</h2>
                 <p className="text-xs text-slate-700">
-                  자원과 골드를 바꿉니다. 거래마다 수수료 {state.exchange?.feePercent ?? 30}%가 붙어,
-                  같은 양을 팔고 다시 사면 골드가 줄어듭니다.
+                  막대를 끌어 수량을 고릅니다. 판매는 가치의 1/10만 받고, 구매는 가치의 10배를 냅니다.
                 </p>
               </div>
               <button className="text-sm font-black" type="button" onClick={() => setExchangeOpen(false)}>
@@ -2718,40 +2738,14 @@ export function YardClient({
             </p>
             <div className="yk-market-list mt-2">
               {(state.market ?? []).map((item) => (
-                <div key={item.material} className="yk-market-card">
-                  <p className="text-xs font-black">
-                    <IconCount id={item.material} value={item.held} label={`${item.name} 보유 ${item.held}`} />
-                  </p>
-                  <p className="mt-1 text-[11px] font-bold text-slate-600">
-                    기준 골드 {item.baseGold} · 판매 {item.sellGold} · 구매 {item.buyGold}
-                  </p>
-                  {item.open ? (
-                    <div className="mt-1 grid grid-cols-2 gap-1">
-                      <button
-                        type="button"
-                        className="yk-btn text-[11px]"
-                        disabled={!item.canSell}
-                        onClick={() =>
-                          void tradeMarket("sell", item.material, item.name, item.amount, item.sellGold)
-                        }
-                      >
-                        판매 {item.amount} · <GameIcon id="gold" size={14} /> {item.sellGold}
-                      </button>
-                      <button
-                        type="button"
-                        className="yk-btn text-[11px]"
-                        disabled={!item.canBuy}
-                        onClick={() =>
-                          void tradeMarket("buy", item.material, item.name, item.amount, item.buyGold)
-                        }
-                      >
-                        구매 {item.amount} · <GameIcon id="gold" size={14} /> {item.buyGold}
-                      </button>
-                    </div>
-                  ) : (
-                    <p className="mt-1 text-[11px] font-bold text-slate-600">{item.lockHint}</p>
-                  )}
-                </div>
+                <ExchangeTradeCard
+                  key={item.material}
+                  item={item}
+                  gold={state.yard.gold}
+                  onTrade={(side, material, name, amount, gold) => {
+                    void tradeMarket(side, material, name, amount, gold);
+                  }}
+                />
               ))}
             </div>
             {error ? <p className="mt-1 text-sm font-bold text-red-700">{error}</p> : null}
@@ -3234,9 +3228,7 @@ function MachineUpgradePanel({
           <h2>
             {machine.brandKo} {machine.category}
           </h2>
-          <p className="yk-upgrade-meta">
-            {machine.brandEn} · 장비 Lv.{machine.level}
-          </p>
+          <p className="yk-upgrade-meta">장비 Lv.{machine.level}</p>
           <div className="yk-upgrade-summary-head">
             <p className="yk-upgrade-summary-kicker">능력 요약</p>
             <span>{picked ? "선택 항목 미리보기" : "현재 능력"}</span>

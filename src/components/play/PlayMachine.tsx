@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 const ART = "v4";
 
 const FLAT: Record<string, string> = {
-  truck: `/images/play/truck.webp?v=${ART}`,
+  truck: "/images/play/truck.webp?v=dump4",
   van: `/images/play/van.webp?v=${ART}`,
 };
 

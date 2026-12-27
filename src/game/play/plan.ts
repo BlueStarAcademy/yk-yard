@@ -7,11 +7,11 @@ export const PLAN_FARM = { w: 544, h: 966 } as const;
 
 export const PLAN_ART = {
   select: "/images/play/plan/jpg-0.webp",
-  scoopPlay: "/images/play/job-bg-load-dirt.webp?v=casual1",
+  scoopPlay: "/images/play/expo/play-bg.webp?v=clay2",
   scoopScreen: "/images/play/plan/jpg-1.webp",
   puzzlePlay: "/images/play/job-bg-stack-steel.webp?v=casual1",
   farmPlay: "/images/play/job-bg-crush-gravel.webp?v=casual1",
-  scoopMain: "/images/play/job-bg-load-dirt.webp?v=casual1",
+  scoopMain: "/images/play/expo/play-bg.webp?v=clay2",
   puzzleMain: "/images/play/job-bg-stack-steel.webp?v=casual1",
   farmMain: "/images/play/job-bg-crush-gravel.webp?v=casual1",
   brandField: "/images/play/job-bg-roll-grade.webp?v=casual1",
@@ -21,7 +21,7 @@ export const PLAN_ART = {
   haulField: "/images/play/job-bg-haul-rubble.webp?v=casual1",
   crushField: "/images/play/job-bg-crush-rock.webp?v=casual1",
   scoopExcavator: "/images/play/plan/scoop-excavator.webp",
-  scoopTruck: "/images/play/truck.webp?v=dump1",
+  scoopTruck: "/images/play/scoop-truck.webp?v=dump1",
   puzzleExcavator: "/images/play/plan/puzzle-excavator.webp",
   puzzleManitou: "/images/play/plan/puzzle-manitou.webp",
   puzzleVan: "/images/play/plan/puzzle-van.webp",

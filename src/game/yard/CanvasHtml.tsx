@@ -45,7 +45,19 @@ function OverlayLayer({ api }: { api: OverlayApi }) {
   const items = useSyncExternalStore(api.subscribe, api.getItems, () => EMPTY_ITEMS);
 
   return (
-    <div className="yk-canvas-overlay">
+    <div
+      className="yk-canvas-overlay"
+      ref={(el) => {
+        if (!el) return;
+        if (el.scrollLeft !== 0) el.scrollLeft = 0;
+        if (el.scrollTop !== 0) el.scrollTop = 0;
+      }}
+      onScroll={(event) => {
+        const el = event.currentTarget;
+        if (el.scrollLeft !== 0) el.scrollLeft = 0;
+        if (el.scrollTop !== 0) el.scrollTop = 0;
+      }}
+    >
       {Object.entries(items).map(([id, spec]) => (
         <div
           key={id}

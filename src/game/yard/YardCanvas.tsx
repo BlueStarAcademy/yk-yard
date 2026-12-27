@@ -95,6 +95,15 @@ function shownHarvest(amount: number, cap: number) {
   return Math.min(Math.max(0, Math.floor(amount)), Math.max(0, cap));
 }
 
+const HARVEST_ICON: Record<CollectKind, string> = {
+  dirt: "/images/ui/icon-dirt.webp",
+  gravel: "/images/ui/icon-gravel.webp",
+  steel: "/images/ui/icon-steel.webp",
+  salvage: "/images/ui/icon-part.webp",
+  gold: "/images/icons/gold.webp",
+  diamond: "/images/icons/diamond.webp",
+};
+
 function HarvestBadge({
   amount,
   cap,
@@ -132,21 +141,10 @@ function HarvestBadge({
     else if (gained !== preview) onHarvestPop(kind, gained);
   }
 
-  const icon =
-    kind === "gravel"
-      ? "/images/ui/icon-gravel.webp"
-      : kind === "steel"
-        ? "/images/ui/icon-steel.webp"
-        : kind === "salvage"
-          ? "/images/ui/icon-part.webp"
-          : kind === "gold"
-            ? "/images/icons/gold.webp"
-            : kind === "diamond"
-              ? "/images/icons/diamond.webp"
-              : "/images/ui/icon-dirt.webp";
+  const icon = HARVEST_ICON[kind] ?? "/images/ui/icon-dirt.webp";
 
   return (
-    <CanvasHtml position={[offsetX, height, offsetZ]} center>
+    <CanvasHtml position={[offsetX, height, offsetZ]} center pointerEvents="none">
       <div className="yk-harvest-anchor">
         {shown > 0 ? (
           <button
@@ -194,10 +192,12 @@ function HarvestBadge({
 function TruckCueButton({
   label,
   away,
+  reward,
   onSelect,
 }: {
   label: string;
   away: boolean;
+  reward?: { gold: number; diamonds: number } | null;
   onSelect: () => void;
 }) {
   const pressRef = useRef<{ id: number; x: number; y: number } | null>(null);
@@ -227,8 +227,25 @@ function TruckCueButton({
         if (event.detail === 0) onSelect();
       }}
     >
-      <img className="yk-harvest-icon" src="/images/ui/icon-truck.webp" alt="" width={28} height={28} />
-      <strong>{label}</strong>
+      {reward ? (
+        <span className="yk-truck-reward">
+          <span className="yk-truck-reward-item">
+            <img src="/images/icons/gold.webp" alt="" width={22} height={22} />
+            <strong>{reward.gold}</strong>
+          </span>
+          {reward.diamonds > 0 ? (
+            <span className="yk-truck-reward-item">
+              <img src="/images/icons/diamond.webp" alt="" width={22} height={22} />
+              <strong>{reward.diamonds}</strong>
+            </span>
+          ) : null}
+        </span>
+      ) : (
+        <>
+          <img className="yk-harvest-icon" src="/images/ui/icon-truck.webp" alt="" width={28} height={28} />
+          <strong>{label}</strong>
+        </>
+      )}
     </button>
   );
 }
@@ -640,6 +657,7 @@ export const YardCanvas = memo(function YardCanvas({
   truckDeparting = false,
   onTruckDeparted,
   truckCue = "",
+  truckReward = null,
   gravelFill = 0,
   steelFill = 0,
   salvageReady = false,
@@ -668,6 +686,7 @@ export const YardCanvas = memo(function YardCanvas({
   truckDeparting?: boolean;
   onTruckDeparted?: () => void;
   truckCue?: string;
+  truckReward?: { gold: number; diamonds: number } | null;
   gravelFill?: number;
   steelFill?: number;
   salvageReady?: boolean;
@@ -785,9 +804,9 @@ export const YardCanvas = memo(function YardCanvas({
             amount={harvest.dirt.amount}
             cap={harvest.dirt.cap}
             label="흙"
-            height={6.35}
+            height={2.55}
             offsetX={0}
-            offsetZ={0}
+            offsetZ={1.15}
             kind="dirt"
             pops={harvestPops.filter((pop) => pop.kind === "dirt")}
             onHarvest={onHarvest}
@@ -810,11 +829,12 @@ export const YardCanvas = memo(function YardCanvas({
             </group>
           )}
           {!worldUiHidden && truckCue ? (
-            <CanvasHtml position={[4.15, 4.7, 0.35]} center>
+            <CanvasHtml position={[4.15, 4.7, 0.35]} center pointerEvents="none">
               <div className="yk-harvest-anchor">
                 <TruckCueButton
                   label={truckCue}
                   away={truckAway}
+                  reward={truckReward}
                   onSelect={() => onSelect("truck")}
                 />
               </div>
@@ -912,7 +932,18 @@ export const YardCanvas = memo(function YardCanvas({
       ) : null}
       {yard.unlockedRegions.includes("outer") || yard.unlockedRegions.includes("diamondYard") ? (
         <>
-          <group position={[OUTER_DISPLAY.x, 0, OUTER_DISPLAY.z]}>
+          <group
+            position={[OUTER_DISPLAY.x, 0, OUTER_DISPLAY.z]}
+            onClick={(event) => {
+              event.stopPropagation();
+              if (draggedRef.current) return;
+              onSelect("hangar");
+            }}
+          >
+            <mesh position={[0, 1.15, 0]}>
+              <boxGeometry args={[3.35, 2.45, 2.85]} />
+              <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+            </mesh>
             <HangarBuilding level={Math.max(2, yard.hangarLevel)} />
           </group>
           <group
@@ -929,7 +960,7 @@ export const YardCanvas = memo(function YardCanvas({
                 amount={salvageReady ? harvest.salvage.amount : 0}
                 cap={harvest.salvage.cap}
                 label="부품"
-                height={3.15}
+                height={2.05}
                 offsetX={0}
                 offsetZ={0}
                 kind="salvage"

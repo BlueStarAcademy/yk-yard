@@ -23,6 +23,7 @@ import {
 import { PlanPause, PlanStage } from "./PlanChrome";
 import { PlayBoard } from "./PlayBoard";
 import { LuxHud } from "./PlayLux";
+import { PlayStageChip } from "./PlayStageChip";
 import { PLAY_RESULT_MS, PlayVerdict, usePlayBeat } from "./PlayVerdict";
 import { usePlayClock } from "./usePlayClock";
 import type { PlayDonePayload } from "@/src/game/play/result";
@@ -219,10 +220,10 @@ export function PuzzleGame({
       <LuxHud
         items={[
           { label: "남은 시간", value: `${Math.ceil(Math.max(0, spec.limitMs - elapsed) / 1000)}초` },
-          { label: "스테이지", value: `${stage}`, gold: true },
-          { label: "목적지", value: board.name },
+          { label: "목적지", value: "출구", gold: true },
         ]}
       />
+      <PlayStageChip stage={stage} />
       <PlayBoard mode="puzzle" />
       <div
         ref={boardEl}

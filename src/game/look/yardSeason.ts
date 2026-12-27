@@ -125,6 +125,34 @@ export function yardSeasonFromMonth(month: YardMonth): YardSeason {
   return "winter";
 }
 
+export type YardFoliage =
+  | "snow"
+  | "thaw"
+  | "bud"
+  | "blossom"
+  | "leaf"
+  | "dry"
+  | "turn"
+  | "autumn"
+  | "bare";
+
+/** 월별 배경의 나무·덤불 상태에 맞춘다. */
+export function yardFoliage(month: YardMonth): YardFoliage {
+  if (month === 12 || month === 1) return "snow";
+  if (month === 2) return "thaw";
+  if (month === 3) return "bud";
+  if (month === 4) return "blossom";
+  if (month >= 5 && month <= 7) return "leaf";
+  if (month === 8) return "dry";
+  if (month === 9) return "turn";
+  if (month === 10) return "autumn";
+  return "bare";
+}
+
+export function yardShowsFlowers(month: YardMonth) {
+  return month >= 4 && month <= 6;
+}
+
 export function yardSeasonNow(now = new Date()): YardSeason {
   return yardSeasonFromMonth(yardMonthNow(now));
 }

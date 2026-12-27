@@ -8,7 +8,16 @@ import {
   regionLockedSignLabel,
   type RegionId,
 } from "@/src/lib/layout";
-import { SeasonGroundMat, SiteGroundMat, YARD_TREE_KINDS, YARD_TREES, YardSprite, type YardTreeKind } from "../look/yardMaps";
+import {
+  SeasonGroundMat,
+  YardSprite,
+  yardTreeKindsForMonth,
+  yardTreeLook,
+  yardTreeShadow,
+  type YardTreeKind,
+} from "../look/yardMaps";
+import { useYardMonth } from "../look/yardMonthView";
+import { yardShowsFlowers } from "../look/yardSeason";
 import { PALETTE } from "../look/palette";
 import {
   Barrier,
@@ -22,22 +31,8 @@ import {
   Rock,
 } from "./Props";
 import { ToonMat } from "./ToonMat";
-import { YARD_SITE_WORLD } from "../look/yardSite";
+import { YardFence } from "./YardFence";
 import { YARD_RIM } from "./yardRimBounds";
-
-const YARD_CURB = 0.64;
-const YARD_CURB_EDGES = (() => {
-  const siteW = YARD_SITE_WORLD.maxX - YARD_SITE_WORLD.minX;
-  const siteD = YARD_SITE_WORLD.maxZ - YARD_SITE_WORLD.minZ;
-  const cx = (YARD_SITE_WORLD.minX + YARD_SITE_WORLD.maxX) / 2;
-  const cz = (YARD_SITE_WORLD.minZ + YARD_SITE_WORLD.maxZ) / 2;
-  return [
-    { x: cx, z: YARD_SITE_WORLD.maxZ - YARD_CURB / 2, w: siteW, d: YARD_CURB },
-    { x: cx, z: YARD_SITE_WORLD.minZ + YARD_CURB / 2, w: siteW, d: YARD_CURB },
-    { x: YARD_SITE_WORLD.maxX - YARD_CURB / 2, z: cz, w: YARD_CURB, d: siteD - YARD_CURB * 2 },
-    { x: YARD_SITE_WORLD.minX + YARD_CURB / 2, z: cz, w: YARD_CURB, d: siteD - YARD_CURB * 2 },
-  ];
-})();
 
 const TREE_SHADOW = new CircleGeometry(1, 12);
 
@@ -49,7 +44,11 @@ function hashRegion(id: string) {
   return hash >>> 0;
 }
 
-function regionTrees(region: RegionId, bounds: { minX: number; maxX: number; minZ: number; maxZ: number }) {
+function regionTrees(
+  region: RegionId,
+  bounds: { minX: number; maxX: number; minZ: number; maxZ: number },
+  kinds: YardTreeKind[],
+) {
   const seed = hashRegion(region);
   const w = bounds.maxX - bounds.minX;
   const d = bounds.maxZ - bounds.minZ;
@@ -63,8 +62,8 @@ function regionTrees(region: RegionId, bounds: { minX: number; maxX: number; min
     const ang = (i / count) * Math.PI * 2 + spin * 0.9 + (seed % 7) * 0.17;
     const x = Math.min(bounds.maxX - 1.55, Math.max(bounds.minX + 1.55, cx + Math.cos(ang) * w * (0.26 + reach * 0.12)));
     const z = Math.min(bounds.maxZ - 1.55, Math.max(bounds.minZ + 1.55, cz + Math.sin(ang) * d * (0.26 + reach * 0.12)));
-    const kind = YARD_TREE_KINDS[(seed + i * 5) % YARD_TREE_KINDS.length];
-    const tall = kind === "cypress" || kind === "pine" || kind === "birch" || kind === "tall";
+    const kind = kinds[(seed + i * 5) % kinds.length];
+    const tall = kind === "cypress" || kind === "pine" || kind === "birch" || kind === "tall" || kind === "snowPine" || kind === "snowCypress" || kind === "bare";
     trees.push({
       x,
       z,
@@ -89,7 +88,8 @@ function YardTree({
   flip?: boolean;
   kind?: YardTreeKind;
 }) {
-  const tree = YARD_TREES[kind];
+  const month = useYardMonth();
+  const tree = yardTreeLook(kind, month);
   return (
     <group>
       <mesh
@@ -99,7 +99,7 @@ function YardTree({
         geometry={TREE_SHADOW}
         raycast={() => null}
       >
-        <meshBasicMaterial color="#1F3B22" transparent opacity={0.28} depthWrite={false} />
+        <meshBasicMaterial color={yardTreeShadow(month)} transparent opacity={0.28} depthWrite={false} />
       </mesh>
       <YardSprite
         src={tree.src}
@@ -108,6 +108,7 @@ function YardTree({
         aspect={tree.aspect}
         flip={flip}
         anchor="bottom"
+        color={tree.tint}
       />
     </group>
   );
@@ -128,6 +129,7 @@ function GroundPatch({
   reveal: boolean;
   emphasize: boolean;
 }) {
+  const month = useYardMonth();
   const b = REGION_META[region].bounds;
   const cx = (b.minX + b.maxX) / 2;
   const cz = (b.minZ + b.maxZ) / 2;
@@ -137,7 +139,7 @@ function GroundPatch({
     <group scale={reveal ? 1.02 : 1}>
       {!unlocked ? (
         <>
-          {regionTrees(region, b).map((tree) => (
+          {regionTrees(region, b, yardTreeKindsForMonth(month)).map((tree) => (
             <YardTree
               key={`${region}-${tree.x.toFixed(2)}-${tree.z.toFixed(2)}`}
               x={tree.x}
@@ -192,9 +194,11 @@ export function YardWorld({
   revealRegion?: string | null;
   emphasizeRegion?: string | null;
 }) {
+  const month = useYardMonth();
   const lampsOn = officeLevel >= 2;
   const starter = REGION_META.starter.bounds;
   const signRegion = nextSignRegion(unlockedRegions);
+  const flowersOn = yardShowsFlowers(month);
   return (
     <group>
       <mesh
@@ -210,33 +214,7 @@ export function YardWorld({
         <planeGeometry args={[YARD_RIM.maxX - YARD_RIM.minX, YARD_RIM.maxZ - YARD_RIM.minZ]} />
         <SeasonGroundMat />
       </mesh>
-      <mesh
-        rotation={[-Math.PI / 2, 0, 0]}
-        position={[
-          (YARD_SITE_WORLD.minX + YARD_SITE_WORLD.maxX) / 2,
-          0.02,
-          (YARD_SITE_WORLD.minZ + YARD_SITE_WORLD.maxZ) / 2,
-        ]}
-        receiveShadow
-        raycast={() => null}
-      >
-        <planeGeometry
-          args={[YARD_SITE_WORLD.maxX - YARD_SITE_WORLD.minX, YARD_SITE_WORLD.maxZ - YARD_SITE_WORLD.minZ]}
-        />
-        <SiteGroundMat />
-      </mesh>
-      {YARD_CURB_EDGES.map((edge) => (
-        <mesh
-          key={`${edge.x}-${edge.z}`}
-          position={[edge.x, 0.04, edge.z]}
-          receiveShadow
-          castShadow
-          raycast={() => null}
-        >
-          <boxGeometry args={[edge.w, 0.062, edge.d]} />
-          <meshStandardMaterial color="#b39d84" roughness={0.68} metalness={0.06} />
-        </mesh>
-      ))}
+      <YardFence unlockedRegions={unlockedRegions} />
       {ACTIVE_REGION_IDS.map((id) => (
         <GroundPatch
           key={id}
@@ -298,12 +276,16 @@ export function YardWorld({
       <Rock position={[8.6, 0.1, -5.4]} rot={1.2} />
       <Rock position={[-5.4, 0.08, -7.4]} scale={0.8} rot={2.1} />
 
-      <Flower position={[-7.4, 0, -6.1]} />
-      <Flower position={[-7.1, 0, -6.35]} color="#FDE68A" />
-      <Flower position={[7.2, 0, 6.1]} color="#FB7185" />
-      <Flower position={[7.5, 0, 6.35]} />
-      <Flower position={[-8.1, 0, 6.8]} color="#F9A8D4" />
-      <Flower position={[8.2, 0, -6.6]} color="#FDE68A" />
+      {flowersOn ? (
+        <>
+          <Flower position={[-7.4, 0, -6.1]} />
+          <Flower position={[-7.1, 0, -6.35]} color="#FDE68A" />
+          <Flower position={[7.2, 0, 6.1]} color="#FB7185" />
+          <Flower position={[7.5, 0, 6.35]} />
+          <Flower position={[-8.1, 0, 6.8]} color="#F9A8D4" />
+          <Flower position={[8.2, 0, -6.6]} color="#FDE68A" />
+        </>
+      ) : null}
       <Bush position={[6.6, 0, -6.8]} scale={0.9} />
       <Bush position={[-7.2, 0, -4.2]} scale={0.85} />
       <Rock position={[6.9, 0.08, 6.9]} scale={0.7} rot={0.8} />

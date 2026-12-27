@@ -45,3 +45,8 @@ export function scoopLabel(totalKg: number) {
   if (diff > 0) return `초과 ${diff}kg`;
   return `${Math.abs(diff)}kg 부족`;
 }
+
+/** 1,000kg에 가까울수록 1에 가깝고, 200kg 이상 빗나가면 0. */
+export function scoopDirtFactor(totalKg: number) {
+  return scoopPoints(totalKg) / SCOOP_MAX_POINTS;
+}

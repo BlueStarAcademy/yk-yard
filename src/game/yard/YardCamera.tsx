@@ -29,12 +29,12 @@ const MONTH_TEXELS = 4096;
 /** 이 카메라에서 거리 1당 땅에 보이는 세로 길이. fov 50, ISO(0, 1.72, 0.92) 기준. */
 const GROUND_HEIGHT_PER_DISTANCE = 159.81 / 141.25;
 
-/** 배경이 원본보다 커지지 않는 가장 가까운 거리. */
-function paintMinDistance(bufferHeight: number, fov: number) {
+/** 배경이 화면 CSS 픽셀보다 커지지 않는 가장 가까운 거리. 고해상도 dpr은 확대 한도에 넣지 않는다. */
+function paintMinDistance(viewHeight: number, fov: number) {
   const span = YARD_MONTH_WORLD.span;
   const heightPerDistance =
     GROUND_HEIGHT_PER_DISTANCE * (Math.tan((fov * Math.PI) / 360) / Math.tan((50 * Math.PI) / 360));
-  const minWorldHeight = (Math.max(bufferHeight, 1) / 1.02) * (span / MONTH_TEXELS);
+  const minWorldHeight = (Math.max(viewHeight, 1) / 1.02) * (span / MONTH_TEXELS);
   return minWorldHeight / Math.max(heightPerDistance, 0.2);
 }
 
@@ -72,7 +72,7 @@ export function YardCamera({
   const hHalf = Math.atan(Math.tan(vHalf) * Math.max(aspect, 0.28));
   const fitDistance = (span * 0.5) / Math.max(Math.tan(hHalf), 0.08);
   const fov = ("fov" in camera ? camera.fov : 50) as number;
-  const sharpDistance = paintMinDistance(gl.domElement.height, fov);
+  const sharpDistance = paintMinDistance(size.height, fov);
   const nearDistance = Math.max(limits.minDistance, sharpDistance);
   const framedDistance = Math.min(
     limits.maxDistance,
@@ -139,7 +139,7 @@ export function YardCamera({
         paintMaxDistance(size.width / Math.max(size.height, 1)),
         Math.max(
           limits.minDistance,
-          paintMinDistance(gl.domElement.height, ("fov" in camera ? camera.fov : 50) as number),
+          paintMinDistance(size.height, ("fov" in camera ? camera.fov : 50) as number),
           desiredDist.current + event.deltaY * 0.018,
         ),
       );
@@ -176,7 +176,7 @@ export function YardCamera({
             paintMaxDistance(size.width / Math.max(size.height, 1)),
             Math.max(
               limits.minDistance,
-              paintMinDistance(gl.domElement.height, ("fov" in camera ? camera.fov : 50) as number),
+              paintMinDistance(size.height, ("fov" in camera ? camera.fov : 50) as number),
               desiredDist.current * (pinch.current / dist),
             ),
           );
@@ -217,7 +217,7 @@ export function YardCamera({
     if (!cinematic.current) {
       const floor = Math.max(
         limits.minDistance,
-        paintMinDistance(gl.domElement.height, ("fov" in camera ? camera.fov : 50) as number),
+        paintMinDistance(size.height, ("fov" in camera ? camera.fov : 50) as number),
       );
       desiredDist.current = Math.min(
         limits.maxDistance,

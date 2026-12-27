@@ -9,6 +9,7 @@ import { PlanPause, PlanStage } from "./PlanChrome";
 import { PlayBoard } from "./PlayBoard";
 import { PlayCastStage } from "./PlayCastStage";
 import { LuxDock, LuxHud } from "./PlayLux";
+import { PlayStageChip } from "./PlayStageChip";
 import { PLAY_RESULT_MS, PlayVerdict, usePlayBeat } from "./PlayVerdict";
 import { FarmGate, FarmHay, FarmRock } from "./PlayWorkBits";
 import { usePlayClock } from "./usePlayClock";
@@ -144,9 +145,9 @@ export function RunnerGame({
         items={[
           { label: "남은 시간", value: `${Math.ceil(Math.max(0, spec.limitMs - elapsed) / 1000)}초` },
           { label: "건초", value: `${hay}/${spec.need}`, gold: true },
-          { label: "스테이지", value: `${stage}` },
         ]}
       />
+      <PlayStageChip stage={stage} />
       <PlayBoard mode="runner" />
       {visible.map((item) => {
         const depth = Math.max(0, Math.min(1, (item.atMs - elapsed) / 2200));

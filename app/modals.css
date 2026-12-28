@@ -465,9 +465,12 @@ html body [data-modal="truck"] .yk-truck-actions {
 
 /* Missions, jobs, fleet, parts, shop, exchange */
 html body [data-modal="jobs"][data-modal],
-html body [data-modal="fleet"][data-modal],
-html body [data-modal="exchange"][data-modal] {
+html body [data-modal="fleet"][data-modal] {
   --m-height: 600px;
+}
+
+html body [data-modal="exchange"][data-modal] {
+  --m-height: 500px;
 }
 
 html body [data-modal="missions"][data-modal],
@@ -692,10 +695,25 @@ html body [data-modal="shop"] .yk-market-boxes > .yk-market-box {
   min-width: 0;
 }
 
+html body [data-modal="exchange"][data-modal] {
+  gap: 6px;
+  padding: 10px;
+  border: 2px solid #e0c27a;
+  background: linear-gradient(180deg, #fffdf8, #f6e7c4);
+  color: #3f2d12;
+  box-shadow: 0 8px 18px rgba(80, 52, 16, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+html body [data-modal="exchange"][data-modal] > .yk-modal-exchange-head,
 html body [data-modal="exchange"][data-modal] > .flex {
   height: auto;
+  min-height: 32px;
   padding-bottom: 6px;
   border-bottom: 1px solid rgba(184, 146, 62, 0.28);
+}
+
+html body [data-modal="exchange"] [data-modal-header] {
+  min-height: 32px;
 }
 
 html body [data-modal="exchange"][data-modal] > .yk-exchange-shop {

@@ -45,19 +45,19 @@ function MaterialTile({
   item,
   selected,
   disabled,
-  caption,
+  stock,
   amount,
   max,
-  step,
+  compact,
   onPick,
 }: {
   item: ExchangeMarketItem;
   selected: boolean;
   disabled?: boolean;
-  caption: string;
+  stock: number;
   amount?: number;
   max?: number;
-  step?: number;
+  compact?: boolean;
   onPick: () => void;
 }) {
   const locked = !item.open;
@@ -65,24 +65,42 @@ function MaterialTile({
   return (
     <button
       type="button"
-      className={`${styles.tile}${selected ? ` ${styles.tileOn}` : ""}${locked ? ` ${styles.tileLocked}` : ""}${
-        disabled && !locked ? ` ${styles.tileOff}` : ""
-      }`}
+      className={`${styles.tile}${compact ? ` ${styles.tileCompact}` : ""}${selected ? ` ${styles.tileOn}` : ""}${
+        locked ? ` ${styles.tileLocked}` : ""
+      }${disabled && !locked ? ` ${styles.tileOff}` : ""}`}
       disabled={disabled && !locked}
       aria-pressed={selected}
-      aria-label={`${item.name} ${locked ? "잠김" : caption}`}
+      aria-label={`${item.name}${locked ? " 잠김" : ""} ${stock}`}
       onClick={onPick}
     >
       {locked ? <span className={styles.lock}>잠김</span> : null}
       {selected && (amount ?? 0) > 0 ? <span className={styles.badge}>{amount}</span> : null}
-      <GameIcon id={item.material} size={40} label={item.name} />
-      <span className={styles.tileName}>{item.name}</span>
-      <span className={styles.tileMeta}>{locked ? item.lockHint : caption}</span>
+      <span className={styles.tileIcon}>
+        <GameIcon id={item.material} size={compact ? 22 : 30} label={item.name} />
+      </span>
+      <span className={styles.tileStock}>{locked ? "—" : stock}</span>
       <span className={styles.tileTrack} aria-hidden="true">
         <span className={styles.tileFill} style={{ width: `${ratio * 100}%` }} />
       </span>
-      {selected && !locked && step ? <span className={styles.tileStep}>누를 때마다 +{step}</span> : null}
     </button>
+  );
+}
+
+function DealSlot({
+  icon,
+  name,
+  amount,
+}: {
+  icon?: string;
+  name?: string;
+  amount?: number | null;
+}) {
+  const empty = !icon;
+  return (
+    <div className={`${styles.dealSlot}${empty ? ` ${styles.dealSlotEmpty}` : ""}`}>
+      {icon ? <GameIcon id={icon} size={24} label={name} /> : <span className={styles.dealGhost} />}
+      <strong className={styles.dealAmount}>{empty || amount == null ? "—" : amount}</strong>
+    </div>
   );
 }
 
@@ -134,7 +152,6 @@ function AmountGauge({
   return (
     <div className={styles.gaugeCard}>
       <div className={styles.gaugeHead}>
-        <span>{label}</span>
         <strong>
           {value} / {max}
         </strong>
@@ -195,6 +212,15 @@ function AmountGauge({
         </button>
         <button
           type="button"
+          className={styles.stepBtn}
+          disabled={off || value >= max}
+          aria-label="수량 10 늘리기"
+          onClick={() => onChange(clampAmount(value + 10, max))}
+        >
+          +10
+        </button>
+        <button
+          type="button"
           className={styles.maxBtn}
           disabled={off || value >= max}
           onClick={() => onChange(max)}
@@ -225,6 +251,7 @@ export function ExchangeShop({
   const [buyAmount, setBuyAmount] = useState(0);
   const [sellAmount, setSellAmount] = useState(0);
   const [giveAmount, setGiveAmount] = useState(0);
+  const bodyRef = useRef<HTMLDivElement>(null);
 
   const buyItem = items.find((item) => item.material === buyMaterial) ?? null;
   const sellItem = items.find((item) => item.material === sellMaterial) ?? null;
@@ -245,9 +272,6 @@ export function ExchangeShop({
   const buyQty = clampAmount(buyAmount, buyMax);
   const sellQty = clampAmount(sellAmount, sellMax);
   const giveQty = clampAmount(giveAmount, giveMax);
-  const buyStep = fillStep(buyMax);
-  const sellStep = fillStep(sellMax);
-  const giveStep = fillStep(giveMax);
 
   const buyGold = buyOffer ? tradeGold("buy", buyOffer, buyQty) : 0;
   const sellGold = sellOffer ? tradeGold("sell", sellOffer, sellQty) : 0;
@@ -283,6 +307,9 @@ export function ExchangeShop({
   useEffect(() => {
     setGiveAmount((current) => clampAmount(current, giveMax));
   }, [giveMax]);
+  useEffect(() => {
+    bodyRef.current?.scrollTo(0, 0);
+  }, [tab]);
 
   function pickBuy(item: ExchangeMarketItem) {
     if (!item.open || !item.canBuy) {
@@ -361,10 +388,8 @@ export function ExchangeShop({
   return (
     <div className={`yk-exchange-shop ${styles.shop}`}>
       <div className={styles.wallet}>
-        <span>보유 골드</span>
-        <strong>
-          <GameIcon id="gold" size={16} /> {gold.toLocaleString("ko-KR")}
-        </strong>
+        <GameIcon id="gold" size={14} />
+        <strong>{gold.toLocaleString("ko-KR")}</strong>
       </div>
       <div className={styles.tabs} role="tablist" aria-label="교환소 거래 종류">
         {(
@@ -387,115 +412,45 @@ export function ExchangeShop({
         ))}
       </div>
 
-      <div data-modal-scroll className={styles.body}>
+      <div
+        ref={bodyRef}
+        data-modal-scroll
+        className={`${styles.body}${tab === "exchange" ? ` ${styles.bodyExchange}` : ""}`}
+      >
         {tab === "buy" ? (
-          <>
-            <p className={styles.hint}>재료를 누르면 게이지가 찹니다. 게이지를 밀어 수량을 맞춘 뒤 구매하세요.</p>
-            <div className={styles.grid}>
-              {items.map((item) => (
-                <MaterialTile
-                  key={item.material}
-                  item={item}
-                  selected={buyMaterial === item.material}
-                  caption={`여유 ${item.room}`}
-                  amount={buyMaterial === item.material ? buyQty : 0}
-                  max={item.maxBuy}
-                  step={buyMaterial === item.material ? buyStep : undefined}
-                  onPick={() => pickBuy(item)}
-                />
-              ))}
-            </div>
-            <AmountGauge
-              label={buyItem ? `${buyItem.name} 구매` : "구매 수량"}
-              value={buyQty}
-              max={buyMax}
-              disabled={!buyItem?.canBuy}
-              onChange={setBuyAmount}
-            />
-            <div className={styles.summary}>
-              {buyItem && buyQty > 0 ? (
-                <>
-                  <span className={styles.summarySide}>
-                    <GameIcon id="gold" size={22} />
-                    <b>{buyGold}</b>
-                  </span>
-                  <span className={styles.arrow}>→</span>
-                  <span className={styles.summarySide}>
-                    <GameIcon id={buyItem.material} size={22} label={buyItem.name} />
-                    <b>
-                      {buyItem.name} {buyQty}
-                    </b>
-                  </span>
-                </>
-              ) : (
-                <span className={styles.summaryEmpty}>구매할 재료를 고르세요.</span>
-              )}
-            </div>
-            {buyItem && !buyItem.open ? <p className={styles.note}>{buyItem.lockHint}</p> : null}
-            {buyItem?.open && !buyItem.canBuy ? (
-              <p className={styles.note}>골드가 부족하거나 창고에 빈칸이 없습니다.</p>
-            ) : null}
-          </>
+          <div className={styles.grid}>
+            {items.map((item) => (
+              <MaterialTile
+                key={item.material}
+                item={item}
+                selected={buyMaterial === item.material}
+                stock={item.room}
+                amount={buyMaterial === item.material ? buyQty : 0}
+                max={item.maxBuy}
+                onPick={() => pickBuy(item)}
+              />
+            ))}
+          </div>
         ) : null}
 
         {tab === "sell" ? (
-          <>
-            <p className={styles.hint}>재료를 누르면 팔 수 있는 최소 수량부터 게이지가 찹니다.</p>
-            <div className={styles.grid}>
-              {items.map((item) => (
-                <MaterialTile
-                  key={item.material}
-                  item={item}
-                  selected={sellMaterial === item.material}
-                  caption={`보유 ${item.held}`}
-                  amount={sellMaterial === item.material ? sellQty : 0}
-                  max={item.maxSell}
-                  step={sellMaterial === item.material ? sellStep : undefined}
-                  onPick={() => pickSell(item)}
-                />
-              ))}
-            </div>
-            <AmountGauge
-              label={sellItem ? `${sellItem.name} 판매` : "판매 수량"}
-              value={sellQty}
-              max={sellMax}
-              disabled={!sellItem?.canSell}
-              onChange={setSellAmount}
-            />
-            <div className={styles.summary}>
-              {sellItem && sellQty > 0 ? (
-                <>
-                  <span className={styles.summarySide}>
-                    <GameIcon id={sellItem.material} size={22} label={sellItem.name} />
-                    <b>
-                      {sellItem.name} {sellQty}
-                    </b>
-                  </span>
-                  <span className={styles.arrow}>→</span>
-                  <span className={styles.summarySide}>
-                    <GameIcon id="gold" size={22} />
-                    <b>{sellGold}</b>
-                  </span>
-                </>
-              ) : (
-                <span className={styles.summaryEmpty}>판매할 재료를 고르세요.</span>
-              )}
-            </div>
-            {sellItem && !sellItem.open ? <p className={styles.note}>{sellItem.lockHint}</p> : null}
-            {sellItem?.open && sellQty > 0 && sellQty < sellMin ? (
-              <p className={styles.note}>
-                {sellItem.name}은 {sellMin}개부터 골드 1 이상으로 팔 수 있습니다.
-              </p>
-            ) : null}
-            {sellItem?.open && !sellItem.canSell ? (
-              <p className={styles.note}>팔 수 있는 수량이 부족합니다.</p>
-            ) : null}
-          </>
+          <div className={styles.grid}>
+            {items.map((item) => (
+              <MaterialTile
+                key={item.material}
+                item={item}
+                selected={sellMaterial === item.material}
+                stock={item.held}
+                amount={sellMaterial === item.material ? sellQty : 0}
+                max={item.maxSell}
+                onPick={() => pickSell(item)}
+              />
+            ))}
+          </div>
         ) : null}
 
         {tab === "exchange" ? (
-          <>
-            <p className={styles.hint}>줄 재료를 눌러 게이지를 채우고, 받을 재료를 고른 뒤 교환하세요.</p>
+          <div className={styles.exchangeBoard}>
             <p className={styles.sectionLabel}>줄 재료</p>
             <div className={styles.grid}>
               {items.map((item) => (
@@ -503,10 +458,10 @@ export function ExchangeShop({
                   key={`give-${item.material}`}
                   item={item}
                   selected={giveMaterial === item.material}
-                  caption={`보유 ${item.held}`}
+                  compact
+                  stock={item.held}
                   amount={giveMaterial === item.material ? giveQty : 0}
                   max={giveMax || item.held}
-                  step={giveMaterial === item.material ? giveStep : undefined}
                   onPick={() => pickGive(item)}
                 />
               ))}
@@ -519,55 +474,85 @@ export function ExchangeShop({
                   item={item}
                   selected={receiveMaterial === item.material}
                   disabled={item.material === giveMaterial}
-                  caption={`여유 ${item.room}`}
+                  compact
+                  stock={item.room}
                   amount={receiveMaterial === item.material ? receiveAmount : 0}
                   max={Math.max(item.room, receiveAmount, 1)}
                   onPick={() => pickReceive(item)}
                 />
               ))}
             </div>
-            <AmountGauge
-              label={giveItem ? `${giveItem.name} 지급` : "지급 수량"}
-              value={giveQty}
-              max={giveMax}
-              disabled={!giveItem?.open || (Boolean(receiveItem) && exchangeMax <= 0)}
-              onChange={setGiveAmount}
+          </div>
+        ) : null}
+      </div>
+
+      <div className={styles.deal}>
+        {tab === "buy" ? (
+          <>
+            <DealSlot icon="gold" name="골드" amount={buyItem && buyQty > 0 ? buyGold : null} />
+            <span className={styles.arrow}>→</span>
+            <DealSlot
+              icon={buyItem?.open ? buyItem.material : undefined}
+              name={buyItem?.open ? buyItem.name : undefined}
+              amount={buyItem?.open && buyQty > 0 ? buyQty : null}
             />
-            <div className={styles.summary}>
-              {giveItem && receiveItem && giveQty > 0 ? (
-                <>
-                  <span className={styles.summarySide}>
-                    <GameIcon id={giveItem.material} size={22} label={giveItem.name} />
-                    <b>
-                      {giveItem.name} {giveQty}
-                    </b>
-                  </span>
-                  <span className={styles.arrow}>→</span>
-                  <span className={styles.summarySide}>
-                    <GameIcon id={receiveItem.material} size={22} label={receiveItem.name} />
-                    <b>
-                      {receiveItem.name} {receiveAmount}
-                    </b>
-                  </span>
-                </>
-              ) : (
-                <span className={styles.summaryEmpty}>줄 재료와 받을 재료를 고르세요.</span>
-              )}
-            </div>
-            {giveItem && receiveItem && exchangeMin > 0 ? (
-              <p className={styles.note}>
-                {receiveItem.name} 1개에는 {giveItem.name} {exchangeMin}개가 필요합니다. 남는 가치는 돌려주지
-                않습니다.
-              </p>
-            ) : null}
-            {giveItem && !giveItem.open ? <p className={styles.note}>{giveItem.lockHint}</p> : null}
-            {receiveItem && !receiveItem.open ? <p className={styles.note}>{receiveItem.lockHint}</p> : null}
-            {giveItem?.open && receiveItem?.open && exchangeMax <= 0 ? (
-              <p className={styles.note}>보유량이 부족하거나 받을 창고에 빈칸이 없습니다.</p>
-            ) : null}
+          </>
+        ) : null}
+        {tab === "sell" ? (
+          <>
+            <DealSlot
+              icon={sellItem?.open ? sellItem.material : undefined}
+              name={sellItem?.open ? sellItem.name : undefined}
+              amount={sellItem?.open && sellQty > 0 ? sellQty : null}
+            />
+            <span className={styles.arrow}>→</span>
+            <DealSlot icon="gold" name="골드" amount={sellItem && sellQty > 0 ? sellGold : null} />
+          </>
+        ) : null}
+        {tab === "exchange" ? (
+          <>
+            <DealSlot
+              icon={giveItem?.open ? giveItem.material : undefined}
+              name={giveItem?.open ? giveItem.name : undefined}
+              amount={giveItem?.open && giveQty > 0 ? giveQty : null}
+            />
+            <span className={styles.arrow}>→</span>
+            <DealSlot
+              icon={receiveItem?.open ? receiveItem.material : undefined}
+              name={receiveItem?.open ? receiveItem.name : undefined}
+              amount={receiveItem?.open && receiveAmount > 0 ? receiveAmount : null}
+            />
           </>
         ) : null}
       </div>
+
+      {tab === "buy" ? (
+        <AmountGauge
+          label={buyItem ? `${buyItem.name} 구매` : "구매 수량"}
+          value={buyQty}
+          max={buyMax}
+          disabled={!buyItem?.canBuy}
+          onChange={setBuyAmount}
+        />
+      ) : null}
+      {tab === "sell" ? (
+        <AmountGauge
+          label={sellItem ? `${sellItem.name} 판매` : "판매 수량"}
+          value={sellQty}
+          max={sellMax}
+          disabled={!sellItem?.canSell}
+          onChange={setSellAmount}
+        />
+      ) : null}
+      {tab === "exchange" ? (
+        <AmountGauge
+          label={giveItem ? `${giveItem.name} 지급` : "지급 수량"}
+          value={giveQty}
+          max={giveMax}
+          disabled={!giveItem?.open || (Boolean(receiveItem) && exchangeMax <= 0)}
+          onChange={setGiveAmount}
+        />
+      ) : null}
 
       {tab === "buy" ? (
         <button
@@ -579,7 +564,7 @@ export function ExchangeShop({
             onTrade("buy", buyItem.material, buyItem.name, buyQty, buyGold);
           }}
         >
-          구매하기 · {buyItem?.name ?? "재료"} {buyQty} · 골드 {buyGold}
+          구매
         </button>
       ) : null}
       {tab === "sell" ? (
@@ -592,7 +577,7 @@ export function ExchangeShop({
             onTrade("sell", sellItem.material, sellItem.name, sellQty, sellGold);
           }}
         >
-          판매하기 · {sellItem?.name ?? "재료"} {sellQty} · 골드 {sellGold}
+          판매
         </button>
       ) : null}
       {tab === "exchange" ? (
@@ -612,7 +597,7 @@ export function ExchangeShop({
             );
           }}
         >
-          교환하기 · {giveItem?.name ?? "재료"} {giveQty} → {receiveItem?.name ?? "재료"} {receiveAmount}
+          교환
         </button>
       ) : null}
     </div>

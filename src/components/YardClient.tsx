@@ -3032,13 +3032,8 @@ export function YardClient({
 
         {exchangeOpen ? (
           <div data-modal="exchange" className="yk-panel yk-shop-panel mb-2 overflow-y-auto px-3 py-3">
-            <div data-modal-header className="flex items-start justify-between gap-2">
-              <div>
-                <h2 className="text-lg font-black">교환소</h2>
-                <p className="text-xs text-slate-700">
-                  탭을 고르고 재료를 눌러 게이지를 채운 뒤 거래하세요.
-                </p>
-              </div>
+            <div data-modal-header className="yk-modal-exchange-head flex items-center justify-between gap-2">
+              <h2 className="text-lg font-black">교환소</h2>
               <button className="text-sm font-black" type="button" onClick={() => setExchangeOpen(false)}>
                 닫기
               </button>

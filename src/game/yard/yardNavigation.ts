@@ -2,9 +2,10 @@ import {
   LOTS,
   REGION_IDS,
   REGION_META,
-  TRUCK_PAD,
   type RegionId,
 } from "@/src/lib/layout";
+import { COMMISSION_BLOCKS } from "@/src/lib/commissionOffice";
+import { OFFICE_BLOCK_RADIUS } from "@/src/game/models/officeModel";
 import {
   WORKSTATION_DEPTH,
   WORKSTATION_WIDTH,
@@ -15,7 +16,7 @@ import {
 } from "@/src/lib/workstations";
 
 export const BLOCKS = [
-  { x: LOTS.office.x, z: LOTS.office.z, r: 2.02 },
+  { x: LOTS.office.x, z: LOTS.office.z, r: OFFICE_BLOCK_RADIUS },
   { x: LOTS.warehouse.x, z: LOTS.warehouse.z, r: 1.86 },
   { x: LOTS.gravelWarehouse.x, z: LOTS.gravelWarehouse.z, r: 1.86 },
   { x: LOTS.steelWarehouse.x, z: LOTS.steelWarehouse.z, r: 1.86 },
@@ -25,7 +26,7 @@ export const BLOCKS = [
   { x: LOTS.hangar.x, z: LOTS.hangar.z, r: 2.06 },
   { x: LOTS.exchange.x, z: LOTS.exchange.z, r: 1.7 },
   { x: LOTS.cafe.x, z: LOTS.cafe.z, r: 2.45 },
-  { x: TRUCK_PAD.x, z: TRUCK_PAD.z, r: 1.2 },
+  ...COMMISSION_BLOCKS,
 ];
 
 export type Point = { x: number; z: number };

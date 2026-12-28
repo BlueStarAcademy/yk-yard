@@ -41,7 +41,7 @@ export function scoopError(totalKg: number) {
 
 export function scoopLabel(totalKg: number) {
   const diff = totalKg - SCOOP_TARGET_KG;
-  if (diff === 0) return "신의 한 삽";
+  if (diff === 0) return "퍼펙트 로드";
   if (diff > 0) return `초과 ${diff}kg`;
   return `${Math.abs(diff)}kg 부족`;
 }

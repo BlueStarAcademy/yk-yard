@@ -117,15 +117,15 @@ export function OfficeLevelPreview({ currentLevel, onShowYard, id = "office" }: 
       {open ? createPortal(
         <div className={styles.backdrop} onClick={() => setOpen(false)}>
           <section
+            data-modal="preview"
             className={styles.dialog}
             role="dialog"
             aria-modal="true"
             aria-label={`${name} 레벨별 외형 미리보기`}
             onClick={(event) => event.stopPropagation()}
           >
-            <header className={styles.header}>
+            <header data-modal-header className={styles.header}>
               <div>
-                <p>{id === "office" ? "YK 사무소" : name}</p>
                 <h2>레벨별 외형 미리보기</h2>
               </div>
               <button ref={closeRef} type="button" className={styles.close} aria-label="미리보기 닫기" onClick={() => setOpen(false)}>×</button>
@@ -144,12 +144,12 @@ export function OfficeLevelPreview({ currentLevel, onShowYard, id = "office" }: 
               <button type="button" className={`${styles.arrow} ${styles.next}`} aria-label="다음 레벨" disabled={level === maxLevel} onClick={() => setLevel(level + 1)}>›</button>
             </div>
 
-            <div className={styles.caption} aria-live="polite">
+            <div data-modal-scroll className={styles.caption} aria-live="polite">
               <h3>{info.title}</h3>
               <p>{info.detail}</p>
             </div>
 
-            <div className={styles.grid} aria-label="사무소 레벨 선택">
+            <div data-modal-scroll className={styles.grid} aria-label="사무소 레벨 선택">
               {levels.map((item) => (
                 <button
                   type="button"

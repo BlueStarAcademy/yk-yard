@@ -297,7 +297,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
       }
       const data = (await res.json()) as DefenseLobby;
       if (!res.ok) {
-        setError(data.error ?? "긴급 현장 정보를 불러오지 못했습니다.");
+        setError(data.error ?? "최후의 현장 정보를 불러오지 못했습니다.");
         return;
       }
       setLobby(data);
@@ -339,7 +339,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
     if (!res.ok || !data.sessionId || !data.loadout) {
       startingRef.current = false;
       setStarting(false);
-      setError(data.error ?? "긴급 현장을 시작할 수 없습니다.");
+      setError(data.error ?? "최후의 현장을 시작할 수 없습니다.");
       return;
     }
     sessionId.current = data.sessionId;
@@ -709,7 +709,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
         <div className="yk-defense-wavebar">
           <div className="yk-defense-wavebar-main">
             <p className="yk-defense-wavebar-kicker">
-              긴급 현장
+              최후의 현장(TD)
               <span>
                 {difficultyMeta(
                   loadout?.difficulty && isDefenseDifficulty(loadout.difficulty)
@@ -948,6 +948,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
             }}
           >
           <div
+            data-modal="defense-slot"
             ref={bubbleRef}
             className={`yk-defense-bubble${bubbleBox?.below === false ? " is-above" : " is-below"} ${
               selectedUnit ? defenseGradeClass(selectedUnit.level) : "is-grade-1"
@@ -962,7 +963,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
             aria-label={`${selectedSlot! + 1}번 슬롯 메뉴`}
             onPointerDown={(event) => event.stopPropagation()}
           >
-            <div className="yk-defense-bubble-head">
+            <div data-modal-header className="yk-defense-bubble-head">
               <div>
                 <p className="yk-defense-bubble-kicker">{selectedSlot! + 1}번 슬롯</p>
                 <h2>
@@ -981,7 +982,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
               </button>
             </div>
             {selectedEmpty ? (
-            <div className="yk-defense-inv" aria-label="소환 중장비 인벤토리">
+            <div data-modal-scroll-x className="yk-defense-inv" aria-label="소환 중장비 인벤토리">
               {catalog.map((machine) => {
                 const price = machine.cost ?? summonCost(machine.brandId);
                 const gold = battle?.gold ?? 0;
@@ -1013,6 +1014,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
             ) : null}
 
             <div
+              data-modal-scroll
               className={`yk-defense-info ${
                 selectedUnit ? defenseGradeClass(selectedUnit.level) : "is-grade-1"
               }${upgradeFx && selectedSlot === upgradeFx.slot ? " is-upgraded" : ""}`}
@@ -1247,13 +1249,13 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
           onClick={(event) => event.stopPropagation()}
         >
           <div
-            className="yk-panel yk-defense-buff-modal yk-defense-boss-modal"
+            data-modal="defense-boss" className="yk-panel yk-defense-buff-modal yk-defense-boss-modal"
             role="dialog"
             aria-modal="true"
             aria-label="호출 보스 목록"
             onClick={(event) => event.stopPropagation()}
           >
-            <div className="yk-defense-buff-head">
+            <div data-modal-header className="yk-defense-buff-head">
               <p className="yk-defense-buff-title">호출 보스</p>
               <button
                 type="button"
@@ -1264,7 +1266,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
               </button>
             </div>
             <p className="yk-defense-boss-lead">1번부터 6번까지 순서대로 처치합니다. 처치 보상은 보스마다 다릅니다.</p>
-            <div className="yk-defense-boss-list">
+            <div data-modal-scroll className="yk-defense-boss-list">
               {CALL_BOSSES.map((name, index) => {
                 const reward = CALL_BOSS_REWARDS[index];
                 const cleared = index < battle.calledCleared;
@@ -1328,13 +1330,13 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
           onClick={(event) => event.stopPropagation()}
         >
           <div
-            className="yk-panel yk-defense-buff-modal"
+            data-modal="defense-buff" className="yk-panel yk-defense-buff-modal"
             role="dialog"
             aria-modal="true"
             aria-label="현장 버프 목록"
             onClick={(event) => event.stopPropagation()}
           >
-            <div className="yk-defense-buff-head">
+            <div data-modal-header className="yk-defense-buff-head">
               <p className="yk-defense-buff-title">현장 버프</p>
               <button
                 type="button"
@@ -1344,7 +1346,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
                 닫기
               </button>
             </div>
-            <div className="yk-defense-buff-list">
+            <div data-modal-scroll className="yk-defense-buff-list">
               {FIELD_BUFFS.map((buff) => {
                 const level = battle.buffs[buff.id] ?? 0;
                 const price = strengthenCost(buff.id, level);
@@ -1399,9 +1401,9 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
 
       {error && !battle && !result ? (
         <div className="yk-defense-modal">
-          <div className="yk-panel w-full px-5 py-5">
-            <h2 className="text-2xl font-black">출동 실패</h2>
-            <p className="mt-2 text-sm">{error}</p>
+          <div data-modal="defense-error" role="alertdialog" aria-modal="true" aria-label="출동 실패" className="yk-panel w-full px-5 py-5">
+            <div className="yk-modal-title" data-modal-header><h2 className="text-2xl font-black">출동 실패</h2></div>
+            <div className="yk-modal-content" data-modal-scroll><p className="text-sm">{error}</p></div>
             <Link href="/yard" replace className="yk-btn mt-4 flex items-center justify-center">
               기지로 돌아가기
             </Link>
@@ -1411,14 +1413,18 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
 
       {leaveConfirm && !result ? (
         <div className="yk-defense-modal">
-          <div className="yk-panel w-full px-5 py-5" role="dialog" aria-modal="true" aria-labelledby="yk-leave-title">
-            <p className="text-xs font-black text-[var(--yk-red)]">YK건기 긴급 현장</p>
+          <div data-modal="defense-leave" className="yk-panel w-full px-5 py-5" role="dialog" aria-modal="true" aria-labelledby="yk-leave-title">
+            <div className="yk-modal-title" data-modal-header>
+            <p className="text-xs font-black text-[var(--yk-red)]">YK건기 최후의 현장(TD)</p>
             <h2 id="yk-leave-title" className="text-xl font-black">
               게임을 포기하고 나가시겠습니까?
             </h2>
-            <p className="mt-2 text-sm font-bold text-slate-700">
+            </div>
+            <div className="yk-modal-content" data-modal-scroll>
+            <p className="text-sm font-bold text-slate-700">
               입장할 때 출동 티켓 1장이 사용됩니다. 나가면 티켓은 반환되지 않고, 지금까지 막은 웨이브로 보상을 정산합니다.
             </p>
+            </div>
             <div className="mt-4 grid grid-cols-2 gap-2">
               <button type="button" className="yk-btn" onClick={() => setLeaveConfirm(false)}>
                 계속하기
@@ -1440,9 +1446,12 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
 
       {result ? (
         <div className="yk-defense-modal">
-          <div className="yk-panel w-full px-5 py-5">
-            <p className="text-xs font-black text-[var(--yk-red)]">YK건기 긴급 현장</p>
-            <h2 className="text-2xl font-black">{result.success ? "긴급현장 성공" : "긴급현장 종료"}</h2>
+          <div data-modal="defense-result" role="dialog" aria-modal="true" aria-label="최후의 현장 결과" className="yk-panel w-full px-5 py-5">
+            <div className="yk-modal-title" data-modal-header>
+            <p className="text-xs font-black text-[var(--yk-red)]">YK건기 최후의 현장(TD)</p>
+            <h2 className="text-2xl font-black">{result.success ? "최후의 현장 성공" : "최후의 현장 종료"}</h2>
+            </div>
+            <div className="yk-modal-content yk-modal-stack" data-modal-scroll>
             <p className="mt-2 text-sm">
               {result.difficulty ? `${difficultyMeta(result.difficulty).name} · ` : ""}
               {failGuide && !result.success
@@ -1485,12 +1494,15 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
               </section>
             ) : null}
             {result.error ? <p className="text-sm">{result.error}</p> : null}
+            </div>
+            <div className="yk-modal-footer yk-modal-result-actions">
             <Link href="/ranking" className="yk-btn mt-3 flex items-center justify-center">
               랭킹 보기
             </Link>
             <Link href="/yard" replace className="yk-btn mt-2 flex items-center justify-center">
               기지로 돌아가기
             </Link>
+            </div>
           </div>
         </div>
       ) : null}

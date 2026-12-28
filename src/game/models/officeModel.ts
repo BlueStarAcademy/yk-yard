@@ -22,6 +22,11 @@ export function officeLevelClamp(level: number) {
   return Math.max(1, Math.min(10, Math.floor(Number.isFinite(level) ? level : 1)));
 }
 
+/** 마당에서 사무소가 차지하는 크기. 모델 원본 비율은 유지한 채 자리만 넓힌다. */
+export const OFFICE_YARD_SCALE = 1.45;
+export const OFFICE_PAD = { w: 3.38, d: 2.88 } as const;
+export const OFFICE_BLOCK_RADIUS = 2.02 * OFFICE_YARD_SCALE;
+
 
 const GROUND_H = 0.70;
 const UPPER_H = 0.44;

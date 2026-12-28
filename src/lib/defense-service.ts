@@ -277,7 +277,7 @@ export async function finishDefense(
 ) {
   const yard = await ensureYard(userId);
   const run = await prisma.defenseRun.findUnique({ where: { id: sessionId } });
-  if (!run || run.yardId !== yard.id) throw new Error("긴급현장 기록을 찾을 수 없습니다.");
+  if (!run || run.yardId !== yard.id) throw new Error("최후의 현장 기록을 찾을 수 없습니다.");
   if (run.finishedAt) {
     const gearNames = run.rewardGear
       .split(",")

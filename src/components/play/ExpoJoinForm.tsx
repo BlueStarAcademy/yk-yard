@@ -11,7 +11,7 @@ type Player = {
 
 type Mode = "signup" | "login" | "findId" | "findPw" | "resetPw";
 
-const CONSENT = `YK BASE 전시 게임 「신의 한 삽」 참가를 위해 아래 개인정보를 수집·이용합니다.
+const CONSENT = `YK건기 Games 전시 게임 「퍼펙트 로드」 참가를 위해 아래 개인정보를 수집·이용합니다.
 
 1. 수집 항목: 이름(실명), 연락처, 아이디, 비밀번호
 2. 이용 목적: 참가자 확인, 중복 가입 방지, 도전 횟수 관리, 랭킹 표시
@@ -221,15 +221,17 @@ export function ExpoJoinForm({
   );
 
   return (
-    <div className="yk-expo-card yk-expo-join">
+    <div data-modal="expo-join" className="yk-expo-card yk-expo-join">
       <button type="button" className="yk-expo-join-close" aria-label="닫기" onClick={onClose}>
         ×
       </button>
-      <p>{MODE_LABEL[mode]}</p>
-      <h2>신의 한 삽</h2>
+      <div className="yk-modal-title yk-modal-join-head" data-modal-header>
+        <p>{MODE_LABEL[mode]}</p>
+        <h2>퍼펙트 로드</h2>
+      </div>
       {mode === "signup" ? (
         <form onSubmit={submitSignup}>
-          <div className="yk-expo-join-body">
+          <div data-modal-scroll className="yk-expo-join-body">
             <div className="yk-expo-consent">{CONSENT}</div>
             <label className="yk-expo-check">
               <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
@@ -306,7 +308,7 @@ export function ExpoJoinForm({
       ) : null}
       {mode === "login" ? (
         <form onSubmit={submitLogin}>
-          <div className="yk-expo-join-body">
+          <div data-modal-scroll className="yk-expo-join-body">
             <label>
               아이디
               <input value={loginId} onChange={(event) => setLoginId(event.target.value)} autoComplete="username" />
@@ -331,7 +333,7 @@ export function ExpoJoinForm({
       ) : null}
       {mode === "findId" ? (
         <form onSubmit={submitFindId}>
-          <div className="yk-expo-join-body">
+          <div data-modal-scroll className="yk-expo-join-body">
             <label>
               이름(실명)
               <input value={realName} onChange={(event) => setRealName(event.target.value)} autoComplete="name" />
@@ -359,7 +361,7 @@ export function ExpoJoinForm({
       ) : null}
       {mode === "findPw" ? (
         <form onSubmit={submitFindPw}>
-          <div className="yk-expo-join-body">
+          <div data-modal-scroll className="yk-expo-join-body">
             <label>
               이름(실명)
               <input value={realName} onChange={(event) => setRealName(event.target.value)} autoComplete="name" />
@@ -386,7 +388,7 @@ export function ExpoJoinForm({
       ) : null}
       {mode === "resetPw" ? (
         <form onSubmit={submitResetPw}>
-          <div className="yk-expo-join-body">
+          <div data-modal-scroll className="yk-expo-join-body">
             <label>
               새롭게 변경할 비밀번호
               <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" />

@@ -2,7 +2,8 @@
 
 import { Suspense, memo, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
-import type { Group } from "three";
+import { Box3, type Group } from "three";
+import { getFacilityModel } from "../models/facilityModels";
 import { BUILDING_IDS, BUILDING_META, excavatorScale, isWarehouseId, type BuildingId } from "@/src/lib/balance";
 import type { CollectKind } from "@/src/lib/materials";
 import {
@@ -10,7 +11,6 @@ import {
   LOTS,
   OUTER_DISPLAY,
   REGION_META,
-  TRUCK_PAD,
   type RegionId,
 } from "@/src/lib/layout";
 import { preloadYardMaps } from "../look/yardMaps";
@@ -28,7 +28,8 @@ import {
 } from "../models/Buildings";
 import { CastHit } from "../models/CastSprite";
 import { useBuildingYardPreview } from "../models/OfficeBuilding";
-import { CuteDumpTruck } from "../models/CuteDumpTruck";
+import { OFFICE_YARD_SCALE } from "../models/officeModel";
+import { CommissionOfficeYard, type TruckMaterials } from "./CommissionOfficeYard";
 import { CuteMachine } from "../models/CuteMachines";
 import { EmptyLot } from "../models/Props";
 import { BuildingCompletionEffect, ConstructionSite, constructionHeight } from "../models/ConstructionSite";
@@ -207,6 +208,64 @@ function HarvestBadge({
   );
 }
 
+function CafeGiftMarker({
+  height,
+  ready,
+  countdown,
+  aboveConstruction,
+  onClaim,
+}: {
+  height: number;
+  ready: boolean;
+  countdown: string;
+  aboveConstruction: boolean;
+  onClaim?: () => void;
+}) {
+  const pressRef = useRef<{ id: number; x: number; y: number } | null>(null);
+
+  return (
+    <CanvasHtml position={[0, height, 0]} center pointerEvents="none">
+      <div className={`yk-harvest-anchor yk-cafe-marker${aboveConstruction ? " is-above-construction" : ""}`}>
+        {ready ? (
+          <button
+            type="button"
+            className="yk-harvest yk-cafe-marker-gift"
+            aria-label="YK갤러리 Cafe 선물 수령"
+            title="선물 수령"
+            onPointerDown={(event) => {
+              event.stopPropagation();
+              pressRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+            }}
+            onPointerUp={(event) => {
+              event.stopPropagation();
+              const press = pressRef.current;
+              pressRef.current = null;
+              if (!press || press.id !== event.pointerId) return;
+              if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 18) return;
+              onClaim?.();
+            }}
+            onPointerCancel={() => {
+              pressRef.current = null;
+            }}
+            onClick={(event) => {
+              event.stopPropagation();
+              if (event.detail === 0) onClaim?.();
+            }}
+          >
+            <span className="yk-harvest-bob">
+              <img className="yk-harvest-icon" src="/images/ui/cafe-gift-elite.webp?v=5" alt="" width={48} height={48} draggable={false} />
+            </span>
+          </button>
+        ) : (
+          <div className="yk-build-timer yk-cafe-marker-timer" role="timer" aria-live="off">
+            <strong>{countdown}</strong>
+          </div>
+        )}
+      </div>
+    </CanvasHtml>
+  );
+}
+
 function WorkstationLock({
   kind,
   onSelect,
@@ -308,7 +367,7 @@ function TruckCueButton({
 }
 
 const UPGRADE_MARK: Record<BuildingId, { x: number; y: number; z: number }> = {
-  office: { x: 0.16, y: 0.04, z: 2.46 },
+  office: { x: 0.16 * OFFICE_YARD_SCALE, y: 0.04, z: 2.46 * OFFICE_YARD_SCALE },
   warehouse: { x: 0.04, y: 0.08, z: 2.18 },
   gravelWarehouse: { x: 0.04, y: 0.08, z: 2.18 },
   steelWarehouse: { x: 0.04, y: 0.08, z: 2.18 },
@@ -438,7 +497,7 @@ function WalkingCast({
     const homes = [
       { x: 0.2, z: 0.3 },
       { x: -1.1, z: -4.8 },
-      { x: 5.8, z: -3.4 },
+      { x: 6.15, z: -2.55 },
       { x: -6.4, z: 1.6 },
       { x: 1.2, z: 5.6 },
       { x: -6.6, z: -5.2 },
@@ -756,7 +815,10 @@ function LotBuilding({
   view,
   nextBuild,
   highlightLot,
+  cafeGiftOpen = false,
   cafeGiftReady = false,
+  cafeGiftCountdown = "",
+  onClaimCafeGift,
   onSelect,
   onComplete,
   worldUiHidden = false,
@@ -766,7 +828,10 @@ function LotBuilding({
   view: YardView;
   nextBuild: BuildingId | null;
   highlightLot: BuildingId | null;
+  cafeGiftOpen?: boolean;
   cafeGiftReady?: boolean;
+  cafeGiftCountdown?: string;
+  onClaimCafeGift?: () => void;
   onSelect: (id: SelectTarget) => void;
   onComplete?: (id: BuildingId) => Promise<boolean>;
   worldUiHidden?: boolean;
@@ -785,9 +850,24 @@ function LotBuilding({
   const shown = present || previewing;
   const shownLevel = previewing && buildingPreview ? buildingPreview.level : level;
   const construction = useConstruction(id, built, level, until);
+  const cafeHeight = useMemo(() => {
+    if (id !== "cafe" || !built) return 0;
+    return new Box3().setFromObject(getFacilityModel(id, shownLevel)).max.y;
+  }, [id, built, shownLevel]);
   const [completing, setCompleting] = useState(false);
+  const completePressRef = useRef<{ id: number; x: number; y: number } | null>(null);
   const previous = useRef({ built, level, until });
   const [completionEffect, setCompletionEffect] = useState(0);
+
+  async function finishConstruction() {
+    if (completing || !onComplete) return;
+    setCompleting(true);
+    try {
+      await onComplete(id);
+    } finally {
+      setCompleting(false);
+    }
+  }
 
   useEffect(() => {
     const prev = previous.current;
@@ -826,23 +906,31 @@ function LotBuilding({
         </mesh>
       ) : null}
       {construction && !previewing && !worldUiHidden ? (
-        <CanvasHtml position={[0, constructionHeight(id, level, built, construction.stage) + 0.1, 0]} center>
+        <CanvasHtml position={[0, constructionHeight(id, level, built, construction.stage) + 0.1, 0]} center pointerEvents="none">
           {construction.ready ? (
             <button
               type="button"
               className="yk-build-complete"
               aria-label={`${BUILDING_META[id].name} ${constructing ? "건설 완료" : "업그레이드 완료"}`}
               disabled={completing}
-              onPointerDown={(event) => event.stopPropagation()}
-              onClick={async (event) => {
+              onPointerDown={(event) => {
                 event.stopPropagation();
-                if (draggedRef.current || completing || !onComplete) return;
-                setCompleting(true);
-                try {
-                  await onComplete(id);
-                } finally {
-                  setCompleting(false);
-                }
+                completePressRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+              }}
+              onPointerUp={(event) => {
+                event.stopPropagation();
+                const press = completePressRef.current;
+                completePressRef.current = null;
+                if (!press || press.id !== event.pointerId) return;
+                if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 18) return;
+                void finishConstruction();
+              }}
+              onPointerCancel={() => {
+                completePressRef.current = null;
+              }}
+              onClick={(event) => {
+                event.stopPropagation();
+                if (event.detail === 0) void finishConstruction();
               }}
             >
               <span aria-hidden="true">✓</span>
@@ -867,6 +955,19 @@ function LotBuilding({
           )}
         </CanvasHtml>
       ) : null}
+      {id === "cafe" && built && cafeGiftOpen && !worldUiHidden ? (
+        <CafeGiftMarker
+          height={
+            upgrading && construction && !previewing
+              ? constructionHeight(id, level, built, construction.stage) + 0.1
+              : cafeHeight + 0.1
+          }
+          ready={cafeGiftReady}
+          countdown={cafeGiftCountdown}
+          aboveConstruction={Boolean(upgrading && construction && !previewing)}
+          onClaim={onClaimCafeGift}
+        />
+      ) : null}
       {(constructing || upgrading) && construction && !previewing ? (
         <ConstructionSite
           id={id}
@@ -890,7 +991,7 @@ function LotBuilding({
             {shown && id === "goldPlant" ? <PlantBuilding level={shownLevel} kind="gold" /> : null}
             {shown && id === "diamondPlant" ? <PlantBuilding level={shownLevel} kind="diamond" /> : null}
             {shown && id === "exchange" ? <ExchangeBuilding /> : null}
-            {shown && id === "cafe" ? <CafeBuilding level={shownLevel} giftReady={cafeGiftReady} /> : null}
+            {shown && id === "cafe" ? <CafeBuilding level={shownLevel} /> : null}
           </group>
         </BuildingCompletionEffect>
       )}
@@ -901,16 +1002,20 @@ function LotBuilding({
 export const YardCanvas = memo(function YardCanvas({
   yard,
   idleFill,
-  truckFill = 0,
   truckAway = false,
   truckOpen = false,
   truckDeparting = false,
   onTruckDeparted,
+  truckLoaded = false,
+  truckMaterials,
   truckCue = "",
   truckReward = null,
   gravelFill = 0,
   steelFill = 0,
+  cafeGiftOpen = false,
   cafeGiftReady = false,
+  cafeGiftCountdown = "",
+  onClaimCafeGift,
   harvest,
   ownedBrandIds = ["yanmar"],
   upgradeReady,
@@ -931,16 +1036,20 @@ export const YardCanvas = memo(function YardCanvas({
 }: {
   yard: YardView;
   idleFill: number;
-  truckFill?: number;
   truckAway?: boolean;
   truckOpen?: boolean;
   truckDeparting?: boolean;
   onTruckDeparted?: () => void;
+  truckLoaded?: boolean;
+  truckMaterials?: TruckMaterials;
   truckCue?: string;
   truckReward?: { gold: number; diamonds: number } | null;
   gravelFill?: number;
   steelFill?: number;
+  cafeGiftOpen?: boolean;
   cafeGiftReady?: boolean;
+  cafeGiftCountdown?: string;
+  onClaimCafeGift?: () => void;
   ownedBrandIds?: string[];
   harvest?: {
     dirt: { amount: number; cap: number };
@@ -1010,7 +1119,10 @@ export const YardCanvas = memo(function YardCanvas({
           view={yard}
           nextBuild={nextBuild}
           highlightLot={highlightLot}
-          cafeGiftReady={cafeGiftReady}
+          cafeGiftOpen={id === "cafe" && cafeGiftOpen}
+          cafeGiftReady={id === "cafe" && cafeGiftReady}
+          cafeGiftCountdown={id === "cafe" ? cafeGiftCountdown : ""}
+          onClaimCafeGift={id === "cafe" ? onClaimCafeGift : undefined}
           onSelect={onSelect}
           onComplete={onCompleteConstruction}
           worldUiHidden={worldUiHidden}
@@ -1086,21 +1198,17 @@ export const YardCanvas = memo(function YardCanvas({
         ) : null}
       </group>
       {truckOpen ? (
-        <group
-          position={[TRUCK_PAD.x, 0, TRUCK_PAD.z]}
-          onClick={(event) => {
-            event.stopPropagation();
-            if (draggedRef.current || truckDeparting) return;
-            onSelect("truck");
-          }}
+        <CommissionOfficeYard
+          away={truckAway}
+          departing={truckDeparting}
+          loaded={truckLoaded}
+          materials={truckMaterials}
+          onDeparted={onTruckDeparted}
+          onSelect={() => onSelect("truck")}
+          draggedRef={draggedRef}
         >
-          {truckAway ? null : (
-            <group rotation={[0, -0.42, 0]}>
-              <CuteDumpTruck fill={truckFill} departing={truckDeparting} onDeparted={onTruckDeparted} />
-            </group>
-          )}
           {!worldUiHidden && truckCue ? (
-            <CanvasHtml position={[4.15, 4.7, 0.35]} center pointerEvents="none">
+            <CanvasHtml position={[-0.85, 2.65, -0.55]} center pointerEvents="none">
               <div className="yk-harvest-anchor">
                 <TruckCueButton
                   label={truckCue}
@@ -1111,7 +1219,7 @@ export const YardCanvas = memo(function YardCanvas({
               </div>
             </CanvasHtml>
           ) : null}
-        </group>
+        </CommissionOfficeYard>
       ) : null}
       {places.gravel.visible ? (
         <group

@@ -1,9 +1,9 @@
 "use client";
 
-import { useMemo, useRef } from "react";
+import { useMemo, useRef, type MutableRefObject } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
-import { Group, Mesh, type Material, type Object3D } from "three";
+import { Group, Mesh, type Material, type MeshStandardMaterial, type Object3D } from "three";
 import { clone as cloneScene } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { prepareTrialMaterials } from "./trial/prepareTrialScene";
 
@@ -44,11 +44,13 @@ export function CuteDumpTruck({
   departing = false,
   onDeparted,
   settle,
+  yardVisual,
 }: {
   fill?: number;
   departing?: boolean;
   onDeparted?: () => void;
   settle?: boolean;
+  yardVisual?: MutableRefObject<{ opacity: number; fill: number; colors: string[] }>;
 }) {
   const { scene } = useGLTF(MODEL_URL);
   const root = useRef<Group>(null);
@@ -57,6 +59,7 @@ export function CuteDumpTruck({
   const prevFill = useRef(fill);
   const prevSettle = useRef(false);
   const bounceAt = useRef<number | null>(null);
+  const cargo = useRef<Group>(null);
   const model = useMemo(() => {
     const cloned = cloneScene(scene) as Group;
     cloneMaterials(cloned);
@@ -67,6 +70,21 @@ export function CuteDumpTruck({
   useFrame(({ clock }) => {
     const node = root.current;
     if (!node) return;
+    if (yardVisual) {
+      const visual = yardVisual.current;
+      setOpacity(node, visual.opacity);
+      if (cargo.current) {
+        cargo.current.visible = visual.fill > 0.01;
+        cargo.current.scale.setScalar(Math.max(0.001, visual.fill));
+        cargo.current.children.forEach((child, index) => {
+          const mesh = child as Mesh;
+          const material = mesh.material as MeshStandardMaterial;
+          const color = visual.colors[index % Math.max(1, visual.colors.length)];
+          if (color) material.color.set(color);
+        });
+      }
+      return;
+    }
     if (!departing) {
       startedAt.current = null;
       finished.current = false;
@@ -109,8 +127,8 @@ export function CuteDumpTruck({
     <group ref={root}>
       <group position={[0, 0.68, 0]} scale={1.28}>
         <primitive object={model} />
-        {loaded ? (
-          <group position={[0, 0.52, -0.34]}>
+        {loaded || yardVisual ? (
+          <group ref={cargo} position={[0, 0.52, -0.34]}>
             <mesh castShadow position={[0, 0.1, 0]} scale={[1.35, 0.72, 1.55]}>
               <dodecahedronGeometry args={[0.3, 0]} />
               <meshStandardMaterial color="#8a5424" roughness={0.92} />

@@ -99,7 +99,7 @@ export const JOB_LEVEL_MAX = 5;
 export const JOBS = {
   "load-dirt": {
     id: "load-dirt",
-    name: "신의 한 삽",
+    name: "퍼펙트 로드",
     region: "starter",
     brandId: "yanmar",
     rivalName: "한빛 박소장",

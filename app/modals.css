@@ -1,0 +1,1562 @@
+/* Shared fixed-frame modal layout. Only marked modal sections scroll. */
+html body [data-modal][data-modal] {
+  --m-height: 560px;
+  --m-available: calc(100dvh - 24px);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: min(var(--m-height), var(--m-available));
+  min-height: 0;
+  max-height: min(var(--m-height), var(--m-available));
+  max-width: 100%;
+  overflow: clip;
+  overscroll-behavior: contain;
+  flex-shrink: 0;
+}
+
+html body .yk-bottom-stack > [data-modal][data-modal] {
+  --m-available: calc(100dvh - 106px - max(12px, env(safe-area-inset-bottom)));
+  width: 100%;
+  padding: 12px;
+}
+
+html body [data-modal][data-modal] > :not(.yk-pull-rays, .yk-pull-sparks, [data-modal-error]) {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  margin-top: 0;
+  margin-bottom: 0;
+  flex-shrink: 0;
+}
+
+html body [data-modal] [data-modal-header] {
+  flex: 0 0 auto;
+  min-width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+}
+
+html body [data-modal] [data-modal-header] button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+html body [data-modal] [data-modal-header] h1,
+html body [data-modal] [data-modal-header] h2 {
+  overflow-wrap: anywhere;
+}
+
+html body [data-modal] [data-modal-scroll],
+html body [data-modal] [data-modal-scroll-x] {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: #c9ad72 transparent;
+  overflow-wrap: anywhere;
+}
+
+html body [data-modal] [data-modal-scroll] {
+  overflow-x: hidden;
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+
+html body [data-modal] [data-modal-scroll-x] {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+html body [data-modal] [data-modal-scroll] > *,
+html body [data-modal] [data-modal-scroll-x] > * {
+  flex-shrink: 0;
+}
+
+html body [data-modal] [data-modal-card] {
+  padding: 8px;
+  border: 1px solid rgba(184, 146, 62, 0.35);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+html body [data-modal] .yk-modal-title {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(184, 146, 62, 0.28);
+}
+
+html body [data-modal] .yk-modal-title > * {
+  margin: 0;
+}
+
+html body [data-modal][data-modal] > .yk-modal-content {
+  flex: 1 1 0;
+  height: 0;
+  padding: 2px 2px 4px;
+}
+
+html body [data-modal] .yk-modal-footer {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+html body [data-modal] .yk-modal-footer > * {
+  margin: 0;
+  flex-shrink: 0;
+}
+
+html body [data-modal] [data-modal-error] {
+  position: absolute;
+  z-index: 20;
+  left: 12px;
+  right: 12px;
+  top: 64px;
+  box-sizing: border-box;
+  max-height: 30%;
+  margin: 0;
+  padding: 6px 10px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #f0a5a0;
+  border-radius: 10px;
+  background: #fff1f0;
+  color: #b91c1c;
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  box-shadow: 0 4px 12px rgba(80, 52, 16, 0.16);
+}
+
+html body [data-modal] .yk-modal-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  margin: 0;
+  color: #806b49;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* Yard headers */
+html body [data-modal][data-modal] > .yk-hall-banner {
+  position: relative;
+  top: auto;
+  display: flex;
+  align-items: center;
+  height: 56px;
+  min-height: 56px;
+  margin: -12px -12px 0;
+  max-width: none;
+  padding: 6px 12px 6px 14px;
+  border-radius: 16px 16px 0 0;
+}
+
+html body [data-modal] .yk-hall-banner h2,
+html body [data-modal] .yk-truck-head h2 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin: 0;
+  font-size: 19px;
+  line-height: 1.15;
+}
+
+html body [data-modal][data-modal] > :is(.yk-truck-head, .yk-mission-head, .yk-fleet-head, .yk-gear-head, .yk-jobs-head, .yk-upgrade-topbar) {
+  align-items: center;
+  height: 44px;
+  margin: 0;
+  padding: 0 0 6px;
+  border-bottom: 1px solid rgba(184, 146, 62, 0.28);
+}
+
+html body [data-modal] :is(.yk-mission-head, .yk-fleet-head, .yk-gear-head, .yk-modal-exchange-head) > button {
+  min-width: 52px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid #e0c27a;
+  border-radius: 10px;
+  background: #fff8ea;
+  color: #3f2d12;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+/* Buildings and region unlock */
+html body [data-modal="construction"][data-modal] {
+  --m-height: 430px;
+}
+
+html body [data-modal="building"][data-modal] {
+  --m-height: 450px;
+}
+
+html body [data-modal="building"][data-modal]:has(> .yk-modal-building-details) {
+  --m-height: 560px;
+}
+
+html body [data-modal="building"][data-modal]:has(> .yk-modal-building-details) > .yk-hall-head {
+  flex: 0 0 150px;
+  height: 150px;
+}
+
+html body [data-modal="unlock"][data-modal] {
+  --m-height: 370px;
+  width: 100%;
+  padding: 12px;
+}
+
+html body [data-modal][data-modal] > :is(.yk-build-head, .yk-hall-head) {
+  flex: 1 1 0;
+  height: 0;
+  min-height: 0;
+  grid-template-columns: 124px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 10px;
+  align-items: stretch;
+}
+
+html body [data-modal] .yk-build-side {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 0 10px;
+}
+
+html body [data-modal] .yk-build-preview {
+  width: 100%;
+  max-width: 118px;
+  height: 100%;
+  max-height: 118px;
+  flex: 0 1 auto;
+}
+
+html body [data-modal] .yk-build-preview img {
+  width: 88%;
+  height: 88%;
+  max-width: 104px;
+  max-height: 104px;
+  object-fit: contain;
+}
+
+html body [data-modal] .yk-unlock-panel .yk-build-preview img.is-land,
+html body [data-modal="unlock"] .yk-build-preview img.is-land {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  object-fit: cover;
+}
+
+html body [data-modal] .yk-build-copy {
+  box-sizing: border-box;
+  height: 100%;
+  min-height: 0;
+  justify-content: safe center;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #c9ad72 transparent;
+  overflow-wrap: anywhere;
+}
+
+html body [data-modal] .yk-build-copy > * {
+  flex-shrink: 0;
+}
+
+html body [data-modal] .yk-hall-note {
+  color: #6b5428;
+}
+
+html body [data-modal] .yk-build-copy .yk-hall-reqs {
+  margin: 0;
+}
+
+html body [data-modal="construction"][data-modal] > button {
+  height: 42px;
+  padding: 6px 12px;
+}
+
+html body [data-modal][data-modal] > .yk-modal-building-details {
+  flex: 1 1 0;
+  height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+html body [data-modal] .yk-modal-building-details > *,
+html body [data-modal] .yk-modal-building-details .yk-cafe-gift > :first-child {
+  margin: 0;
+}
+
+html body [data-modal][data-modal] > .yk-modal-building-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  height: 42px;
+}
+
+html body [data-modal][data-modal] > .yk-modal-building-tools:has(> :nth-child(2)) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+html body [data-modal] .yk-modal-building-tools > * {
+  box-sizing: border-box;
+  width: 100%;
+  height: 42px;
+  min-height: 0;
+  margin: 0;
+  padding: 4px 8px;
+  font-size: 13px;
+}
+
+html body [data-modal][data-modal] > .yk-modal-building-footer {
+  flex: 0 0 126px;
+  height: 126px;
+}
+
+html body [data-modal] .yk-modal-building-footer > [data-building-levelup] {
+  margin: 0;
+}
+
+html body [data-modal][data-modal] > .yk-build-foot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  height: 104px;
+  padding-bottom: 4px;
+}
+
+html body [data-modal] .yk-build-foot .yk-build-cost {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  width: 100%;
+  min-width: 0;
+  height: 46px;
+  gap: 6px;
+}
+
+html body [data-modal] .yk-build-cost-item {
+  box-sizing: border-box;
+  justify-content: center;
+  min-width: 0;
+  height: 46px;
+  padding: 0 4px;
+  gap: 2px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+html body [data-modal] .yk-build-cost-item img {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+}
+
+html body [data-modal] .yk-build-cost-item strong,
+html body [data-modal] .yk-build-cost-item em {
+  min-width: 0;
+}
+
+html body [data-modal] .yk-build-go {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 46px;
+  min-height: 46px;
+  margin: 0;
+  padding: 4px 8px;
+}
+
+html body [data-modal] .yk-modal-building-footer > .yk-build-foot {
+  display: flex;
+  align-items: center;
+  height: 126px;
+  margin: 0;
+}
+
+html body [data-modal] .yk-hall-fleet {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Commission office */
+html body [data-modal="truck"][data-modal] {
+  --m-height: 380px;
+}
+
+html body [data-modal="truck"][data-modal] > .yk-truck-load {
+  flex: 1 1 0;
+  height: 0;
+  min-height: 0;
+  grid-template-columns: minmax(0, 38%) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+html body [data-modal="truck"] .yk-truck-art {
+  min-height: 0;
+  overflow: hidden;
+}
+
+html body [data-modal="truck"] .yk-truck-art img {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+html body [data-modal="truck"] .yk-truck-side {
+  box-sizing: border-box;
+  min-height: 0;
+  justify-content: safe center;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+html body [data-modal="truck"] .yk-truck-grade {
+  flex: 0 0 auto;
+}
+
+html body [data-modal="truck"] .yk-truck-refresh {
+  gap: 4px;
+  font-size: 13px;
+}
+
+html body [data-modal="truck"][data-modal] > :is(.yk-truck-reward, .yk-truck-note) {
+  display: flex;
+  align-items: center;
+  height: 52px;
+  box-sizing: border-box;
+  padding: 6px 12px;
+  border: 1px solid rgba(184, 146, 62, 0.35);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.72);
+  overflow: auto;
+}
+
+html body [data-modal="truck"] .yk-modal-truck-footer {
+  height: 48px;
+}
+
+html body [data-modal="truck"] .yk-modal-truck-footer > * {
+  width: 100%;
+  height: 48px;
+}
+
+html body [data-modal="truck"] .yk-truck-actions {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* Missions, jobs, fleet, parts, shop, exchange */
+html body [data-modal="jobs"][data-modal],
+html body [data-modal="fleet"][data-modal],
+html body [data-modal="exchange"][data-modal] {
+  --m-height: 600px;
+}
+
+html body [data-modal="missions"][data-modal],
+html body [data-modal="shop"][data-modal] {
+  --m-height: 540px;
+}
+
+html body [data-modal][data-modal] > :is(.yk-jobs-list, .yk-market-boxes, .yk-market-list, .yk-gear-inventory) {
+  flex: 1 1 0;
+  height: 0;
+  min-height: 0;
+  padding: 3px 3px 5px;
+  border: 1px solid rgba(184, 146, 62, 0.25);
+  border-radius: 14px;
+}
+
+html body [data-modal][data-modal] > :is(.yk-jobs-list, .yk-market-boxes, .yk-market-list) {
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: max-content;
+  align-content: start;
+}
+
+html body [data-modal="missions"][data-modal] > .yk-mission-body {
+  position: relative;
+  flex: 1 1 0;
+  height: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+}
+
+html body [data-modal="missions"] .yk-modal-mission-active {
+  flex: 3 2 0;
+  height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 2px 2px 5px;
+}
+
+html body [data-modal="missions"] .yk-mission-repeat {
+  flex: 2 2 0;
+  height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 2px 2px 5px;
+}
+
+html body [data-modal="missions"] .yk-mission-lock {
+  flex: 0 0 44px;
+  box-sizing: border-box;
+}
+
+html body [data-modal="missions"] .yk-mission-history-toggle {
+  flex: 0 0 36px;
+  align-self: stretch;
+  border: 1px solid rgba(184, 146, 62, 0.4);
+  border-radius: 10px;
+  background: #fff8ea;
+  padding: 0 10px;
+}
+
+html body [data-modal="missions"] .yk-mission-history {
+  position: absolute;
+  z-index: 5;
+  inset: 0 0 44px;
+  display: flex;
+  flex-direction: column;
+  padding: 8px;
+  border: 1px solid #e0c27a;
+  border-radius: 14px;
+  background: #fff9eb;
+  box-shadow: 0 6px 16px rgba(80, 52, 16, 0.15);
+}
+
+html body [data-modal="fleet"][data-modal] > .yk-fleet-info {
+  flex: 0 0 42%;
+  height: 42%;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+html body [data-modal="fleet"] .yk-fleet-info-body {
+  box-sizing: border-box;
+  height: 100%;
+  justify-content: flex-start;
+}
+
+html body [data-modal="fleet"] .yk-fleet-info-body > button {
+  flex: 0 0 auto;
+  margin-top: 0;
+}
+
+html body [data-modal] .yk-modal-detail-scroll {
+  display: flex;
+  flex: 1 1 0;
+  height: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+html body [data-modal="gear"] .yk-modal-detail-scroll {
+  gap: 0;
+}
+
+html body [data-modal="fleet"][data-modal] > .yk-fleet-inv {
+  flex: 1 1 0;
+  height: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: 100px;
+  align-content: start;
+  gap: 6px;
+  padding: 6px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  border: 1px solid rgba(184, 146, 62, 0.25);
+  border-radius: 14px;
+}
+
+html body [data-modal="fleet"] .yk-fleet-inv-slot {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 100px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+html body [data-modal="gear"][data-modal] {
+  --m-height: min(84dvh, 780px);
+}
+
+html body [data-modal="gear"][data-modal] > :is(.yk-gear-detail, .yk-gear-detail-empty) {
+  flex: 0 0 304px;
+  height: 304px;
+  margin: 0;
+}
+
+html body [data-modal="gear"][data-modal] > .yk-gear-detail {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+html body [data-modal="gear"] .yk-gear-detail-body {
+  box-sizing: border-box;
+  gap: 4px;
+  overflow: hidden;
+}
+
+html body [data-modal="gear"] .yk-gear-detail-desc {
+  min-height: 30px;
+  height: 30px;
+  max-height: 30px;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+html body [data-modal="gear"] .yk-gear-markers {
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+html body [data-modal="gear"] .yk-gear-detail-body > * {
+  flex-shrink: 0;
+}
+
+html body [data-modal="gear"] .yk-gear-upgrade {
+  flex: 0 0 auto;
+  margin-top: 0;
+}
+
+@media (max-height: 700px) {
+  html body [data-modal="gear"] .yk-gear-markers {
+    height: 76px;
+    margin-top: 4px;
+  }
+}
+
+html body [data-modal="shop"][data-modal] > .yk-market-head {
+  min-height: 52px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(184, 146, 62, 0.28);
+}
+
+html body [data-modal="shop"] .yk-market-head > div:first-child {
+  flex-shrink: 0;
+}
+
+html body [data-modal="shop"] .yk-market-head-side {
+  min-width: 0;
+}
+
+html body [data-modal="shop"] .yk-market-wallet {
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+
+html body [data-modal="shop"][data-modal] > .yk-market-pull {
+  flex: 0 0 64px;
+  height: 64px;
+  padding: 4px 8px;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+html body [data-modal="shop"] .yk-market-pull img {
+  max-height: 54px;
+  object-fit: contain;
+}
+
+html body [data-modal="shop"] .yk-modal-market-empty {
+  display: flex;
+  justify-content: center;
+}
+
+html body [data-modal="shop"] .yk-market-boxes > .yk-market-box {
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+html body [data-modal="exchange"][data-modal] > .flex {
+  height: auto;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(184, 146, 62, 0.28);
+}
+
+html body [data-modal="exchange"][data-modal] > .yk-exchange-shop {
+  flex: 1 1 0;
+  flex-shrink: 1;
+  height: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Machine upgrades */
+html body [data-modal="upgrade"][data-modal] {
+  --m-height: 580px;
+}
+
+html body [data-modal="upgrade"][data-modal] > .yk-upgrade-hero {
+  flex: 1 1 0;
+  height: 0;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+html body [data-modal="upgrade"] .yk-upgrade-art {
+  min-height: 0;
+  overflow: hidden;
+}
+
+html body [data-modal="upgrade"] .yk-upgrade-art img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+html body [data-modal="upgrade"] .yk-upgrade-info {
+  height: 100%;
+  justify-content: flex-start;
+}
+
+html body [data-modal="upgrade"][data-modal] > .yk-upgrade-kind-panel {
+  flex: 0 0 132px;
+  height: 132px;
+}
+
+html body [data-modal="upgrade"] .yk-upgrade-kinds {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+html body [data-modal="upgrade"][data-modal] > .yk-upgrade-confirm {
+  position: relative;
+  bottom: auto;
+  flex: 0 0 92px;
+  height: 92px;
+  padding: 6px 0 2px;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+html body [data-modal="upgrade"] .yk-upgrade-bill {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+/* Purchase and reward dialogs */
+html body [data-modal="purchase"][data-modal] {
+  --m-height: 300px;
+  position: relative;
+}
+
+html body [data-modal="purchase"] .yk-modal-content {
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  gap: 8px;
+}
+
+html body [data-modal="purchase"] .yk-modal-content > * {
+  margin: 0;
+}
+
+html body [data-modal="purchase"] .yk-shop-confirm-cost {
+  align-self: center;
+}
+
+html body [data-modal="purchase"] [data-modal-error] {
+  position: static;
+  box-shadow: none;
+}
+
+html body [data-modal="purchase"] .yk-modal-footer {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  align-items: stretch;
+  height: 60px;
+}
+
+html body [data-modal="purchase"] .yk-shop-pay {
+  grid-column: 2;
+  grid-row: 1;
+  align-content: center;
+}
+
+html body [data-modal="purchase"] .yk-shop-buy-cancel {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+html body [data-modal="pack"][data-modal] {
+  --m-height: 420px;
+  position: relative;
+}
+
+html body [data-modal="pack"][data-modal] > .yk-pack-grid {
+  flex: 1 1 0;
+  height: 0;
+  grid-auto-rows: 76px;
+  align-content: start;
+  padding: 2px;
+}
+
+html body [data-modal="pull"][data-modal] {
+  --m-height: 520px;
+}
+
+html body [data-modal="pull"][data-modal] > .yk-pull-kicker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+}
+
+html body [data-modal="pull"][data-modal] > .yk-pull-stage {
+  flex: 0 0 30%;
+  height: 30%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+html body [data-modal="pull"] .yk-pull-stage img {
+  max-height: 100%;
+}
+
+html body [data-modal="pull"] .yk-pull-ring {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+html body [data-modal="pull"][data-modal] > .yk-modal-pull-details {
+  border: 1px solid rgba(184, 146, 62, 0.3);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.65);
+  padding: 10px;
+}
+
+html body [data-modal][data-modal] > .yk-pull-ok {
+  height: 44px;
+}
+
+html body :is(.yk-shop-buy-backdrop, .yk-pull-backdrop, .yk-pack-backdrop) {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+/* Rankings */
+html body [data-modal="ranking"][data-modal] {
+  --m-height: 548px;
+  gap: 0;
+  padding: 0;
+}
+
+html body [data-modal="ranking"][data-modal] > .yk-rank-modal-head {
+  height: 64px;
+}
+
+html body [data-modal="ranking"][data-modal] > .yk-rank-modal-body {
+  flex: 1 1 0;
+  height: 0;
+  overflow: hidden;
+}
+
+html body [data-modal="ranking"] .yk-rank-board {
+  height: 100%;
+  min-height: 0;
+}
+
+html body [data-modal="ranking"] .yk-rank-me {
+  flex: 0 0 auto;
+  min-height: 60px;
+  box-sizing: border-box;
+}
+
+html body [data-modal="ranking"] .yk-rank-board-list {
+  flex: 1 1 0;
+  height: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+/* Profile menu */
+html body .yk-yard-shell .yk-play-menu {
+  box-sizing: border-box;
+  height: min(292px, calc(100dvh - 72px - env(safe-area-inset-top)));
+  max-height: calc(100dvh - 72px - env(safe-area-inset-top));
+  overflow: clip;
+  overscroll-behavior: contain;
+}
+
+html body .yk-yard-shell .yk-play-menu-brand {
+  flex: 0 0 auto;
+}
+
+html body .yk-yard-shell .yk-modal-menu-content {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+  flex-direction: column;
+  gap: 6px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+html body .yk-yard-shell .yk-modal-menu-content > * {
+  flex-shrink: 0;
+}
+
+@media (max-width: 360px) {
+  html body .yk-bottom-stack > [data-modal][data-modal],
+  html body [data-modal="unlock"][data-modal] {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+
+  html body [data-modal][data-modal] > .yk-hall-banner {
+    margin-left: -10px;
+    margin-right: -10px;
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+
+  html body [data-modal][data-modal] > :is(.yk-build-head, .yk-hall-head) {
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  html body [data-modal] .yk-build-copy {
+    padding: 7px;
+  }
+
+  html body [data-modal] .yk-modal-building-tools > * {
+    padding: 2px 3px;
+    font-size: 11px;
+    line-height: 1.2;
+    word-break: keep-all;
+  }
+
+  html body [data-modal][data-modal] > .yk-modal-building-tools:has(> :nth-child(2)) {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  }
+
+  html body [data-modal] .yk-build-foot .yk-build-cost {
+    gap: 4px;
+  }
+
+  html body [data-modal] .yk-build-cost-item {
+    flex-wrap: wrap;
+    align-content: center;
+    padding: 2px;
+    gap: 0 2px;
+    line-height: 1.15;
+  }
+
+  html body [data-modal] .yk-build-cost-item img {
+    width: 16px;
+    height: 16px;
+  }
+
+  html body [data-modal] .yk-build-cost-item strong {
+    font-size: 12px;
+  }
+
+  html body [data-modal] .yk-build-cost-item em {
+    font-size: 10px;
+  }
+
+  html body [data-modal="shop"][data-modal] > .yk-market-head {
+    gap: 4px;
+  }
+
+  html body [data-modal="shop"] .yk-market-head h2 {
+    font-size: 18px;
+  }
+
+  html body [data-modal="shop"] .yk-market-head-side {
+    gap: 4px;
+  }
+
+  html body [data-modal="shop"] .yk-market-wallet {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+    font-size: 11px;
+  }
+
+  html body [data-modal="shop"] .yk-market-box {
+    grid-template-columns: 76px minmax(0, 1fr);
+    gap: 6px;
+    padding: 8px;
+  }
+
+  html body [data-modal="upgrade"] .yk-upgrade-go {
+    width: 88px;
+    min-width: 88px;
+  }
+
+  html body [data-modal="upgrade"] .yk-upgrade-kinds {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 3px;
+  }
+
+  html body [data-modal="upgrade"] .yk-upgrade-kind {
+    padding: 4px 1px;
+    font-size: 10px;
+  }
+}
+
+@media (max-height: 700px) {
+  html body [data-modal][data-modal] {
+    gap: 6px;
+  }
+
+  html body [data-modal][data-modal] > .yk-hall-banner {
+    height: 46px;
+    min-height: 46px;
+  }
+
+  html body [data-modal][data-modal] > :is(.yk-truck-head, .yk-mission-head, .yk-fleet-head, .yk-gear-head, .yk-jobs-head, .yk-upgrade-topbar) {
+    height: 38px;
+    min-height: 38px;
+    padding-bottom: 3px;
+  }
+
+  html body [data-modal="gear"][data-modal] > :is(.yk-gear-detail, .yk-gear-detail-empty) {
+    flex: 0 0 55%;
+    height: 55%;
+  }
+
+  html body [data-modal="gear"][data-modal] > .yk-gear-inventory {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+
+  html body [data-modal="building"][data-modal]:has(> .yk-modal-building-details) > .yk-hall-head {
+    flex: 1 1 0;
+    height: 0;
+  }
+
+  html body [data-modal="upgrade"][data-modal] > .yk-upgrade-kind-panel {
+    flex-basis: 88px;
+    height: 88px;
+  }
+
+  html body [data-modal="upgrade"][data-modal] > .yk-upgrade-confirm {
+    flex-basis: 76px;
+    height: 76px;
+  }
+
+  html body :is(.yk-shop-buy-backdrop, .yk-pull-backdrop, .yk-pack-backdrop) {
+    padding: 10px;
+  }
+}
+
+@media (max-height: 480px) {
+  html body .yk-bottom-stack > [data-modal][data-modal] {
+    --m-available: calc(100dvh - 100px - max(12px, env(safe-area-inset-bottom)));
+  }
+
+  html body [data-modal][data-modal] > :is(.yk-hall-banner) {
+    height: 38px;
+    min-height: 38px;
+  }
+
+  html body [data-modal] .yk-hall-close {
+    width: 30px;
+    height: 30px;
+  }
+
+  html body [data-modal][data-modal] > .yk-modal-building-tools,
+  html body [data-modal="construction"][data-modal] > button {
+    height: 30px;
+  }
+
+  html body [data-modal] .yk-modal-building-tools > * {
+    height: 30px;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+}
+
+/* Difficulty selection and defense */
+html body .yk-bottom-stack > [data-modal][data-modal] {
+  position: relative;
+}
+
+html body [data-modal="difficulty"][data-modal] {
+  --m-height: 640px;
+  --m-available: calc(100dvh - 24px);
+  padding: 0 12px 14px;
+}
+
+html body [data-modal="difficulty"][data-modal] > .yk-diff-banner {
+  position: relative;
+  top: auto;
+  height: 68px;
+  max-width: none;
+  margin: 0 -12px;
+}
+
+html body [data-modal="difficulty"] .yk-modal-difficulty-content {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+html body [data-modal="difficulty"] .yk-diff-grid {
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: max-content;
+}
+
+html body [data-modal="difficulty"] .yk-diff-status {
+  margin: 0;
+}
+
+html body [data-modal="defense-boss"][data-modal],
+html body [data-modal="defense-buff"][data-modal] {
+  --m-height: 520px;
+  --m-available: calc(100dvh - 32px);
+}
+
+html body [data-modal][data-modal] > :is(.yk-defense-boss-list, .yk-defense-buff-list) {
+  flex: 1 1 0;
+  height: 0;
+  grid-auto-rows: max-content;
+  align-content: start;
+  padding: 2px;
+}
+
+html body [data-modal="defense-slot"][data-modal] {
+  --m-height: 340px;
+  --m-available: calc(100% - 24px);
+  overflow: visible;
+}
+
+html body [data-modal="defense-slot"][data-modal] > .yk-defense-bubble-head {
+  height: 52px;
+  align-items: center;
+}
+
+html body [data-modal="defense-slot"] .yk-defense-bubble-head :is(p, h2) {
+  margin: 0;
+  line-height: 1.2;
+}
+
+html body [data-modal="defense-slot"][data-modal] > .yk-defense-inv {
+  flex: 0 0 32%;
+  height: 32%;
+}
+
+html body [data-modal="defense-slot"] .yk-defense-inv > * {
+  flex-shrink: 0;
+}
+
+html body [data-modal="defense-slot"][data-modal] > .yk-defense-info {
+  flex: 1 1 0;
+  height: 0;
+}
+
+html body [data-modal="defense-error"][data-modal] {
+  --m-height: 240px;
+}
+
+html body [data-modal="defense-leave"][data-modal] {
+  --m-height: 280px;
+}
+
+html body [data-modal="defense-leave"][data-modal] > .grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+}
+
+html body [data-modal="defense-leave"][data-modal] > .grid > button {
+  min-width: 0;
+  padding-left: 4px;
+  padding-right: 4px;
+  font-size: 13px;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+html body [data-modal] :is(h1, h2, p) {
+  word-break: keep-all;
+}
+
+html body [data-modal="defense-result"][data-modal] {
+  --m-height: 560px;
+}
+
+html body [data-modal] .yk-modal-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+html body [data-modal] .yk-modal-stack > * {
+  margin: 0;
+}
+
+html body [data-modal] .yk-modal-center {
+  align-items: stretch;
+  justify-content: safe center;
+  text-align: center;
+}
+
+html body [data-modal="defense-result"] .yk-modal-result-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* Jobs */
+html body [data-modal="job-stages"][data-modal] {
+  --m-height: 370px;
+  --m-available: 92dvh;
+}
+
+html body [data-modal="job-stages"][data-modal] > .yk-job-stage-head {
+  height: 52px;
+  align-items: center;
+}
+
+html body [data-modal="job-stages"][data-modal] > .yk-job-stage-grid {
+  flex: 1 1 0;
+  height: 0;
+  grid-template-rows: repeat(2, max-content);
+  align-content: safe center;
+}
+
+html body [data-modal="job-stages"][data-modal] > .yk-job-stage-goal {
+  height: 48px;
+  overflow-y: auto;
+}
+
+html body [data-modal="job-ready"][data-modal],
+html body [data-modal="expo-how"][data-modal] {
+  --m-height: 520px;
+  --m-available: 96dvh;
+}
+
+html body [data-modal="expo-how"][data-modal] > * {
+  align-self: stretch;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+html body [data-modal][data-modal] > .yk-job-ready-hint {
+  height: 40px;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+html body [data-modal][data-modal] > .yk-job-guide {
+  flex: 1 1 0;
+  height: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) 100px auto;
+  gap: 8px;
+}
+
+html body [data-modal] .yk-job-guide-stage {
+  min-height: 0;
+}
+
+html body [data-modal] .yk-job-guide-stage img {
+  width: 100%;
+  height: 100%;
+}
+
+html body [data-modal] .yk-job-guide-copy {
+  box-sizing: border-box;
+  height: 100%;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+html body [data-modal="job-ready"][data-modal] > .yk-modal-job-status {
+  flex: 0 0 20px;
+  height: 20px;
+}
+
+html body [data-modal="job-ready"] .yk-modal-job-status > * {
+  margin: 0;
+}
+
+html body [data-modal="job-result"][data-modal] {
+  --m-height: 440px;
+  --m-available: 90dvh;
+  top: 50%;
+  bottom: auto;
+  transform: translateY(-50%);
+}
+
+html body [data-modal="job-result"] .yk-modal-job-result-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 72px;
+}
+
+html body [data-modal="job-result"] .yk-job-result-actions .yk-lux-cta {
+  width: 100%;
+}
+
+/* Exhibition */
+html body [data-modal="expo-result"][data-modal] {
+  --m-height: 560px;
+  --m-available: 92dvh;
+  top: 50%;
+  bottom: auto;
+  transform: translateY(-50%);
+}
+
+html body [data-modal="expo-result"] .yk-modal-expo-result-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+html body [data-modal="expo-result"] .yk-modal-expo-result-head h2 {
+  margin: 0;
+  color: #3d2a12;
+  font-size: 20px;
+  font-weight: 900;
+}
+
+html body [data-modal="expo-result"][data-modal] > .yk-modal-expo-scores {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: repeat(3, minmax(64px, 1fr));
+  gap: 8px;
+}
+
+html body [data-modal="expo-result"] .yk-expo-result-panel {
+  align-content: center;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+html body [data-modal="expo-join"][data-modal] {
+  --m-available: 100%;
+  height: auto;
+  max-height: none;
+  top: 7%;
+  bottom: 3.5%;
+}
+
+html body [data-modal="expo-join"] .yk-modal-join-head {
+  padding: 0 36px 6px;
+  text-align: center;
+}
+
+html body [data-modal="expo-join"][data-modal] > form {
+  flex: 1 1 0;
+  height: 0;
+  min-height: 0;
+}
+
+html body [data-modal="expo-join"] .yk-expo-join-body {
+  flex: 1 1 0;
+  height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: max-content;
+}
+
+html body [data-modal="expo-join"] .yk-expo-consent {
+  height: 140px;
+  min-height: 140px;
+  max-height: 140px;
+  overscroll-behavior: contain;
+}
+
+html body [data-modal="expo-join"] .yk-expo-join-actions {
+  max-height: 55%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+html body .yk-expo-stage [data-modal="ranking"][data-modal] {
+  --m-available: 78dvh;
+}
+
+/* Full-screen map preview */
+html body [data-modal="map"][data-modal] {
+  --m-height: 100dvh;
+  --m-available: 100dvh;
+  gap: 0;
+}
+
+html body [data-modal="map"][data-modal] > .yk-map-zoom-bar {
+  flex-wrap: wrap;
+}
+
+html body [data-modal="map"][data-modal] > .yk-map-zoom-view {
+  flex: 1 1 0;
+  height: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* Building preview and cafe gift */
+html body [data-modal="preview"][data-modal] {
+  --m-height: 720px;
+}
+
+html body [data-modal="preview"][data-modal] > :nth-child(2) {
+  flex: 1 1 0;
+  height: 0;
+  min-height: 0;
+}
+
+html body [data-modal="preview"][data-modal] > :nth-child(3) {
+  flex: 0 0 76px;
+  height: 76px;
+  min-height: 0;
+  padding: 8px 10px;
+  border: 1px solid rgba(184, 146, 62, 0.35);
+  border-radius: 12px;
+  background: #fffdf6;
+}
+
+html body [data-modal="preview"][data-modal] > :nth-child(4) {
+  flex: 0 0 174px;
+  height: 174px;
+  grid-auto-rows: max-content;
+  align-content: start;
+  padding: 2px;
+}
+
+html body [data-modal="cafe-gift"][data-modal] {
+  --m-height: 600px;
+  --m-available: calc(100dvh - 28px);
+  gap: 0;
+}
+
+html body [data-modal="cafe-gift"][data-modal] > [data-modal-header] {
+  height: 64px;
+  padding-top: 16px;
+  padding-bottom: 4px;
+}
+
+html body [data-modal="cafe-gift"][data-modal] > :nth-child(2):not([role="alert"]) {
+  flex: 0 0 34%;
+  height: 34%;
+  min-height: 0;
+  transition: none;
+}
+
+html body [data-modal="cafe-gift"][data-modal] > :nth-child(2):not([role="alert"]) > [class*="__box"] {
+  width: min(100%, 188px);
+  height: 86%;
+  max-height: 188px;
+}
+
+html body [data-modal="cafe-gift"][data-modal] > [data-modal-scroll] {
+  flex: 1 1 0;
+  height: 0;
+  scrollbar-color: #8c7650 transparent;
+}
+
+html body [data-modal="cafe-gift"][data-modal] > [role="alert"] {
+  margin: 24px 18px 6px;
+}
+
+/* Pause overlays */
+html body :is(.yk-plan-pause, .yk-expo-pause-layer) {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+html body .yk-modal-pause-content {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  gap: 12px;
+  width: min(320px, calc(100% - 24px));
+  height: min(240px, calc(100dvh - 24px));
+  margin: auto;
+  padding: 16px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 20px;
+  background: rgba(15, 23, 42, 0.78);
+  color: #fff;
+  text-align: center;
+}
+
+html body .yk-expo-pause-layer .yk-modal-pause-content {
+  height: min(340px, calc(100dvh - 24px));
+}
+
+html body .yk-modal-pause-content > * {
+  flex-shrink: 0;
+}
+
+html body .yk-expo-pause-layer .yk-modal-pause-content:not(:has(> :nth-child(3))) {
+  height: min(200px, calc(100dvh - 24px));
+}
+
+@media (max-height: 650px) {
+  html body [data-modal="preview"][data-modal] > :nth-child(3) {
+    flex-basis: 70px;
+    height: 70px;
+  }
+
+  html body [data-modal="preview"][data-modal] > :nth-child(4) {
+    flex-basis: 100px;
+    height: 100px;
+  }
+
+  html body [data-modal="difficulty"][data-modal] > .yk-diff-banner {
+    height: 56px;
+  }
+
+  html body [data-modal][data-modal] > .yk-job-guide {
+    grid-template-rows: minmax(0, 1fr) 88px auto;
+  }
+}
+
+@media (max-width: 360px) {
+  html body [data-modal="difficulty"] .yk-diff-card {
+    grid-template-columns: 68px minmax(0, 1fr);
+  }
+
+  html body [data-modal="defense-buff"][data-modal] > .yk-defense-buff-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

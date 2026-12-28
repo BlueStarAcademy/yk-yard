@@ -12,7 +12,7 @@ export async function POST(request: Request) {
     return NextResponse.json(await completeConstruction(session.user.id, body.buildingId ?? ""));
   } catch (error) {
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "건설 완료 실패" },
+      { error: error instanceof Error ? error.message : "완료 처리에 실패했습니다." },
       { status: 400 },
     );
   }

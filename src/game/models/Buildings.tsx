@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo } from "react";
-import { YardSprite } from "../look/yardMaps";
 import { getFacilityModel, type FacilityId } from "./facilityModels";
 
 export { OfficeBuilding } from "./OfficeBuilding";
@@ -36,19 +35,8 @@ export function PlantBuilding({ level, kind }: { level: number; kind: "gold" | "
   return <FacilityModel id={kind === "gold" ? "goldPlant" : "diamondPlant"} level={level} />;
 }
 
-export function CafeBuilding({ level, giftReady = false }: { level: number; giftReady?: boolean }) {
-  return (
-    <group>
-      <FacilityModel id="cafe" level={level} />
-      <YardSprite
-        src="/images/ui/cafe-gift-elite.webp"
-        position={[0.06, giftReady ? 0.78 : 0.62, 1.14]}
-        scale={giftReady ? 0.72 : 0.52}
-        anchor="bottom"
-        color={giftReady ? "#ffffff" : "#d6d3d1"}
-      />
-    </group>
-  );
+export function CafeBuilding({ level }: { level: number }) {
+  return <FacilityModel id="cafe" level={level} />;
 }
 
 export function ExchangeBuilding() {

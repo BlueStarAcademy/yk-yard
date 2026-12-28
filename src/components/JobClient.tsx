@@ -327,8 +327,8 @@ export function JobClient({ jobId }: { jobId: JobId }) {
     <main className="yk-play-shell yk-plan-shell mx-auto h-dvh w-full max-w-md overflow-hidden">
       {phase === "stages" ? (
         <PlanStage bg={MODE_PLAY_ART[job.mode]} className="yk-plan-count">
-          <div className="yk-job-stages" role="dialog" aria-modal="true" aria-labelledby="yk-job-stage-title">
-            <div className="yk-job-stage-head">
+          <div data-modal="job-stages" className="yk-job-stages" role="dialog" aria-modal="true" aria-labelledby="yk-job-stage-title">
+            <div data-modal-header className="yk-job-stage-head">
               <div>
                 <p className="yk-play-kicker">스테이지 선택</p>
                 <h1 id="yk-job-stage-title">{job.name}</h1>
@@ -345,7 +345,7 @@ export function JobClient({ jobId }: { jobId: JobId }) {
               <span style={{ width: `${Math.round((Math.min(clearedStage, JOB_STAGE_MAX) / JOB_STAGE_MAX) * 100)}%` }} />
               <b>{stageReady ? `${Math.min(clearedStage, JOB_STAGE_MAX)}/${JOB_STAGE_MAX}` : "…"}</b>
             </div>
-            <div className="yk-job-stage-grid">
+            <div data-modal-scroll className="yk-job-stage-grid">
               {Array.from({ length: JOB_STAGE_MAX }, (_, index) => {
                 const value = index + 1;
                 const open = jobStageUnlocked(value, clearedStage, stageCap);
@@ -395,13 +395,17 @@ export function JobClient({ jobId }: { jobId: JobId }) {
               view={job.mode === "compact" ? "rear" : "threeQuarter"}
             />
           </div>
-          <div className="yk-job-ready" role="dialog" aria-modal="true" aria-labelledby="yk-job-ready-title">
+          <div data-modal="job-ready" className="yk-job-ready" role="dialog" aria-modal="true" aria-labelledby="yk-job-ready-title">
+            <div className="yk-modal-title" data-modal-header>
             <p className="yk-play-kicker">{stage}스테이지 · 게임 방식</p>
             <h1 id="yk-job-ready-title">{job.name}</h1>
+            </div>
             <p className="yk-job-ready-hint">목표 · {jobStageGoal(jobId, stage).label}</p>
             <JobGuideDeck slides={JOB_GUIDE[job.mode]} mode={job.mode} />
+            <div className="yk-modal-job-status" data-modal-scroll>
             {startError ? <p className="yk-play-error">{startError}</p> : null}
             {stamina != null && stamina < jobCost ? <p className="yk-job-stage-short">행동력이 부족합니다</p> : null}
+            </div>
             <div className="yk-job-ready-actions">
               <button type="button" className="yk-lux-cta is-sub" onClick={() => setPhase("stages")}>
                 스테이지 선택
@@ -525,7 +529,8 @@ function JobResultCard({
   const cost = result.state?.energy?.jobCost ?? STAMINA_JOB_COST;
 
   return (
-    <div className="yk-plan-result yk-lux-result yk-job-result">
+    <div data-modal="job-result" role="dialog" aria-label="스테이지 결과" className="yk-plan-result yk-lux-result yk-job-result">
+      <div className="yk-modal-job-result-head" data-modal-header>
       <div
         className="yk-job-result-stamina"
         aria-label={`현재 행동력 ${result.state?.energy?.stamina ?? 0}/${result.state?.energy?.staminaMax ?? 24}`}
@@ -541,6 +546,8 @@ function JobResultCard({
         failed={!result.success}
         tone="result"
       />
+      </div>
+      <div className="yk-modal-content yk-modal-stack yk-modal-center" data-modal-scroll>
       {verdict ? (
         <div className={`yk-job-verdict is-${verdict.kind}`}>
           <strong>{verdict.title}</strong>
@@ -551,6 +558,7 @@ function JobResultCard({
       )}
       <JobLootChips rewards={result.rewards} bonus={result.rewardBonus} />
       {result.error ? <p className="yk-play-error">{result.error}</p> : null}
+      </div>
       <div className="yk-job-result-actions">
         <button
           type="button"

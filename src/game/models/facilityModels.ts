@@ -969,3 +969,5 @@ export function getFacilityModel(id: FacilityId, input: number): Group {
   cache.set(key, group);
   return group;
 }
+
+export { hall, door, sign, shutter, crate, barrel, pallet, pile, steel, conveyor };

@@ -167,6 +167,7 @@ export function YardStage2D({
     };
 
     const onWheel = (event: WheelEvent) => {
+      if (event.target instanceof Element && event.target.closest("[data-modal], .yk-play-menu")) return;
       if (cueActive.current) return;
       event.preventDefault();
       const factor = Math.exp(-event.deltaY * 0.0016);

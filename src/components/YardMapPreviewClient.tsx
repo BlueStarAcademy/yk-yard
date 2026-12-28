@@ -136,8 +136,8 @@ function MapZoom({ src, title, onClose }: { src: string; title: string; onClose:
   }
 
   return (
-    <div className="yk-map-zoom" role="dialog" aria-modal="true" aria-label={`${title} 원본 확대`}>
-      <div className="yk-map-zoom-bar">
+    <div data-modal="map" className="yk-map-zoom" role="dialog" aria-modal="true" aria-label={`${title} 원본 확대`}>
+      <div data-modal-header className="yk-map-zoom-bar">
         <strong>{title}</strong>
         <span>{native ? `${native.width}×${native.height}` : ""} · {label}</span>
         <button type="button" onClick={() => setScale((value) => Math.max(0.2, Number((value - 0.25).toFixed(2))))}>

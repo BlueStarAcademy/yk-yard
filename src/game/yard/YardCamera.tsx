@@ -149,6 +149,7 @@ export function YardCamera({
     };
 
     const onWheel = (event: WheelEvent) => {
+      if (event.target instanceof Element && event.target.closest("[data-modal], .yk-play-menu")) return;
       if (cinematic.current && !cue?.interactive) return;
       event.preventDefault();
       const pixels = Math.max(-WHEEL_PIXEL_CAP, Math.min(WHEEL_PIXEL_CAP, wheelPixels(event)));

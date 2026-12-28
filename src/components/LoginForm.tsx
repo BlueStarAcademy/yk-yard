@@ -111,7 +111,7 @@ export function LoginForm() {
       <section className="yk-login-card">
         <p className="yk-login-kicker">YK건기 공식 기지</p>
         <BrandLogo className="yk-login-logo" />
-        <h1>{mode === "login" ? "YK BASE 입장" : "새 기지 만들기"}</h1>
+        <h1>{mode === "login" ? "YK건기 최후의 현장(TD)" : "새 기지 만들기"}</h1>
         <p className="yk-login-lead">{COMPANY.tagline}</p>
         <form className="yk-login-form" onSubmit={onSubmit}>
           <label className="yk-login-field">

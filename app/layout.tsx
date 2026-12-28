@@ -1,9 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import "./modals.css";
 
 export const metadata: Metadata = {
-  title: "YK BASE | YK건기",
-  description: "신의 한 삽과 YK 타워디펜스 바로가기",
+  title: "YK건기 Games",
+  description: "퍼펙트 로드와 YK건기 최후의 현장(TD) 바로가기",
 };
 
 export const viewport: Viewport = {

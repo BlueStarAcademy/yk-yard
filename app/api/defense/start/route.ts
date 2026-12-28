@@ -17,7 +17,7 @@ export async function POST(request: Request) {
     );
   } catch (error) {
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "긴급현장 출동 실패" },
+      { error: error instanceof Error ? error.message : "최후의 현장 출동 실패" },
       { status: 400 },
     );
   }

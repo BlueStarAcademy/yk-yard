@@ -99,7 +99,7 @@ export const REGION_META: Record<
     name: "브랜드 마당",
     unlockHint: "사무소 3레벨이 되면 격납고와 골재 창고가 들어설 넓은 땅을 열 수 있습니다.",
     lockedHint: "사무소 3레벨과 정비동 건설이 필요합니다.",
-    center: [18.4, 3.5],
+    center: [18.2, 2.3],
     bounds: { minX: 8.6, maxX: 28.2, minZ: -7.2, maxZ: 14.2 },
     unlockCost: cost(16, 10),
     opens: ["브랜드 격납고 기초", "골재 창고 기초", "철근 야적"],
@@ -109,7 +109,7 @@ export const REGION_META: Record<
     name: "골재 마당",
     unlockHint: "브랜드 마당에 골재 창고 자리가 있습니다.",
     lockedHint: "브랜드 마당을 열면 골재 창고를 지을 수 있습니다.",
-    center: [22.2, 8.4],
+    center: [21.6, 2.3],
     bounds: { minX: 8.6, maxX: 28.2, minZ: -7.2, maxZ: 14.2 },
     unlockCost: cost(16, 10),
     opens: ["골재 창고 기초"],
@@ -119,7 +119,7 @@ export const REGION_META: Record<
     name: "철근 마당",
     unlockHint: "사무소 4레벨이 되면 철근 창고 부지를 열 수 있습니다.",
     lockedHint: "사무소 4레벨이 필요합니다.",
-    center: [-18.4, 0],
+    center: [-18.4, 2.3],
     bounds: { minX: -28.2, maxX: -8.6, minZ: -7.2, maxZ: 7.2 },
     unlockCost: cost(16, 10, 8),
     opens: ["철근 창고 기초"],
@@ -129,7 +129,7 @@ export const REGION_META: Record<
     name: "생산 마당",
     unlockHint: "사무소 5레벨이 되면 골드 생산소와 교환소가 들어설 넓은 땅을 열 수 있습니다.",
     lockedHint: "사무소 5레벨이 필요합니다.",
-    center: [-9.9, -13.9],
+    center: [-14.8, -13.6],
     bounds: { minX: -28.2, maxX: 8.4, minZ: -20.4, maxZ: -7.4 },
     unlockCost: cost(20, 12, 8),
     opens: ["골드 생산소 기초", "교환소 기초"],
@@ -139,7 +139,7 @@ export const REGION_META: Record<
     name: "외곽 생산 마당",
     unlockHint: "사무소 6레벨이 되면 다이아 생산소와 외곽 전시 부지를 열 수 있습니다.",
     lockedHint: "사무소 6레벨이 필요합니다.",
-    center: [18.4, -13.9],
+    center: [18.3, -13.4],
     bounds: { minX: 8.6, maxX: 28.2, minZ: -20.4, maxZ: -7.4 },
     unlockCost: cost(24, 14, 10),
     opens: ["다이아 생산소 기초", "외곽 브랜드 전시", "YK갤러리 Cafe"],
@@ -149,7 +149,7 @@ export const REGION_META: Record<
     name: "외곽 부지",
     unlockHint: "외곽 생산 마당에 전시와 YK갤러리 Cafe 자리가 있습니다.",
     lockedHint: "사무소 6레벨에 외곽 생산 마당을 열 수 있습니다.",
-    center: [18.4, -16.8],
+    center: [22.6, -15.4],
     bounds: { minX: 8.6, maxX: 28.2, minZ: -20.4, maxZ: -7.4 },
     unlockCost: cost(18, 14, 12),
     opens: ["외곽 브랜드 전시", "YK갤러리 Cafe"],
@@ -229,52 +229,55 @@ export const LEVEL_REGION_LADDER: { id: RegionId; need: RegionId; office: number
 
 export const ACTIVE_REGION_IDS: RegionId[] = ["starter", ...LEVEL_REGION_LADDER.map((step) => step.id)];
 
-/** 건물 기초 위치. 빈 땅에 순서대로 올린다. */
+/**
+ * 건물 기초 위치. 빈 땅에도 같은 자리를 쓴다.
+ * 캠퍼스 격자: 생산 열 z=-13.6, 작업 열 z=2.3, 서측 열 x=-18.4, 동측 열 x=14.8 / 21.6.
+ */
 export const LOTS: Record<
   BuildingId,
   { region: RegionId; x: number; z: number }
 > = {
-  office: { region: "starter", x: -3.1, z: -2.1 },
-  warehouse: { region: "starter", x: 3.3, z: 2.3 },
-  gravelWarehouse: { region: "hangar", x: 22.2, z: 8.2 },
-  steelWarehouse: { region: "steelYard", x: -18.4, z: 0.2 },
-  goldPlant: { region: "goldYard", x: 1.4, z: -13.8 },
-  diamondPlant: { region: "diamondYard", x: 14.2, z: -13.2 },
+  office: { region: "starter", x: -3.2, z: -2.0 },
+  warehouse: { region: "starter", x: 3.2, z: 2.3 },
+  gravelWarehouse: { region: "hangar", x: 21.6, z: 2.3 },
+  steelWarehouse: { region: "steelYard", x: -18.4, z: 2.3 },
+  goldPlant: { region: "goldYard", x: -11.2, z: -13.6 },
+  diamondPlant: { region: "diamondYard", x: 14.8, z: -13.6 },
   workshop: { region: "workshop", x: 0, z: 12.4 },
-  hangar: { region: "hangar", x: 14.6, z: 1.4 },
-  exchange: { region: "goldYard", x: -16.6, z: -13.8 },
-  cafe: { region: "diamondYard", x: 22.8, z: -17.8 },
+  hangar: { region: "hangar", x: 14.8, z: 2.3 },
+  exchange: { region: "goldYard", x: -18.4, z: -13.6 },
+  cafe: { region: "diamondYard", x: 23.6, z: -18.0 },
 };
 
 export const EXCAVATOR_PAD = { x: 0.15, z: 0.35 };
-export const COLLECTOR_PAD = { x: 2.05, z: -1.05 };
-export const TRUCK_PAD = { x: 3.5, z: -0.7 };
+export const COLLECTOR_PAD = { x: 6.04, z: 3.67 };
+export const TRUCK_PAD = { x: 3.95, z: -3.3 };
 export const GRAVEL_PAD = { x: 5.3, z: 10.4 };
-export const STEEL_PAD = { x: 22.6, z: 11.6 };
-export const CAFE_PAD = { x: 22.8, z: -17.8 };
-export const OUTER_DISPLAY = { x: 22.2, z: -12.2 };
+export const STEEL_PAD = { x: 24.4, z: -3.8 };
+export const CAFE_PAD = { x: 23.6, z: -18.0 };
+export const OUTER_DISPLAY = { x: 21.8, z: -12.6 };
 
 /** 해금된 라인업을 세워 두는 자리. 얀마는 마당을 돌아다니므로 전시에서 빠질 수 있다. */
 export const HANGAR_LINEUP_SLOTS = [
-  { x: 11.2, z: -3.8 },
-  { x: 13.2, z: -3.8 },
-  { x: 15.2, z: -3.8 },
-  { x: 17.2, z: -3.8 },
-  { x: 11.2, z: -5.6 },
-  { x: 13.2, z: -5.6 },
-  { x: 15.2, z: -5.6 },
-  { x: 17.2, z: -5.6 },
+  { x: 11.4, z: -3.8 },
+  { x: 13.4, z: -3.8 },
+  { x: 15.4, z: -3.8 },
+  { x: 17.4, z: -3.8 },
+  { x: 11.4, z: -5.6 },
+  { x: 13.4, z: -5.6 },
+  { x: 15.4, z: -5.6 },
+  { x: 17.4, z: -5.6 },
 ] as const;
 
 export const OUTER_LINEUP_SLOTS = [
-  { x: 11.4, z: -17.6 },
-  { x: 13.6, z: -17.6 },
-  { x: 15.8, z: -17.6 },
-  { x: 18.0, z: -17.6 },
-  { x: 11.4, z: -10.4 },
-  { x: 13.6, z: -10.4 },
-  { x: 15.8, z: -10.4 },
-  { x: 18.0, z: -10.4 },
+  { x: 11.6, z: -17.6 },
+  { x: 13.8, z: -17.6 },
+  { x: 16.0, z: -17.6 },
+  { x: 18.2, z: -17.6 },
+  { x: 11.6, z: -10.2 },
+  { x: 13.8, z: -10.2 },
+  { x: 16.0, z: -10.2 },
+  { x: 18.2, z: -10.2 },
 ] as const;
 
 export type LayoutSnapshot = {

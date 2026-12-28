@@ -67,7 +67,7 @@ export function DefenseDifficultyModal({
       const data = (await res.json()) as DefenseLobby;
       if (cancelled) return;
       if (!res.ok) {
-        setError(data.error ?? "긴급 현장 정보를 불러오지 못했습니다.");
+        setError(data.error ?? "최후의 현장 정보를 불러오지 못했습니다.");
         return;
       }
       setLobby(data);
@@ -93,16 +93,17 @@ export function DefenseDifficultyModal({
   return (
     <div className="yk-sheet-backdrop yk-diff-backdrop" role="presentation" onClick={onClose}>
       <div
+        data-modal="difficulty"
         className="yk-sheet yk-diff-sheet"
         role="dialog"
         aria-modal="true"
-        aria-label="긴급 현장 난이도 선택"
+        aria-label="YK건기 최후의 현장(TD) 난이도 선택"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="yk-diff-banner">
+        <div data-modal-header className="yk-diff-banner">
           <div>
             <p className="yk-diff-kicker">YK건기</p>
-            <h2>긴급 현장</h2>
+            <h2>YK건기 최후의 현장(TD)</h2>
           </div>
           <div className="yk-diff-head-actions">
             {lobby ? (
@@ -123,6 +124,7 @@ export function DefenseDifficultyModal({
           </div>
         </div>
         <p className="yk-diff-lead">난이도를 고르고 출동하세요. 클리어 보상은 최대치입니다.</p>
+        <div className="yk-modal-content yk-modal-difficulty-content" data-modal-scroll>
         {lobby ? (
           <div className="yk-diff-grid">
             {lobby.difficulties.map((item) => {
@@ -186,6 +188,7 @@ export function DefenseDifficultyModal({
         ) : chosen && (lobby?.tickets ?? 0) <= 0 ? (
           <p className="yk-diff-status">출동 티켓이 없습니다.</p>
         ) : null}
+        </div>
         <div className="yk-diff-actions">
           <button type="button" className="yk-diff-rank-btn" onClick={onRanking}>
             랭킹

@@ -81,7 +81,7 @@ export function RankingBoard({ compact = false }: { compact?: boolean }) {
       <section className="yk-rank-board-list">
         {error ? <p className="yk-rank-empty">{error}</p> : null}
         {!state && !error ? <p className="yk-rank-empty">랭킹 불러오는 중...</p> : null}
-        {state && !state.rows.length ? <p className="yk-rank-empty">아직 등록된 긴급현장 기록이 없습니다.</p> : null}
+        {state && !state.rows.length ? <p className="yk-rank-empty">아직 등록된 최후의 현장 기록이 없습니다.</p> : null}
         <ol className="yk-rank-list">
           {(state?.rows ?? []).map((row) => (
             <li

@@ -40,14 +40,15 @@ export function ExpoRankBoard({
   return (
     <div className="yk-rank-backdrop" role="presentation" onClick={onClose}>
       <div
+        data-modal="ranking"
         className="yk-rank-modal"
         role="dialog"
         aria-modal="true"
-        aria-label="신의 한 삽 랭킹"
+        aria-label="퍼펙트 로드 랭킹"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="yk-rank-modal-head">
-          <h2>신의 한 삽 랭킹</h2>
+        <div data-modal-header className="yk-rank-modal-head">
+          <h2>퍼펙트 로드 랭킹</h2>
           <button className="yk-rank-close" type="button" aria-label="닫기" onClick={onClose}>
             ×
           </button>

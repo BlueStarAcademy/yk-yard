@@ -264,12 +264,16 @@ export function ExhibitionPlay({ fontClass, titleClass }: { fontClass?: string; 
             }}
           >
           {phase === "result" && result && move ? (
-            <div className="yk-expo-result" role="dialog" aria-modal="true" aria-label="결과">
+            <div data-modal="expo-result" className="yk-expo-result" role="dialog" aria-modal="true" aria-label="결과">
+              <div className="yk-modal-expo-result-head" data-modal-header>
+                <h2>결과</h2>
               {player ? (
                 <div className="yk-expo-result-top">
                   <ExpoTicketChip tickets={player.tickets} ticketMax={player.ticketMax} nextMs={player.nextMs} />
                 </div>
               ) : null}
+              </div>
+              <div className="yk-modal-content yk-modal-expo-scores" data-modal-scroll>
               <section className="yk-expo-result-panel is-score">
                 <p>이번 점수</p>
                 <h2>{result.points.toLocaleString("ko-KR")}점</h2>
@@ -290,6 +294,7 @@ export function ExhibitionPlay({ fontClass, titleClass }: { fontClass?: string; 
                 <p>누적 점수</p>
                 <b>{(me?.cumulative ?? result.points).toLocaleString("ko-KR")}점</b>
               </section>
+              </div>
               <button type="button" className="yk-expo-start" onClick={startRound}>
                 다시 도전
               </button>
@@ -336,7 +341,7 @@ export function ExhibitionPlay({ fontClass, titleClass }: { fontClass?: string; 
               <span aria-hidden>★</span> YK PLAY <span aria-hidden>★</span>
             </p>
             <h1>
-              <span data-text="신의">신의</span> <span data-text="한 삽">한 삽</span>
+              <span data-text="퍼펙트">퍼펙트</span> <span data-text="로드">로드</span>
             </h1>
             <div className="yk-expo-ribbon-row">
               <TitleSpark className="yk-expo-spark is-left" />

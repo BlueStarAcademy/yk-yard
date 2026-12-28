@@ -59,7 +59,7 @@ export const MISSIONS: MissionDef[] = [
   {
     id: "yanmar-engine",
     title: "얀마 엔진 정비",
-    summary: "신의 한 삽을 끝내고 얀마 엔진을 3레벨까지 올린 뒤 햄 롤러를 들여오세요.",
+    summary: "퍼펙트 로드를 끝내고 얀마 엔진을 3레벨까지 올린 뒤 햄 롤러를 들여오세요.",
     unlockBrand: "hamm",
     requires: [
       { type: "brandOwned", brandId: "yanmar" },
@@ -185,8 +185,8 @@ export const MISSIONS: MissionDef[] = [
   },
   {
     id: "defense-hold",
-    title: "긴급 현장 완수",
-    summary: "긴급 현장에서 20웨이브까지 버티세요.",
+    title: "최후의 현장 완수",
+    summary: "YK건기 최후의 현장(TD)에서 20웨이브까지 버티세요.",
     unlockBrand: null,
     requires: [{ type: "defenseWaves", waves: 20 }],
   },
@@ -382,7 +382,7 @@ export function requirementLabel(req: MissionRequirement): string {
     case "outerOpen":
       return "외곽 부지 개방";
     case "defenseWaves":
-      return `긴급 현장 ${req.waves}웨이브`;
+      return `최후의 현장 ${req.waves}웨이브`;
     default:
       return "조건";
   }

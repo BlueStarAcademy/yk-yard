@@ -119,6 +119,8 @@ model Yard {
   truckWantSteel     Int        @default(0)
   truckRewardGold    Int        @default(0)
   truckRewardDiamonds Int       @default(0)
+  truckGrade         String     @default("")
+  truckRefreshCount  Int        @default(0)
   truckReturnAt      DateTime?
   lastIdleAt         DateTime   @default(now())
   lastGravelAt       DateTime   @default(now())

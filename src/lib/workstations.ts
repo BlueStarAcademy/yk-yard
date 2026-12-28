@@ -1,5 +1,5 @@
 import { BRAND_LINEUP } from "./company";
-import { GRAVEL_PAD, LOTS, regionIsOpen, type RegionId } from "./layout";
+import { GRAVEL_PAD, LOTS, STEEL_PAD, regionIsOpen, type RegionId } from "./layout";
 
 export type WorkstationKind = "dirt" | "gravel" | "steel";
 export const WORKSTATION_KINDS: WorkstationKind[] = ["dirt", "gravel", "steel"];
@@ -61,7 +61,7 @@ export function workstationPlacement(kind: WorkstationKind, unlocked: readonly s
       ? regionIsOpen(unlocked, "workshop") || attached
       : regionIsOpen(unlocked, "hangar") || attached);
   // Keep the temporary steel workspace clear of the gravel warehouse entrance.
-  const fallback = kind === "gravel" ? GRAVEL_PAD : { x: 23.5, z: -3.8 };
+  const fallback = kind === "gravel" ? GRAVEL_PAD : STEEL_PAD;
   const position = attached
     ? workstationLocalToWorld(lot, 1.65 + WORKSTATION_WIDTH / 2, 0)
     : { x: fallback.x, z: fallback.z };

@@ -300,6 +300,7 @@ export function ExpoScoopGame({
 
       {paused ? (
         <div className="yk-expo-pause-layer">
+<div className="yk-modal-pause-content">
           <strong>일시정지</strong>
           <button type="button" className="yk-expo-start" onClick={() => setPaused(false)}>
             계속하기
@@ -328,6 +329,7 @@ export function ExpoScoopGame({
             메인
           </button>
         </div>
+</div>
       ) : null}
 
       {panel === "how" ? <ExpoHowGuide onConfirm={() => setPanel(null)} /> : null}

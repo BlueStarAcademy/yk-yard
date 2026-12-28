@@ -163,6 +163,7 @@ import {
 import {
   TRADE_FEE_RATE,
   TRADE_OFFERS,
+  exchangeReceiveAmount,
   isTradeSide,
   maxBuyAmount,
   minSellAmount,
@@ -174,8 +175,15 @@ import {
 } from "./trade";
 import {
   nextTruckOrderPatch,
+  refreshTruckOrderPatch,
   settleTruck,
+  truckGradeColor,
+  truckGradeName,
+  truckGradeOf,
+  truckRefreshCost,
+  truckRefreshCountOf,
   truckReturnAt,
+  truckTripDurationMs,
   truckUnlocked,
   truckWant,
   unskewTruckReturnAt,
@@ -1101,12 +1109,22 @@ export async function settleYard(yardId: string) {
       unlockedRegions: truckReady.unlockedRegions,
       truckPhase: truckReady.truckPhase,
       truckTrip: truckReady.truckTrip,
+      truckGrade: truckReady.truckGrade,
+      truckRefreshCount: truckReady.truckRefreshCount,
       truckWantDirt: truckReady.truckWantDirt,
       truckWantGravel: truckReady.truckWantGravel,
       truckWantSteel: truckReady.truckWantSteel,
       truckRewardGold: truckReady.truckRewardGold,
       truckRewardDiamonds: truckReady.truckRewardDiamonds,
       truckReturnAt: unskewTruckReturnAt(truckReady.truckReturnAt, now),
+      caps: materialWarehouseCaps({
+        warehouseLevel: truckReady.warehouseLevel,
+        warehouseBuilt: truckReady.warehouseBuilt,
+        gravelWarehouseLevel: truckReady.gravelWarehouseLevel,
+        gravelWarehouseBuilt: truckReady.gravelWarehouseBuilt,
+        steelWarehouseLevel: truckReady.steelWarehouseLevel,
+        steelWarehouseBuilt: truckReady.steelWarehouseBuilt,
+      }),
     },
     now,
   );
@@ -1349,6 +1367,12 @@ export async function getYardState(userId: string) {
       open: truckUnlocked(yard),
       phase: (yard.truckPhase === "away" || yard.truckPhase === "ready" ? yard.truckPhase : "order") as TruckPhase,
       trip: yard.truckTrip === "skip" || yard.truckTrip === "deliver" ? yard.truckTrip : "",
+      grade: truckGradeOf(yard),
+      gradeName: truckGradeName(truckGradeOf(yard)),
+      gradeColor: truckGradeColor(truckGradeOf(yard)),
+      durationMs: truckTripDurationMs(truckGradeOf(yard)),
+      refreshCount: truckRefreshCountOf(yard),
+      refreshCost: truckRefreshCost(truckRefreshCountOf(yard)),
       want: truckWant(yard),
       rewardGold: yard.truckRewardGold,
       rewardDiamonds: yard.truckRewardDiamonds,
@@ -1774,7 +1798,7 @@ export async function rushConstruction(userId: string, buildingIdRaw: string) {
   if (remain <= 0) return getYardState(userId);
   const need = rushDiamondCost(remain);
   if (yard.diamonds < need) {
-    throw new Error(`다이아가 ${need}개 필요합니다. 긴급 현장을 마치면 들어옵니다.`);
+    throw new Error(`다이아가 ${need}개 필요합니다. 최후의 현장을 마치면 들어옵니다.`);
   }
   await prisma.yard.update({
     where: { id: yard.id },
@@ -1793,25 +1817,30 @@ export async function completeConstruction(userId: string, buildingIdRaw: string
   const id = buildingIdRaw as BuildingId;
   const yard = await ensureYard(userId);
   const ends = yard[upgradeField[id]];
-  if (!ends) throw new Error("완료할 건설이 없습니다.");
+  if (!ends) return getYardState(userId);
   if (ends.getTime() > Date.now()) {
     throw new Error("아직 건설 중입니다.");
   }
   const built = yard[builtField[id]];
+  const level = yard[levelField[id]];
   const result = await prisma.yard.updateMany({
     where: {
       id: yard.id,
       [upgradeField[id]]: ends,
       [builtField[id]]: built,
-      [levelField[id]]: yard[levelField[id]],
+      [levelField[id]]: level,
     },
     data: {
       [builtField[id]]: true,
-      [levelField[id]]: built ? yard[levelField[id]] + 1 : 1,
+      [levelField[id]]: built ? level + 1 : 1,
       [upgradeField[id]]: null,
     },
   });
-  if (result.count !== 1) throw new Error("이미 완료 처리된 건설입니다.");
+  if (result.count !== 1) {
+    const latest = await prisma.yard.findUniqueOrThrow({ where: { id: yard.id } });
+    if (!latest[upgradeField[id]]) return getYardState(userId);
+    throw new Error("완료 상태를 확인하지 못했습니다.");
+  }
   return getYardState(userId);
 }
 
@@ -2137,7 +2166,7 @@ export async function actTruck(userId: string, action: string) {
       data: {
         gold: yard.gold + gold,
         diamonds: yard.diamonds + diamonds,
-        ...nextTruckOrderPatch(yard),
+        ...nextTruckOrderPatch(truckRollYard(yard)),
       },
     });
     return getYardState(userId);
@@ -2148,17 +2177,13 @@ export async function actTruck(userId: string, action: string) {
   }
 
   if (action === "refresh") {
+    const refreshCost = truckRefreshCost(truckRefreshCountOf(yard));
+    if (refreshCost > 0 && yard.gold < refreshCost) throw new Error("골드가 부족합니다.");
     await prisma.yard.update({
       where: { id: yard.id },
       data: {
-        truckPhase: "away",
-        truckTrip: "skip",
-        truckWantDirt: 0,
-        truckWantGravel: 0,
-        truckWantSteel: 0,
-        truckRewardGold: 0,
-        truckRewardDiamonds: 0,
-        truckReturnAt: truckReturnAt(now),
+        gold: yard.gold - refreshCost,
+        ...refreshTruckOrderPatch(truckRollYard(yard)),
       },
     });
     return getYardState(userId);
@@ -2169,6 +2194,7 @@ export async function actTruck(userId: string, action: string) {
   const stock = { dirt: yard.materials, gravel: yard.gravel, steel: yard.steel };
   const lack = lackMessage(stock, want);
   if (lack) throw new Error(lack);
+  const grade = truckGradeOf(yard);
   await prisma.yard.update({
     where: { id: yard.id },
     data: {
@@ -2177,10 +2203,28 @@ export async function actTruck(userId: string, action: string) {
       steel: yard.steel - want.steel,
       truckPhase: "away",
       truckTrip: "deliver",
-      truckReturnAt: truckReturnAt(now),
+      truckGrade: grade,
+      truckRefreshCount: 0,
+      truckReturnAt: truckReturnAt(now, grade),
     },
   });
   return getYardState(userId);
+}
+
+function truckRollYard(yard: Yard) {
+  return {
+    officeLevel: yard.officeLevel,
+    unlockedRegions: yard.unlockedRegions,
+    truckRefreshCount: yard.truckRefreshCount,
+    caps: materialWarehouseCaps({
+      warehouseLevel: yard.warehouseLevel,
+      warehouseBuilt: yard.warehouseBuilt,
+      gravelWarehouseLevel: yard.gravelWarehouseLevel,
+      gravelWarehouseBuilt: yard.gravelWarehouseBuilt,
+      steelWarehouseLevel: yard.steelWarehouseLevel,
+      steelWarehouseBuilt: yard.steelWarehouseBuilt,
+    }),
+  };
 }
 
 export async function startJob(userId: string, jobId: string, stage = 1) {
@@ -2496,7 +2540,7 @@ export async function buyGearBox(userId: string, boxIdRaw: string, packRaw: stri
   const price = gearBoxPrice(boxIdRaw, pack);
   const count = gearBoxPullCount(pack);
   if (box.payWith === "diamond") {
-    if (yard.diamonds < price) throw new Error("다이아가 부족합니다. 긴급 현장을 마치면 들어옵니다.");
+    if (yard.diamonds < price) throw new Error("다이아가 부족합니다. 최후의 현장을 마치면 들어옵니다.");
   } else if (yard.gold < price) {
     throw new Error("골드가 부족합니다.");
   }
@@ -2600,6 +2644,92 @@ export async function tradeMaterial(
     data: {
       [field]: held + amount,
       gold: yard.gold - goldAmount,
+    },
+  });
+  return getYardState(userId);
+}
+
+function yardMaterialField(material: "dirt" | "gravel" | "steel") {
+  return material === "dirt" ? "materials" : material;
+}
+
+function yardMaterialHeld(
+  yard: { materials: number; gravel: number; steel: number },
+  material: "dirt" | "gravel" | "steel",
+) {
+  if (material === "dirt") return yard.materials;
+  if (material === "gravel") return yard.gravel;
+  return yard.steel;
+}
+
+function warehouseFullMessage(material: "dirt" | "gravel" | "steel") {
+  if (material === "gravel") return "골재 창고가 가득 찼습니다.";
+  if (material === "steel") return "철근 창고가 가득 찼습니다.";
+  return "흙 창고가 가득 찼습니다.";
+}
+
+function assertTradeUnlock(
+  offer: { unlock: "always" | "workshop" | "hangar" },
+  unlocked: string[],
+) {
+  if (offer.unlock === "workshop" && !unlocked.includes("workshop")) {
+    throw new Error("정비 마당을 먼저 여세요.");
+  }
+  if (offer.unlock === "hangar" && !unlocked.includes("hangar")) {
+    throw new Error("브랜드 마당을 먼저 여세요.");
+  }
+}
+
+/** 클라이언트가 보낸 수량만 받고, 받을 재료 수량은 서버가 판매·구매 스프레드로 계산한다. */
+export async function exchangeMaterials(
+  userId: string,
+  fromRaw: string,
+  toRaw: string,
+  amountRaw: unknown,
+) {
+  if (!isMaterialId(fromRaw) || !isMaterialId(toRaw)) {
+    throw new Error("교환할 수 없는 재료입니다.");
+  }
+  if (fromRaw === toRaw) throw new Error("서로 다른 재료를 선택하세요.");
+  const amount = parseTradeAmount(amountRaw);
+  if (!amount) throw new Error("교환 수량을 선택하세요.");
+  const fromOffer = tradeOffer(fromRaw);
+  const toOffer = tradeOffer(toRaw);
+  if (!fromOffer || !toOffer) throw new Error("교환할 수 없는 재료입니다.");
+
+  const receiveAmount = exchangeReceiveAmount(fromOffer, toOffer, amount);
+  if (receiveAmount < 1) throw new Error("교환 수량이 너무 적어 받을 재료가 없습니다.");
+
+  const yard = await ensureYard(userId);
+  if (!yard.exchangeBuilt) throw new Error("교환소를 지은 뒤 거래할 수 있습니다.");
+  const unlocked = unlockedList(yard);
+  assertTradeUnlock(fromOffer, unlocked);
+  assertTradeUnlock(toOffer, unlocked);
+
+  const fromHeld = yardMaterialHeld(yard, fromOffer.material);
+  const toHeld = yardMaterialHeld(yard, toOffer.material);
+  if (fromHeld < amount) throw new Error(`${fromOffer.name}이 부족합니다.`);
+
+  const gearStorage = bonusFromCollection(await loadGear(yard.id)).storage;
+  const toCap = materialWarehouseCap(
+    {
+      warehouseLevel: yard.warehouseLevel,
+      warehouseBuilt: yard.warehouseBuilt,
+      gravelWarehouseLevel: yard.gravelWarehouseLevel,
+      gravelWarehouseBuilt: yard.gravelWarehouseBuilt,
+      steelWarehouseLevel: yard.steelWarehouseLevel,
+      steelWarehouseBuilt: yard.steelWarehouseBuilt,
+      gearStorage,
+    },
+    toOffer.material,
+  );
+  if (toHeld + receiveAmount > toCap) throw new Error(warehouseFullMessage(toOffer.material));
+
+  await prisma.yard.update({
+    where: { id: yard.id },
+    data: {
+      [yardMaterialField(fromOffer.material)]: fromHeld - amount,
+      [yardMaterialField(toOffer.material)]: toHeld + receiveAmount,
     },
   });
   return getYardState(userId);

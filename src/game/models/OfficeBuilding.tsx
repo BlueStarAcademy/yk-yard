@@ -2,7 +2,7 @@
 
 import { useMemo, useSyncExternalStore } from "react";
 import type { BuildingId } from "@/src/lib/balance";
-import { getOfficeModel } from "./officeModel";
+import { getOfficeModel, OFFICE_PAD, OFFICE_YARD_SCALE } from "./officeModel";
 
 export type YardBuildingPreview = { id: BuildingId; level: number } | null;
 
@@ -42,5 +42,13 @@ export function OfficeModel({ level }: { level: number }) {
 export function OfficeBuilding({ level, present = true }: { level: number; present?: boolean }) {
   const preview = useOfficeYardPreview();
   if (!present && preview === null) return null;
-  return <OfficeModel level={preview ?? level} />;
+  return (
+    <group scale={OFFICE_YARD_SCALE}>
+      <mesh position={[0, 3.0, 0]}>
+        <boxGeometry args={[OFFICE_PAD.w + 0.1, 6.0, OFFICE_PAD.d + 0.1]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
+      <OfficeModel level={preview ?? level} />
+    </group>
+  );
 }

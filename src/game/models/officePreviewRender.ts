@@ -15,7 +15,7 @@ import {
   WebGLRenderer,
 } from "three";
 import type { BuildingId } from "@/src/lib/balance";
-import { getOfficeModel } from "./officeModel";
+import { getOfficeModel, OFFICE_YARD_SCALE } from "./officeModel";
 import { facilityLevel, getFacilityModel } from "./facilityModels";
 
 import { BUILDING_YAW as PREVIEW_YARD_YAW } from "./buildingKit";
@@ -50,10 +50,11 @@ export function renderOfficeImage(input: number, view: OfficeView = "angle", siz
   light.position.set(-4, 10, 7);
   light.castShadow = true;
   light.shadow.mapSize.set(1024, 1024);
-  light.shadow.camera.left = -4;
-  light.shadow.camera.right = 4;
-  light.shadow.camera.top = 6;
-  light.shadow.camera.bottom = -4;
+  const shadowExtent = id === "office" ? 4 * OFFICE_YARD_SCALE : 4;
+  light.shadow.camera.left = -shadowExtent;
+  light.shadow.camera.right = shadowExtent;
+  light.shadow.camera.top = id === "office" ? 6 * OFFICE_YARD_SCALE : 6;
+  light.shadow.camera.bottom = -shadowExtent;
   light.shadow.camera.near = 0.5;
   light.shadow.camera.far = 30;
   light.shadow.bias = -0.0005;
@@ -61,13 +62,15 @@ export function renderOfficeImage(input: number, view: OfficeView = "angle", siz
   scene.add(light);
 
   const model = (id === "office" ? getOfficeModel(level) : getFacilityModel(id, level)).clone(true);
+  if (id === "office") model.scale.setScalar(OFFICE_YARD_SCALE);
   if (view === "front") model.rotation.y = PREVIEW_YARD_YAW;
   scene.add(model);
   const shadowGeometry = new CircleGeometry(1, 48);
   const shadowMaterial = new MeshBasicMaterial({ color: "#263c35", transparent: true, opacity: 0.13, depthWrite: false });
   const shadow = new Mesh(shadowGeometry, shadowMaterial);
   shadow.rotation.x = -Math.PI / 2;
-  shadow.scale.set(1.95, 1.65, 1);
+  const shadowScale = id === "office" ? OFFICE_YARD_SCALE : 1;
+  shadow.scale.set(1.95 * shadowScale, 1.65 * shadowScale, 1);
   shadow.position.y = -0.015;
   scene.add(shadow);
 
@@ -97,7 +100,7 @@ export function renderOfficeImage(input: number, view: OfficeView = "angle", siz
   });
   // Preserve much of the size difference while keeping smaller offices readable.
   const fit = Math.max(maxX - minX, maxY - minY, 3.6) * 1.12;
-  const shared = id === "office" ? 6.0 : 5.0;
+  const shared = id === "office" ? 6.0 * OFFICE_YARD_SCALE : 5.0;
   const span = Math.max(fit, fit + (shared - fit) * 0.45);
   const cx = (minX + maxX) / 2;
   const cy = (minY + maxY) / 2;

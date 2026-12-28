@@ -22,9 +22,11 @@ const EXPO_GUIDE: JobGuideSlide[] = [
 
 export function ExpoHowGuide({ onConfirm }: { onConfirm: () => void }) {
   return (
-    <div className="yk-job-ready yk-expo-how" role="dialog" aria-modal="true" aria-labelledby="yk-expo-how-title">
+    <div data-modal="expo-how" className="yk-job-ready yk-expo-how" role="dialog" aria-modal="true" aria-labelledby="yk-expo-how-title">
+      <div className="yk-modal-title" data-modal-header>
       <p className="yk-play-kicker">게임 방법</p>
-      <h1 id="yk-expo-how-title">신의 한 삽</h1>
+      <h1 id="yk-expo-how-title">퍼펙트 로드</h1>
+      </div>
       <p className="yk-job-ready-hint">목표 · 세 삽 · 1,000kg · 티켓 10장, 10분마다 1장</p>
       <JobGuideDeck slides={EXPO_GUIDE} mode="expo" />
       <button type="button" className="yk-expo-start" onClick={onConfirm}>

@@ -46,12 +46,14 @@ export function PlanPause({
       </button>
       {paused ? (
         <div className="yk-plan-pause yk-lux-pause-layer">
+<div className="yk-modal-pause-content">
           <p>현장 일시정지</p>
           <strong>잠시 멈춤</strong>
           <button type="button" className="yk-lux-cta" onClick={onToggle}>
             계속하기
           </button>
         </div>
+</div>
       ) : null}
     </>
   );

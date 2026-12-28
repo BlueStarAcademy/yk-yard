@@ -1461,7 +1461,7 @@ export function defenseFailGuide(battle: DefenseBattle): DefenseFailGuide {
 
   const grow = [
     "기지에서 중장비 부품을 강화하면 소환 작업능력·사거리·작업효율이 올라갑니다.",
-    "긴급현장 부품과 부품상자로 더 높은 등급을 모으면 현장 능력치가 함께 오릅니다.",
+    "최후의 현장 부품과 부품상자로 더 높은 등급을 모으면 현장 능력치가 함께 오릅니다.",
   ];
   if (!timedOut) grow.push("사무소 레벨을 올리면 버틸 수 있는 체력이 늘어납니다.");
   if (battle.difficulty !== "normal") {

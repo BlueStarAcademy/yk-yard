@@ -23,7 +23,11 @@ import type { BuildingId } from "@/src/lib/balance";
 import type { ConstructionStage } from "@/src/lib/construction";
 import { Builder, BUILDING_YAW, C, CHAR, GRANITE, SILVER, WOOD, finishModel } from "./buildingKit";
 import { getFacilityModel } from "./facilityModels";
-import { getOfficeModel } from "./officeModel";
+import { getOfficeModel, OFFICE_YARD_SCALE } from "./officeModel";
+
+function yardBuildingScale(id: BuildingId) {
+  return id === "office" ? OFFICE_YARD_SCALE : 1;
+}
 
 function buildingModel(id: BuildingId, level: number) {
   return id === "office" ? getOfficeModel(level) : getFacilityModel(id, level);
@@ -303,7 +307,7 @@ function getSite(id: BuildingId, level: number, built: boolean, stage: Construct
 }
 
 export function constructionHeight(id: BuildingId, level: number, built: boolean, stage: ConstructionStage) {
-  return getSite(id, level, built, stage).height;
+  return getSite(id, level, built, stage).height * yardBuildingScale(id);
 }
 
 export function ConstructionSite({
@@ -331,7 +335,7 @@ export function ConstructionSite({
   });
 
   return (
-    <group rotation={[0, BUILDING_YAW, 0]} name={`yard-construction-${id}`}>
+    <group rotation={[0, BUILDING_YAW, 0]} scale={yardBuildingScale(id)} name={`yard-construction-${id}`}>
       <primitive object={model.site} dispose={null} />
       <group
         ref={craneRef}
@@ -443,7 +447,7 @@ export function BuildingCompletionEffect({
       return sprite;
     });
     const ring = new Mesh(
-      new RingGeometry(1.45, 1.72, 64),
+      new RingGeometry(1.45 * yardBuildingScale(id), 1.72 * yardBuildingScale(id), 64),
       new MeshBasicMaterial({
         color: "#FFE58A",
         transparent: true,
@@ -473,7 +477,7 @@ export function BuildingCompletionEffect({
 
     const current: EffectState = {
       elapsed: 0,
-      height: Math.max(1.2, new Box3().setFromObject(buildingModel(id, Math.max(1, level))).max.y),
+      height: Math.max(1.2, new Box3().setFromObject(buildingModel(id, Math.max(1, level))).max.y) * yardBuildingScale(id),
       group,
       sprites,
       ring,
@@ -520,7 +524,7 @@ export function BuildingCompletionEffect({
       sprite.visible = local > 0 && local < 1;
       if (!sprite.visible) return;
       const angle = item.angle + local * 0.65;
-      const radius = item.radius * (0.75 + local * 0.45);
+      const radius = item.radius * yardBuildingScale(id) * (0.75 + local * 0.45);
       sprite.position.set(
         Math.cos(angle) * radius,
         0.35 + item.height * current.height + local * 0.65,

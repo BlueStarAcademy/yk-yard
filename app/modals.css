@@ -423,10 +423,12 @@ html body [data-modal="truck"] .yk-truck-art img {
 html body [data-modal="truck"] .yk-truck-side {
   box-sizing: border-box;
   min-height: 0;
+  align-items: center;
   justify-content: safe center;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
+  text-align: center;
 }
 
 html body [data-modal="truck"] .yk-truck-grade {

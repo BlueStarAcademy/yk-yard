@@ -16,6 +16,7 @@ import {
   type Texture,
 } from "three";
 import { useYardMonth } from "./yardMonthView";
+import { yardGroundDetail } from "./yardGroundDetail";
 import {
   YARD_MONTH_FRAME,
   YARD_MONTH_WORLD,
@@ -368,9 +369,16 @@ export function SeasonGroundMat() {
       toneMapped: false,
       fog: false,
     });
-    mat.customProgramCacheKey = () => `yard-month-ground-${month}-${YARD_MONTH_WORLD.span}-full-sharp`;
+    mat.customProgramCacheKey = () => `yard-month-ground-${month}-${YARD_MONTH_WORLD.span}-extended-detail-v1`;
     mat.onBeforeCompile = (shader) => {
       const size = textureSize(map);
+      shader.uniforms.uGroundDetail = { value: yardGroundDetail() };
+      shader.uniforms.uSeason = {
+        value: new Vector2(
+          month === 1 ? 1 : month === 12 || month === 2 ? 0.55 : 0,
+          month >= 4 && month <= 10 ? 1 : 0.35,
+        ),
+      };
       shader.uniforms.uCenter = { value: new Vector2(YARD_MONTH_WORLD.centerX, YARD_MONTH_WORLD.centerZ) };
       shader.uniforms.uSpan = { value: YARD_MONTH_WORLD.span };
       shader.uniforms.uRight = { value: new Vector2(YARD_MONTH_WORLD.rightX, YARD_MONTH_WORLD.rightZ) };
@@ -380,13 +388,14 @@ export function SeasonGroundMat() {
       shader.vertexShader = shader.vertexShader
         .replace(
           "#include <common>",
-          "#include <common>\nuniform vec2 uCenter;\nuniform float uSpan;\nuniform vec2 uRight;\nuniform vec2 uUp;\nuniform vec4 uFrame;\nvarying vec2 vYardUv;",
+          "#include <common>\nuniform vec2 uCenter;\nuniform float uSpan;\nuniform vec2 uRight;\nuniform vec2 uUp;\nuniform vec4 uFrame;\nvarying vec2 vYardUv;\nvarying vec2 vGroundWorld;",
         )
         .replace(
           "#include <begin_vertex>",
           `#include <begin_vertex>
 	vec3 yardWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
 	vec2 yardDelta = vec2(yardWorld.x - uCenter.x, yardWorld.z - uCenter.y);
+	vGroundWorld = yardWorld.xz;
 	float yardNx = 0.5 + dot(yardDelta, uRight) / max(uSpan, 0.001);
 	float yardNz = 0.5 - dot(yardDelta, uUp) / max(uSpan, 0.001);
 	vYardUv = vec2(mix(uFrame.x, uFrame.y, yardNx), 1.0 - mix(uFrame.z, uFrame.w, yardNz));`,
@@ -394,20 +403,50 @@ export function SeasonGroundMat() {
       shader.fragmentShader = shader.fragmentShader
         .replace(
           "#include <common>",
-          "#include <common>\nuniform vec2 uTexel;\nvarying vec2 vYardUv;",
+          `#include <common>
+uniform vec2 uTexel;
+uniform sampler2D uGroundDetail;
+uniform vec2 uSeason;
+varying vec2 vYardUv;
+varying vec2 vGroundWorld;
+vec2 yardMirror(vec2 uv) {
+  vec2 folded = 1.0 - abs(mod(uv, 2.0) - 1.0);
+  return clamp(folded, uTexel * 0.5, 1.0 - uTexel * 0.5);
+}`,
         )
         .replace(
           "#include <map_fragment>",
           `#ifdef USE_MAP
-	vec2 yardUv = clamp(vYardUv, 0.0, 1.0);
+	// Continue the landscape beyond the image without stretching its edge pixels.
+	vec2 yardUv = yardMirror(vYardUv);
 	vec4 sampledDiffuseColor = texture2D(map, yardUv, -0.7);
 	vec4 yardBlur = 0.25 * (
-		texture2D(map, clamp(yardUv + vec2(uTexel.x, 0.0), 0.0, 1.0), -0.7) +
-		texture2D(map, clamp(yardUv - vec2(uTexel.x, 0.0), 0.0, 1.0), -0.7) +
-		texture2D(map, clamp(yardUv + vec2(0.0, uTexel.y), 0.0, 1.0), -0.7) +
-		texture2D(map, clamp(yardUv - vec2(0.0, uTexel.y), 0.0, 1.0), -0.7)
+		texture2D(map, yardMirror(vYardUv + vec2(uTexel.x * 2.0, 0.0)), -0.7) +
+		texture2D(map, yardMirror(vYardUv - vec2(uTexel.x * 2.0, 0.0)), -0.7) +
+		texture2D(map, yardMirror(vYardUv + vec2(0.0, uTexel.y * 2.0)), -0.7) +
+		texture2D(map, yardMirror(vYardUv - vec2(0.0, uTexel.y * 2.0)), -0.7)
 	);
-	sampledDiffuseColor.rgb = clamp(sampledDiffuseColor.rgb + (sampledDiffuseColor.rgb - yardBlur.rgb) * 0.36, 0.0, 1.0);
+	sampledDiffuseColor.rgb = clamp(sampledDiffuseColor.rgb + (sampledDiffuseColor.rgb - yardBlur.rgb) * 0.55, 0.0, 1.0);
+
+	vec2 groundA = vGroundWorld / 4.8;
+	vec2 groundB = mat2(0.8, -0.6, 0.6, 0.8) * vGroundWorld / 8.3 + vec2(0.37, 0.61);
+	vec4 detailA = texture2D(uGroundDetail, groundA);
+	vec4 detailB = texture2D(uGroundDetail, groundB);
+	float footprint = max(length(dFdx(vGroundWorld)), length(dFdy(vGroundWorld)));
+	float closeDetail = 1.0 - smoothstep(0.035, 0.16, footprint);
+	vec3 groundColor = sampledDiffuseColor.rgb;
+	float groundLum = dot(groundColor, vec3(0.2126, 0.7152, 0.0722));
+	float water = smoothstep(0.015, 0.09, groundColor.b - max(groundColor.r, groundColor.g) * 0.92);
+	float snow = max(uSeason.x * smoothstep(0.35, 0.75, groundLum), smoothstep(0.72, 0.92, groundLum));
+	float relief = (detailA.r - 0.5) * 0.85
+		+ (detailB.r - 0.5) * 0.65
+		+ (detailA.g - 0.5) * 0.75 * (1.0 - snow * 0.65)
+		+ (detailB.g - 0.5) * 0.55
+		+ (detailA.b - 0.5) * 0.65 * uSeason.y * (1.0 - snow)
+		+ (detailB.b - 0.5) * 0.45 * uSeason.y * (1.0 - snow);
+	relief *= (1.0 - snow * 0.55) * (1.0 - water * 0.75);
+	float detailAmount = mix(0.35, 1.0, closeDetail);
+	sampledDiffuseColor.rgb = max(vec3(0.0), groundColor * (1.0 + relief * detailAmount * 1.35));
 	diffuseColor *= sampledDiffuseColor;
 #endif`,
         );

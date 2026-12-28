@@ -64,6 +64,10 @@ export type CameraCue = {
   distanceFactor: number;
   /** true면 플레이어 pan clamp를 잠시 넓힌다 */
   freePan?: boolean;
+  /** 미리보기에서 사용하는 고정 거리 */
+  distance?: number;
+  /** 초점을 맞춘 뒤에도 확대와 이동을 허용한다 */
+  interactive?: boolean;
 };
 
 export function YardCamera({
@@ -113,7 +117,7 @@ export function YardCamera({
     desiredDist.current = Math.min(
       limits.maxDistance,
       paintMaxDistance(aspect),
-      limits.minDistance + span * Math.min(1, Math.max(0, cue.distanceFactor)),
+      cue.distance ?? limits.minDistance + span * Math.min(1, Math.max(0, cue.distanceFactor)),
     );
   }, [aspect, cue, framedDistance, limits.defaultDistance, limits.maxDistance, limits.minDistance]);
 
@@ -124,7 +128,7 @@ export function YardCamera({
       desiredDist.current = Math.min(
         limits.maxDistance,
         paintMaxDistance(aspect),
-        limits.minDistance + span * Math.min(1, Math.max(0, cue.distanceFactor)),
+        cue.distance ?? limits.minDistance + span * Math.min(1, Math.max(0, cue.distanceFactor)),
       );
     }
   }, [aspect, cue?.lookAt, cue?.distanceFactor, cue, limits.maxDistance, limits.minDistance]);
@@ -145,7 +149,7 @@ export function YardCamera({
     };
 
     const onWheel = (event: WheelEvent) => {
-      if (cinematic.current) return;
+      if (cinematic.current && !cue?.interactive) return;
       event.preventDefault();
       const pixels = Math.max(-WHEEL_PIXEL_CAP, Math.min(WHEEL_PIXEL_CAP, wheelPixels(event)));
       const next = desiredDist.current * Math.exp(pixels * WHEEL_ZOOM);
@@ -176,7 +180,7 @@ export function YardCamera({
     };
 
     const onMove = (event: PointerEvent) => {
-      if (cinematic.current) return;
+      if (cinematic.current && !cue?.interactive) return;
       const prev = pointers.current.get(event.pointerId);
       if (!prev) return;
       const dx = event.clientX - prev.x;

@@ -3,17 +3,13 @@
 import { Suspense, memo, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import type { Group } from "three";
-import { BUILDING_IDS, BUILDING_META, excavatorScale, isWarehouseId, visualTier, type BuildingId } from "@/src/lib/balance";
+import { BUILDING_IDS, BUILDING_META, excavatorScale, isWarehouseId, type BuildingId } from "@/src/lib/balance";
 import type { CollectKind } from "@/src/lib/materials";
 import {
-  COLLECTOR_PAD,
   EXCAVATOR_PAD,
-  GRAVEL_PAD,
   LOTS,
   OUTER_DISPLAY,
-  REGION_IDS,
   REGION_META,
-  STEEL_PAD,
   TRUCK_PAD,
   type RegionId,
 } from "@/src/lib/layout";
@@ -28,20 +24,42 @@ import {
   PlantBuilding,
   WarehouseBuilding,
   WorkshopBuilding,
+  BUILDING_YAW,
 } from "../models/Buildings";
 import { CastHit } from "../models/CastSprite";
+import { useBuildingYardPreview } from "../models/OfficeBuilding";
 import { CuteDumpTruck } from "../models/CuteDumpTruck";
 import { CuteMachine } from "../models/CuteMachines";
+import { EmptyLot } from "../models/Props";
+import { BuildingCompletionEffect, ConstructionSite, constructionHeight } from "../models/ConstructionSite";
+import { constructionState } from "@/src/lib/construction";
+import { Workstation } from "../models/Workstation";
 import {
-  DirtPile,
-  EmptyLot,
-  Scaffolding,
-  SteelRack,
-} from "../models/Props";
+  WORKSTATIONS,
+  WORKSTATION_DEPTH,
+  WORKSTATION_WIDTH,
+  WORKSTATION_YAW,
+  workstationLocalToWorld,
+  workstationMachineName,
+  workstationUnlocked,
+  type WorkstationKind,
+} from "@/src/lib/workstations";
 import { YardRim } from "../models/YardRim";
 import { Lights, YardWorld } from "../models/World";
 import { CanvasHtml, CanvasOverlay } from "./CanvasHtml";
 import { YardCamera, type CameraCue, type CameraLimits } from "./YardCamera";
+import {
+  angleDiff,
+  chooseYardRoam,
+  findYardPath,
+  pickTarget,
+  placementsFor,
+  steerStep,
+  stationEntrance,
+  walkable,
+  yardRoamWalkable,
+  type Point,
+} from "./yardNavigation";
 
 preloadYardMaps();
 
@@ -189,6 +207,45 @@ function HarvestBadge({
   );
 }
 
+function WorkstationLock({
+  kind,
+  onSelect,
+  draggedRef,
+}: {
+  kind: WorkstationKind;
+  onSelect: (id: SelectTarget) => void;
+  draggedRef: MutableRefObject<boolean>;
+}) {
+  return (
+    <CanvasHtml position={[0.65, 0.25, 2.05]} center>
+      <button
+        type="button"
+        onPointerDown={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation();
+          if (draggedRef.current) return;
+          onSelect(kind === "dirt" ? "collector" : kind);
+        }}
+        style={{
+          whiteSpace: "nowrap",
+          border: "1px solid rgba(255,255,255,.75)",
+          borderRadius: 10,
+          background: "rgba(23,59,104,.92)",
+          color: "#fff",
+          padding: "4px 8px",
+          fontSize: 11,
+          fontWeight: 800,
+          lineHeight: 1.3,
+          cursor: "pointer",
+          pointerEvents: "auto",
+        }}
+      >
+        {workstationMachineName(kind)} 해금 필요
+      </button>
+    </CanvasHtml>
+  );
+}
+
 function TruckCueButton({
   label,
   away,
@@ -306,31 +363,20 @@ function buildRemainLabel(ms: number) {
   return min > 0 ? `${min}분 ${rest}초` : `${rest}초`;
 }
 
-function BuildTimer({ until, constructing }: { until: string; constructing: boolean }) {
+function useConstruction(id: BuildingId, built: boolean, level: number, until: string | null) {
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
-    const id = window.setInterval(() => setNow(Date.now()), 250);
-    return () => window.clearInterval(id);
-  }, []);
+    if (!until) return;
+    const timer = window.setInterval(() => {
+      const time = Date.now();
+      setNow(time);
+      if (time >= Date.parse(until)) window.clearInterval(timer);
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [until]);
 
-  return (
-    <div className="yk-build-timer">
-      <span>{constructing ? "건설중" : "업그레이드중"}</span>
-      <strong>{buildRemainLabel(Math.max(0, Date.parse(until) - now))}</strong>
-    </div>
-  );
-}
-
-function buildTimerHeight(id: BuildingId, level: number) {
-  const tier = visualTier(level);
-  if (id === "office") return tier >= 3 ? 4.9 : tier >= 2 ? 4.3 : 3.6;
-  if (id === "hangar") return 3.7;
-  if (id === "workshop") return 3.6;
-  if (id === "exchange") return 3.4;
-  if (id === "goldPlant" || id === "diamondPlant") return 3.5;
-  if (id === "cafe") return 3.3;
-  return 3.5;
+  return until ? constructionState(id, built, level, until, now) : null;
 }
 
 function buildingBuilt(view: YardView, id: BuildingId) {
@@ -359,115 +405,10 @@ function buildingLevel(view: YardView, id: BuildingId) {
   return view.warehouseLevel;
 }
 
-const BLOCKS = [
-  { x: LOTS.office.x, z: LOTS.office.z, r: 2.02 },
-  { x: LOTS.warehouse.x, z: LOTS.warehouse.z, r: 1.86 },
-  { x: LOTS.gravelWarehouse.x, z: LOTS.gravelWarehouse.z, r: 1.86 },
-  { x: LOTS.steelWarehouse.x, z: LOTS.steelWarehouse.z, r: 1.86 },
-  { x: LOTS.goldPlant.x, z: LOTS.goldPlant.z, r: 1.8 },
-  { x: LOTS.diamondPlant.x, z: LOTS.diamondPlant.z, r: 1.8 },
-  { x: LOTS.workshop.x, z: LOTS.workshop.z, r: 1.96 },
-  { x: LOTS.hangar.x, z: LOTS.hangar.z, r: 2.06 },
-  { x: LOTS.exchange.x, z: LOTS.exchange.z, r: 1.7 },
-  { x: LOTS.cafe.x, z: LOTS.cafe.z, r: 2.45 },
-  { x: COLLECTOR_PAD.x, z: COLLECTOR_PAD.z, r: 1.15 },
-  { x: TRUCK_PAD.x, z: TRUCK_PAD.z, r: 1.2 },
-];
 
-function inRegion(x: number, z: number, region: RegionId, inset = 1.15) {
-  const bounds = REGION_META[region].bounds;
-  return x > bounds.minX + inset && x < bounds.maxX - inset && z > bounds.minZ + inset && z < bounds.maxZ - inset;
-}
+type StationPhase = "work" | "leave" | "roam" | "return" | "enter";
 
-function regionsTouch(a: RegionId, b: RegionId) {
-  const A = REGION_META[a].bounds;
-  const B = REGION_META[b].bounds;
-  const gap = 0.5;
-  const overlapX = Math.min(A.maxX, B.maxX) - Math.max(A.minX, B.minX);
-  const overlapZ = Math.min(A.maxZ, B.maxZ) - Math.max(A.minZ, B.minZ);
-  const adjacentX = Math.abs(A.maxX - B.minX) <= gap || Math.abs(B.maxX - A.minX) <= gap;
-  const adjacentZ = Math.abs(A.maxZ - B.minZ) <= gap || Math.abs(B.maxZ - A.minZ) <= gap;
-  return (adjacentX && overlapZ > 2) || (adjacentZ && overlapX > 2);
-}
-
-function inCorridor(x: number, z: number, unlocked: string[]) {
-  for (let i = 0; i < REGION_IDS.length; i += 1) {
-    const a = REGION_IDS[i];
-    if (!unlocked.includes(a)) continue;
-    for (let j = i + 1; j < REGION_IDS.length; j += 1) {
-      const b = REGION_IDS[j];
-      if (!unlocked.includes(b) || !regionsTouch(a, b)) continue;
-      const A = REGION_META[a].bounds;
-      const B = REGION_META[b].bounds;
-      const overlapX = Math.min(A.maxX, B.maxX) - Math.max(A.minX, B.minX);
-      const overlapZ = Math.min(A.maxZ, B.maxZ) - Math.max(A.minZ, B.minZ);
-      if (overlapX > 2) {
-        const z0 = Math.min(A.maxZ, B.maxZ) - 1.5;
-        const z1 = Math.max(A.minZ, B.minZ) + 1.5;
-        const x0 = Math.max(A.minX, B.minX) + 1.1;
-        const x1 = Math.min(A.maxX, B.maxX) - 1.1;
-        if (x > x0 && x < x1 && z > z0 && z < z1) return true;
-      }
-      if (overlapZ > 2) {
-        const x0 = Math.min(A.maxX, B.maxX) - 1.5;
-        const x1 = Math.max(A.minX, B.minX) + 1.5;
-        const z0 = Math.max(A.minZ, B.minZ) + 1.1;
-        const z1 = Math.min(A.maxZ, B.maxZ) - 1.1;
-        if (x > x0 && x < x1 && z > z0 && z < z1) return true;
-      }
-    }
-  }
-  return false;
-}
-
-function walkable(x: number, z: number, unlocked: string[]) {
-  const open = REGION_IDS.some((region) => unlocked.includes(region) && inRegion(x, z, region));
-  if (!open && !inCorridor(x, z, unlocked)) return false;
-  return BLOCKS.every((block) => Math.hypot(x - block.x, z - block.z) > block.r);
-}
-
-function pathClear(ax: number, az: number, bx: number, bz: number, unlocked: string[]) {
-  for (let i = 0; i <= 10; i += 1) {
-    const t = i / 10;
-    if (!walkable(ax + (bx - ax) * t, az + (bz - az) * t, unlocked)) return false;
-  }
-  return true;
-}
-
-function pickTarget(unlocked: string[], from: { x: number; z: number }, lane: number) {
-  const regions = REGION_IDS.filter((region) => unlocked.includes(region));
-  let fallback: { x: number; z: number } | null = null;
-  for (let attempt = 0; attempt < 24; attempt += 1) {
-    const region = regions[(lane + attempt) % Math.max(1, regions.length)] ?? "starter";
-    const bounds = REGION_META[region].bounds;
-    const x = bounds.minX + 1.4 + Math.random() * Math.max(0.4, bounds.maxX - bounds.minX - 2.8);
-    const z = bounds.minZ + 1.4 + Math.random() * Math.max(0.4, bounds.maxZ - bounds.minZ - 2.8);
-    if (!walkable(x, z, unlocked)) continue;
-    if (Math.hypot(x - from.x, z - from.z) < 1.6) continue;
-    if (pathClear(from.x, from.z, x, z, unlocked)) return { x, z };
-    fallback ??= { x, z };
-  }
-  return fallback ?? { x: from.x, z: from.z };
-}
-
-function steerStep(x: number, z: number, dx: number, dz: number, step: number, unlocked: string[]) {
-  const len = Math.hypot(dx, dz) || 1;
-  const fx = dx / len;
-  const fz = dz / len;
-  const dirs = [
-    [fx, fz],
-    [fx * 0.72 - fz * 0.7, fz * 0.72 + fx * 0.7],
-    [fx * 0.72 + fz * 0.7, fz * 0.72 - fx * 0.7],
-    [-fz, fx],
-    [fz, -fx],
-  ] as const;
-  for (const [sx, sz] of dirs) {
-    const nx = x + sx * step;
-    const nz = z + sz * step;
-    if (walkable(nx, nz, unlocked)) return { x: nx, z: nz, hx: sx, hz: sz };
-  }
-  return null;
-}
+const machineTraffic = new Map<string, { x: number; z: number; destination: Point | null }>();
 
 function WalkingCast({
   brandId,
@@ -478,6 +419,8 @@ function WalkingCast({
   selectId,
   onSelect,
   draggedRef,
+  stationKind,
+  stationWorkingRef,
 }: {
   brandId: string;
   lane: number;
@@ -487,6 +430,8 @@ function WalkingCast({
   selectId: SelectTarget;
   onSelect: (id: SelectTarget) => void;
   draggedRef: MutableRefObject<boolean>;
+  stationKind?: WorkstationKind;
+  stationWorkingRef?: MutableRefObject<boolean>;
 }) {
   const group = useRef<Group>(null);
   const start = useMemo(() => {
@@ -512,10 +457,223 @@ function WalkingCast({
   const turnAmt = useRef(0);
   const busy = useRef(working);
   busy.current = working;
+  const body = useRef<Group>(null);
+  const station = stationKind ? placementsFor(unlockedRegions)[stationKind] : null;
+  const stationX = station?.x ?? 0;
+  const stationZ = station?.z ?? 0;
+  const cycle = useRef({
+    phase: "work" as StationPhase,
+    time: 0,
+    path: [] as Point[],
+    trips: 0,
+    tripLimit: 2,
+    pause: 0,
+    blocked: 0,
+    retry: 0,
+    recent: [] as Point[],
+    elapsed: 0,
+    initialized: false,
+    key: "",
+  });
 
-  useFrame((_, dt) => {
+  useEffect(() => {
+    if (!stationKind) return;
+    const traffic = { x: stationX, z: stationZ, destination: null as Point | null };
+    machineTraffic.set(brandId, traffic);
+    return () => {
+      if (machineTraffic.get(brandId) === traffic) machineTraffic.delete(brandId);
+    };
+  }, [brandId, stationKind, stationX, stationZ]);
+
+  useFrame((_, rawDt) => {
     const node = group.current;
     if (!node) return;
+    const dt = station ? Math.min(rawDt, 0.1) : rawDt;
+
+    if (station) {
+      const state = cycle.current;
+      const work = workstationLocalToWorld(station, 0, 0.32);
+      const inner = workstationLocalToWorld(station, 0, 0.95);
+      const workHeading = Math.PI / 2 + WORKSTATION_YAW;
+      const key = `${stationX},${stationZ}`;
+      if (!state.initialized || state.key !== key) {
+        state.initialized = true;
+        state.key = key;
+        state.phase = "work";
+        state.time = 0;
+        state.path = [];
+        state.trips = 0;
+        pos.current = { ...work };
+        heading.current = workHeading;
+      }
+      state.time += dt;
+      state.elapsed += dt;
+
+      const beginReturn = () => {
+        const entrance = stationEntrance(station, unlockedRegions);
+        const path = findYardPath(pos.current, entrance.point, unlockedRegions);
+        state.phase = "return";
+        state.time = 0;
+        state.pause = 0;
+        state.blocked = 0;
+        state.retry = path ? 0 : 1;
+        state.path = path ?? [];
+      };
+
+      const beginRoam = () => {
+        state.phase = "roam";
+        state.time = 0;
+        state.path = [];
+        state.trips = 0;
+        state.tripLimit = 2 + (Math.random() < 0.55 ? 1 : 0);
+        state.pause = 0;
+        state.blocked = 0;
+      };
+
+      const chooseRoam = () => {
+        const others: Point[] = [];
+        machineTraffic.forEach((other, id) => {
+          if (id === brandId) return;
+          others.push({ x: other.x, z: other.z });
+          if (other.destination) others.push(other.destination);
+        });
+        const plan = chooseYardRoam(pos.current, station, unlockedRegions, state.recent, others);
+        if (!plan) return false;
+        state.path = plan.path;
+        state.recent.push(plan.path[plan.path.length - 1]);
+        if (state.recent.length > 4) state.recent.shift();
+        state.blocked = 0;
+        return true;
+      };
+
+      if (state.phase === "work") {
+        moving.current = false;
+        turning.current = false;
+        turnAmt.current = 0;
+        heading.current += angleDiff(workHeading, heading.current) * Math.min(1, dt * 5);
+        if (state.time >= 7 + lane * 0.4) {
+          const entrance = stationEntrance(station, unlockedRegions);
+          state.phase = "leave";
+          state.time = 0;
+          state.path = [inner, entrance.point];
+        }
+      } else if (state.pause > 0) {
+        state.pause -= dt;
+        moving.current = false;
+        turning.current = false;
+        turnAmt.current = 0;
+      } else {
+        if (!state.path.length) {
+          if (state.phase === "leave") {
+            beginRoam();
+            if (!chooseRoam()) beginReturn();
+          } else if (state.phase === "roam") {
+            if (state.trips >= state.tripLimit || (state.trips >= 1 && state.time > 16) || !chooseRoam()) {
+              beginReturn();
+            }
+          } else if (state.phase === "return") {
+            const entrance = stationEntrance(station, unlockedRegions).point;
+            if (Math.hypot(pos.current.x - entrance.x, pos.current.z - entrance.z) < 0.2) {
+              state.phase = "enter";
+              state.time = 0;
+              state.path = [inner, work];
+            } else {
+              state.retry -= dt;
+              moving.current = false;
+              if (state.retry <= 0) beginReturn();
+            }
+          } else if (state.phase === "enter") {
+            state.phase = "work";
+            state.time = 0;
+          }
+        }
+
+        const next = state.path[0];
+        if (next) {
+          const dx = next.x - pos.current.x;
+          const dz = next.z - pos.current.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist < 0.08) {
+            pos.current = { ...next };
+            state.path.shift();
+            if (state.phase === "roam" && !state.path.length) {
+              state.trips++;
+              state.pause = 0.6 + Math.random() * 0.9;
+              moving.current = false;
+              turning.current = false;
+              turnAmt.current = 0;
+            }
+          } else {
+            const want = -Math.atan2(dz, dx);
+            const diff = angleDiff(want, heading.current);
+            heading.current += diff * Math.min(1, dt * 5);
+            turning.current = Math.abs(diff) > 0.2;
+            turnAmt.current = Math.max(-1, Math.min(1, diff / 0.95));
+            if (Math.abs(diff) < 1.05 || dist < 0.3) {
+              const outside = state.phase === "roam" || state.phase === "return";
+              const baseSpeed = brandId === "yanmar" ? 2.2 : 2.05;
+              const homeDistance = Math.hypot(pos.current.x - station.x, pos.current.z - station.z);
+              const speed = outside
+                ? baseSpeed + (state.phase === "return" ? Math.min(0.65, Math.max(0, homeDistance - 10) * 0.04) : 0)
+                : (brandId === "yanmar" ? 1.35 : 1.2);
+              const step = Math.min(dist, speed * dt);
+              const nx = pos.current.x + (dx / dist) * step;
+              const nz = pos.current.z + (dz / dist) * step;
+              if (!outside || yardRoamWalkable(nx, nz, unlockedRegions)) {
+                pos.current.x = nx;
+                pos.current.z = nz;
+                moving.current = true;
+                state.blocked = 0;
+              } else {
+                moving.current = false;
+                state.blocked += dt;
+                if (state.blocked > 0.4) {
+                  state.blocked = 0;
+                  beginReturn();
+                }
+              }
+            } else {
+              moving.current = false;
+            }
+          }
+        }
+
+        if (state.phase === "roam" && state.time > 45) beginReturn();
+      }
+
+      const traffic = machineTraffic.get(brandId);
+      if (traffic) {
+        traffic.x = pos.current.x;
+        traffic.z = pos.current.z;
+        traffic.destination = state.phase === "roam" && state.path.length
+          ? state.path[state.path.length - 1]
+          : null;
+      }
+
+      const isWorking = state.phase === "work";
+      busy.current = isWorking;
+      if (stationWorkingRef) stationWorkingRef.current = isWorking;
+
+      const dx = pos.current.x - station.x;
+      const dz = pos.current.z - station.z;
+      const c = Math.cos(WORKSTATION_YAW);
+      const s = Math.sin(WORKSTATION_YAW);
+      const lz = s * dx + c * dz;
+      const lx = c * dx - s * dz;
+      const inside = Math.abs(lx) < WORKSTATION_WIDTH / 2 + 0.2
+        ? Math.max(0, Math.min(1, (WORKSTATION_DEPTH / 2 + 0.35 - lz) / 0.7))
+        : 0;
+      node.position.set(pos.current.x, 0.22 * inside, pos.current.z);
+      node.rotation.y = heading.current;
+      node.userData.yardPhase = state.phase;
+      if (body.current) {
+        // Fit the machine into the work bay while it is inside.
+        const desired = 1 - 0.30 * inside;
+        body.current.scale.setScalar(body.current.scale.x + (desired - body.current.scale.x) * Math.min(1, dt * 8));
+      }
+      return;
+    }
+
     const dx = target.current.x - pos.current.x;
     const dz = target.current.z - pos.current.z;
     const dist = Math.hypot(dx, dz);
@@ -568,24 +726,27 @@ function WalkingCast({
   return (
     <group
       ref={group}
-      position={[start.x, 0, start.z]}
+      name={`yard-machine-${brandId}`}
+      position={station ? [station.x, 0.22, station.z] : [start.x, 0, start.z]}
       onClick={(event) => {
         event.stopPropagation();
         if (draggedRef.current) return;
         onSelect(selectId);
       }}
     >
-      <group scale={(brandId === "yanmar" ? 1.72 : 1.58) * scale}>
-        <CastHit height={brandId === "manitou" || brandId === "yanmar" ? 2.3 : 1.9} />
+      <group ref={body} scale={station ? 0.7 : 1}>
+        <group scale={(brandId === "yanmar" ? 1.72 : 1.58) * scale}>
+          <CastHit height={brandId === "manitou" || brandId === "yanmar" ? 2.3 : 1.9} />
+        </group>
+        <CuteMachine
+          brandId={brandId}
+          drivingRef={moving}
+          turningRef={turning}
+          turnRef={turnAmt}
+          workingRef={busy}
+          scale={(brandId === "yanmar" ? 1.72 : 1.58) * scale}
+        />
       </group>
-      <CuteMachine
-        brandId={brandId}
-        drivingRef={moving}
-        turningRef={turning}
-        turnRef={turnAmt}
-        workingRef={busy}
-        scale={(brandId === "yanmar" ? 1.72 : 1.58) * scale}
-      />
     </group>
   );
 }
@@ -597,6 +758,8 @@ function LotBuilding({
   highlightLot,
   cafeGiftReady = false,
   onSelect,
+  onComplete,
+  worldUiHidden = false,
   draggedRef,
 }: {
   id: BuildingId;
@@ -605,6 +768,8 @@ function LotBuilding({
   highlightLot: BuildingId | null;
   cafeGiftReady?: boolean;
   onSelect: (id: SelectTarget) => void;
+  onComplete?: (id: BuildingId) => Promise<boolean>;
+  worldUiHidden?: boolean;
   draggedRef: MutableRefObject<boolean>;
 }) {
   const lot = LOTS[id];
@@ -615,13 +780,31 @@ function LotBuilding({
   const upgrading = Boolean(until) && built;
   const present = built || constructing;
   const level = buildingLevel(view, id);
+  const buildingPreview = useBuildingYardPreview();
+  const previewing = buildingPreview?.id === id;
+  const shown = present || previewing;
+  const shownLevel = previewing && buildingPreview ? buildingPreview.level : level;
+  const construction = useConstruction(id, built, level, until);
+  const [completing, setCompleting] = useState(false);
+  const previous = useRef({ built, level, until });
+  const [completionEffect, setCompletionEffect] = useState(0);
 
-  if (!unlocked && id !== "office") return null;
-  if (id === "exchange" && view.officeLevel < 5 && !built && !constructing) return null;
-  if (id === "goldPlant" && view.officeLevel < 5 && !built && !constructing) return null;
-  if (id === "diamondPlant" && view.officeLevel < 6 && !built && !constructing) return null;
-  if (id === "cafe" && !view.unlockedRegions.includes("diamondYard") && !view.unlockedRegions.includes("outer")) {
-    return null;
+  useEffect(() => {
+    const prev = previous.current;
+    previous.current = { built, level, until };
+    if (prev.until && !until && built && (!prev.built || level > prev.level)) {
+      setCompletionEffect((value) => value + 1);
+    }
+  }, [built, level, until]);
+
+  if (!previewing) {
+    if (!unlocked && id !== "office") return null;
+    if (id === "exchange" && view.officeLevel < 5 && !built && !constructing) return null;
+    if (id === "goldPlant" && view.officeLevel < 5 && !built && !constructing) return null;
+    if (id === "diamondPlant" && view.officeLevel < 6 && !built && !constructing) return null;
+    if (id === "cafe" && !view.unlockedRegions.includes("diamondYard") && !view.unlockedRegions.includes("outer")) {
+      return null;
+    }
   }
 
   return (
@@ -633,34 +816,84 @@ function LotBuilding({
         onSelect(id);
       }}
     >
-      {!present ? (
+      {!present && !previewing ? (
         <EmptyLot highlight={nextBuild === id || highlightLot === id} />
       ) : null}
       {id === "cafe" ? (
-        <mesh position={[0, 0.72, 0.12]}>
+        <mesh position={[0, 0.72, 0.12]} rotation={[0, BUILDING_YAW, 0]}>
           <boxGeometry args={[2.55, 1.35, 2.35]} />
           <meshBasicMaterial transparent opacity={0} depthWrite={false} />
         </mesh>
       ) : null}
-      {constructing || upgrading ? <Scaffolding /> : null}
-      {until ? (
-        <CanvasHtml position={[0, buildTimerHeight(id, level), 0]} center>
-          <BuildTimer until={until} constructing={constructing} />
+      {construction && !previewing && !worldUiHidden ? (
+        <CanvasHtml position={[0, constructionHeight(id, level, built, construction.stage) + 0.1, 0]} center>
+          {construction.ready ? (
+            <button
+              type="button"
+              className="yk-build-complete"
+              aria-label={`${BUILDING_META[id].name} ${constructing ? "건설 완료" : "업그레이드 완료"}`}
+              disabled={completing}
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={async (event) => {
+                event.stopPropagation();
+                if (draggedRef.current || completing || !onComplete) return;
+                setCompleting(true);
+                try {
+                  await onComplete(id);
+                } finally {
+                  setCompleting(false);
+                }
+              }}
+            >
+              <span aria-hidden="true">✓</span>
+              {completing ? "완료 중..." : constructing ? "건설 완료" : "업그레이드 완료"}
+            </button>
+          ) : (
+            <div className="yk-build-timer">
+              <strong>{buildRemainLabel(construction.remaining)}</strong>
+              <div className="yk-build-stages" aria-hidden="true">
+                {[1, 2, 3].map((stage) => (
+                  <i
+                    key={stage}
+                    style={{
+                      background: `linear-gradient(90deg, #e5a923 ${Math.round(
+                        Math.min(1, Math.max(0, construction.progress * 3 - (stage - 1))) * 100,
+                      )}%, #e5dcc8 0%)`,
+                    }}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
         </CanvasHtml>
       ) : null}
-      {present && id === "office" ? <OfficeBuilding level={level} /> : null}
-      {present && id === "hangar" ? <HangarBuilding level={level} /> : null}
-      {present && id === "workshop" ? <WorkshopBuilding level={level} /> : null}
-      {present && isWarehouseId(id) ? (
-        <WarehouseBuilding
+      {(constructing || upgrading) && construction && !previewing ? (
+        <ConstructionSite
+          id={id}
           level={level}
-          kind={id === "gravelWarehouse" ? "gravel" : id === "steelWarehouse" ? "steel" : "dirt"}
+          built={built}
+          stage={construction.stage}
+          ready={construction.ready}
         />
-      ) : null}
-      {present && id === "goldPlant" ? <PlantBuilding level={level} kind="gold" /> : null}
-      {present && id === "diamondPlant" ? <PlantBuilding level={level} kind="diamond" /> : null}
-      {present && id === "exchange" ? <ExchangeBuilding /> : null}
-      {present && id === "cafe" ? <CafeBuilding level={level} giftReady={cafeGiftReady} /> : null}
+      ) : (
+        <BuildingCompletionEffect id={id} level={level} active={completionEffect}>
+          <group rotation={[0, BUILDING_YAW, 0]}>
+            {id === "office" ? <OfficeBuilding level={level} present={present} /> : null}
+            {shown && id === "hangar" ? <HangarBuilding level={shownLevel} /> : null}
+            {shown && id === "workshop" ? <WorkshopBuilding level={shownLevel} /> : null}
+            {shown && isWarehouseId(id) ? (
+              <WarehouseBuilding
+                level={shownLevel}
+                kind={id === "gravelWarehouse" ? "gravel" : id === "steelWarehouse" ? "steel" : "dirt"}
+              />
+            ) : null}
+            {shown && id === "goldPlant" ? <PlantBuilding level={shownLevel} kind="gold" /> : null}
+            {shown && id === "diamondPlant" ? <PlantBuilding level={shownLevel} kind="diamond" /> : null}
+            {shown && id === "exchange" ? <ExchangeBuilding /> : null}
+            {shown && id === "cafe" ? <CafeBuilding level={shownLevel} giftReady={cafeGiftReady} /> : null}
+          </group>
+        </BuildingCompletionEffect>
+      )}
     </group>
   );
 }
@@ -691,6 +924,7 @@ export const YardCanvas = memo(function YardCanvas({
   worldUiHidden = false,
   bgMonth = null,
   onSelect,
+  onCompleteConstruction,
   onHarvest,
   harvestPops: harvestPopsProp,
   onHarvestPop,
@@ -726,6 +960,7 @@ export const YardCanvas = memo(function YardCanvas({
   worldUiHidden?: boolean;
   bgMonth?: YardMonth | null;
   onSelect: (id: SelectTarget) => void;
+  onCompleteConstruction?: (id: BuildingId) => Promise<boolean>;
   onHarvest?: (kind: CollectKind) => void | Promise<number>;
   harvestPops?: Array<{ id: number; kind: CollectKind; amount: number }>;
   onHarvestPop?: (kind: CollectKind, amount: number) => number;
@@ -738,6 +973,11 @@ export const YardCanvas = memo(function YardCanvas({
   }, [bgMonth]);
   const hangarOk = yard.hangarBuilt;
   const scale = excavatorScale(yard.hangarLevel, yard.excavatorLevel, hangarOk);
+  const dirtWorking = useRef(false);
+  const gravelWorking = useRef(false);
+  const steelWorking = useRef(false);
+  const stationRefs = { dirt: dirtWorking, gravel: gravelWorking, steel: steelWorking };
+  const places = placementsFor(yard.unlockedRegions);
   const walkers = useMemo(() => {
     const ids = ownedBrandIds.includes("yanmar") ? ownedBrandIds : ["yanmar", ...ownedBrandIds];
     return [...ids].sort((a, b) => (a === "yanmar" ? -1 : b === "yanmar" ? 1 : 0));
@@ -772,6 +1012,8 @@ export const YardCanvas = memo(function YardCanvas({
           highlightLot={highlightLot}
           cafeGiftReady={cafeGiftReady}
           onSelect={onSelect}
+          onComplete={onCompleteConstruction}
+          worldUiHidden={worldUiHidden}
           draggedRef={draggedRef}
         />
       ))}
@@ -789,9 +1031,18 @@ export const YardCanvas = memo(function YardCanvas({
         );
       })}
       <>
-        {walkers.map((brandId, lane) => (
+        {walkers.map((brandId, lane) => {
+          const stationKind = (Object.keys(WORKSTATIONS) as WorkstationKind[]).find(
+            (kind) =>
+              WORKSTATIONS[kind].brandId === brandId &&
+              places[kind].visible &&
+              workstationUnlocked(kind, ownedBrandIds),
+          );
+          return (
           <WalkingCast
             key={brandId}
+            stationKind={stationKind}
+            stationWorkingRef={stationKind ? stationRefs[stationKind] : undefined}
             brandId={brandId}
             lane={lane}
             unlockedRegions={yard.unlockedRegions}
@@ -805,25 +1056,28 @@ export const YardCanvas = memo(function YardCanvas({
             onSelect={onSelect}
             draggedRef={draggedRef}
           />
-        ))}
+          );
+        })}
       </>
       <group
-        position={[COLLECTOR_PAD.x, 0, COLLECTOR_PAD.z]}
+        position={[places.dirt.x, 0, places.dirt.z]}
         onClick={(event) => {
           event.stopPropagation();
           if (draggedRef.current) return;
           onSelect("collector");
         }}
       >
-        <DirtPile fill={idleFill} />
+        <group rotation={[0, WORKSTATION_YAW, 0]}>
+          <Workstation kind="dirt" fill={idleFill} attached={places.dirt.attached} workingRef={dirtWorking} />
+        </group>
         {!worldUiHidden && harvest && onHarvest ? (
           <HarvestBadge
             amount={harvest.dirt.amount}
             cap={harvest.dirt.cap}
             label="흙"
-            height={2.55}
+            height={2.85}
             offsetX={0}
-            offsetZ={1.15}
+            offsetZ={0.9}
             kind="dirt"
             pops={harvestPops.filter((pop) => pop.kind === "dirt")}
             onHarvest={onHarvest}
@@ -859,16 +1113,21 @@ export const YardCanvas = memo(function YardCanvas({
           ) : null}
         </group>
       ) : null}
-      {yard.unlockedRegions.includes("workshop") ? (
+      {places.gravel.visible ? (
         <group
-          position={[GRAVEL_PAD.x, 0, GRAVEL_PAD.z]}
+          position={[places.gravel.x, 0, places.gravel.z]}
           onClick={(event) => {
             event.stopPropagation();
             if (draggedRef.current) return;
             onSelect("gravel");
           }}
         >
-          <DirtPile fill={gravelFill} color="#c4b5a0" shade="#8a8175" />
+          <group rotation={[0, WORKSTATION_YAW, 0]}>
+            <Workstation kind="gravel" fill={gravelFill} attached={places.gravel.attached} workingRef={gravelWorking} />
+          </group>
+          {!worldUiHidden && !workstationUnlocked("gravel", ownedBrandIds) ? (
+            <WorkstationLock kind="gravel" onSelect={onSelect} draggedRef={draggedRef} />
+          ) : null}
           {!worldUiHidden && harvest && onHarvest ? (
             <HarvestBadge
               amount={harvest.gravel.amount}
@@ -885,16 +1144,21 @@ export const YardCanvas = memo(function YardCanvas({
           ) : null}
         </group>
       ) : null}
-      {yard.unlockedRegions.includes("hangar") ? (
+      {places.steel.visible ? (
         <group
-          position={[STEEL_PAD.x, 0, STEEL_PAD.z]}
+          position={[places.steel.x, 0, places.steel.z]}
           onClick={(event) => {
             event.stopPropagation();
             if (draggedRef.current) return;
             onSelect("steel");
           }}
         >
-          <SteelRack fill={steelFill} />
+          <group rotation={[0, WORKSTATION_YAW, 0]}>
+            <Workstation kind="steel" fill={steelFill} attached={places.steel.attached} workingRef={steelWorking} />
+          </group>
+          {!worldUiHidden && !workstationUnlocked("steel", ownedBrandIds) ? (
+            <WorkstationLock kind="steel" onSelect={onSelect} draggedRef={draggedRef} />
+          ) : null}
           {!worldUiHidden && harvest && onHarvest ? (
             <HarvestBadge
               amount={harvest.steel.amount}
@@ -961,7 +1225,9 @@ export const YardCanvas = memo(function YardCanvas({
               <boxGeometry args={[3.15, 1.55, 2.15]} />
               <meshBasicMaterial transparent opacity={0} depthWrite={false} />
             </mesh>
-            <HangarBuilding level={Math.max(2, yard.hangarLevel)} />
+            <group rotation={[0, BUILDING_YAW, 0]}>
+              <HangarBuilding level={Math.max(2, yard.hangarLevel)} />
+            </group>
           </group>
         </>
       ) : null}

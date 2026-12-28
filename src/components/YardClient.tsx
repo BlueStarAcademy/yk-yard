@@ -1,6 +1,12 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import {
+  WORKSTATIONS,
+  workstationMachineName,
+  workstationUnlocked,
+  type WorkstationKind,
+} from "@/src/lib/workstations";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
@@ -26,6 +32,19 @@ import { yardMonthInfo, type YardMonth } from "@/src/game/look/yardSeason";
 
 const YardCanvas = dynamic(
   () => import("@/src/game/yard/YardCanvas").then((mod) => mod.YardCanvas),
+  { ssr: false },
+);
+
+const OfficeLevelPreview = dynamic(
+  () => import("./OfficeLevelPreview").then((mod) => mod.OfficeLevelPreview),
+  { ssr: false },
+);
+const OfficeCurrentImage = dynamic(
+  () => import("./OfficeLevelPreview").then((mod) => mod.OfficeCurrentImage),
+  { ssr: false },
+);
+const OfficeYardPreviewBanner = dynamic(
+  () => import("./OfficeLevelPreview").then((mod) => mod.OfficeYardPreviewBanner),
   { ssr: false },
 );
 
@@ -562,6 +581,7 @@ export function YardClient({
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
   const [now, setNow] = useState(Date.now());
+  const completionBusyRef = useRef(false);
   const [celebrate, setCelebrate] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [shopOpen, setShopOpen] = useState(false);
@@ -633,6 +653,18 @@ export function YardClient({
       lookAt,
       distanceFactor,
       freePan,
+    });
+  }, []);
+
+  const focusOfficePreview = useCallback((id: BuildingId = "office") => {
+    cueToken.current += 1;
+    setCameraCue({
+      token: cueToken.current,
+      lookAt: [LOTS[id].x, LOTS[id].z + 0.4],
+      distanceFactor: 0,
+      distance: 24,
+      freePan: true,
+      interactive: true,
     });
   }, []);
 
@@ -1170,7 +1202,29 @@ export function YardClient({
     const data = await post("/api/yard/rush", { buildingId: selectedBuilding.id });
     if (data) {
       applyState(data as YardState);
-      showToast("다이아로 건설을 바로 마쳤습니다");
+      setNow(Date.now());
+      showToast("공사가 끝났습니다. 완료 버튼을 눌러 주세요.");
+    }
+  }
+
+  async function completeBuild(id: BuildingId) {
+    if (completionBusyRef.current) return false;
+    completionBusyRef.current = true;
+    try {
+      const data = await post("/api/yard/complete", { buildingId: id });
+      if (!data) {
+        void load();
+        return false;
+      }
+      applyState(data as YardState);
+      setSelected(null);
+      return true;
+    } catch {
+      setError("건설 완료를 처리하지 못했습니다. 다시 시도해 주세요.");
+      void load();
+      return false;
+    } finally {
+      completionBusyRef.current = false;
     }
   }
 
@@ -1465,6 +1519,7 @@ export function YardClient({
   return (
     <main className="yk-yard-shell relative mx-auto h-dvh w-full max-w-md overflow-hidden bg-[#8ed0f0]">
       <div className="yk-yard-canvas absolute inset-0">
+        <OfficeYardPreviewBanner />
         <YardCanvas
           bgMonth={bgMonth}
           yard={canvasYard ?? state.yard}
@@ -1519,6 +1574,7 @@ export function YardClient({
           harvestPops={harvestPops}
           onHarvestPop={showHarvestPop}
           upgradeReady={canvasUpgradeReady}
+          onCompleteConstruction={completeBuild}
           nextBuild={state.nextBuild}
           cameraLimits={canvasCamera ?? state.camera}
           cameraCue={cameraCue}
@@ -1701,10 +1757,12 @@ export function YardClient({
                         else if (work.machineId) setSelectedMachineId(work.machineId);
                       }}
                     >
-                      <span className="yk-work-row-detail">{work.detail}</span>
+                      <span className="yk-work-row-detail">
+                        {work.buildingId && remain <= 0 ? "공사 종료" : work.detail}
+                      </span>
                       <span className="yk-work-row-line">
                         <strong>{work.title}</strong>
-                        <span>{waitLabel(remain)}</span>
+                        <span>{work.buildingId && remain <= 0 ? "완료 대기" : waitLabel(remain)}</span>
                       </span>
                       <span className="yk-work-progress" aria-hidden>
                         <i style={{ width: `${Math.round(progress * 100)}%` }} />
@@ -1947,7 +2005,7 @@ export function YardClient({
             <div className="yk-build-head">
               <div className="yk-build-side">
                 <div className="yk-build-preview">
-                  <img src={buildPreviewSrc(selectedBuilding.id)} alt="" />
+                  <OfficeCurrentImage key={selectedBuilding.id} id={selectedBuilding.id} level={1} fallback={buildPreviewSrc(selectedBuilding.id)} />
                   <span className="yk-hall-level">미건설</span>
                 </div>
               </div>
@@ -1960,6 +2018,16 @@ export function YardClient({
                 </div>
               </div>
             </div>
+            <OfficeLevelPreview
+                key={selectedBuilding.id}
+                id={selectedBuilding.id}
+                currentLevel={1}
+                onShowYard={() => {
+                  setSelected(null);
+                  clearTimers();
+                  focusOfficePreview(selectedBuilding.id);
+                }}
+              />
             <div className="yk-build-foot">
               <BuildingCostRow cost={selectedBuilding.cost} stock={stock} />
               <button
@@ -2009,8 +2077,18 @@ export function YardClient({
                   <h2>{BUILDING_META[selectedBuilding.id].name}</h2>
                   {selectedBuilding.upgradingUntil ? (
                     <p className="yk-hall-work-chip">
-                      <span>{selectedBuilding.constructing ? "건설중" : "업그레이드중"}</span>
-                      <strong>{waitLabel(Math.max(0, Date.parse(selectedBuilding.upgradingUntil) - now))}</strong>
+                      <span>
+                        {Date.parse(selectedBuilding.upgradingUntil) <= now
+                          ? "공사 종료"
+                          : selectedBuilding.constructing
+                            ? "건설중"
+                            : "업그레이드중"}
+                      </span>
+                      <strong>
+                        {Date.parse(selectedBuilding.upgradingUntil) <= now
+                          ? "완료 대기"
+                          : waitLabel(Math.max(0, Date.parse(selectedBuilding.upgradingUntil) - now))}
+                      </strong>
                     </p>
                   ) : null}
                 </div>
@@ -2022,7 +2100,7 @@ export function YardClient({
             <div className="yk-hall-head">
               <div className="yk-build-side">
                 <div className="yk-build-preview">
-                  <img src={buildPreviewSrc(selectedBuilding.id)} alt="" />
+                  <OfficeCurrentImage key={selectedBuilding.id} id={selectedBuilding.id} level={selectedBuilding.level} fallback={buildPreviewSrc(selectedBuilding.id)} />
                   <span className="yk-hall-level">
                     {selectedBuilding.built
                       ? `Lv.${selectedBuilding.level}${selectedBuilding.atMax ? " (Max)" : ""}`
@@ -2060,11 +2138,33 @@ export function YardClient({
                 ) : null}
                 {selectedBuilding.id === "workshop" && selectedBuilding.built && (state.gravelIdle.stage ?? 0) <= 0 ? (
                   <p className="yk-hall-note">
-                    한 줄 다짐을 끝내면 골재 생산이 시작됩니다. 햄 롤러가 없으면 렌탈 햄 롤러로 출동합니다.
+                    햄 롤러를 해금하고 골재 자원수집을 끝내면 골재 작업장이 가동됩니다.
                   </p>
                 ) : null}
+                {isWarehouseId(selectedBuilding.id) ? (() => {
+                  const material = warehouseMaterial(selectedBuilding.id);
+                  const kind: WorkstationKind = material === "gravel" ? "gravel" : material === "steel" ? "steel" : "dirt";
+                  const unlocked = workstationUnlocked(kind, ownedBrandIds);
+                  return (
+                    <p className="yk-hall-note">
+                      {WORKSTATIONS[kind].name} · {workstationMachineName(kind)}
+                      {unlocked ? " 배치됨" : " 해금 필요"}
+                    </p>
+                  );
+                })() : null}
               </div>
             </div>
+
+            <OfficeLevelPreview
+                key={selectedBuilding.id}
+                id={selectedBuilding.id}
+                currentLevel={selectedBuilding.level}
+                onShowYard={() => {
+                  setSelected(null);
+                  clearTimers();
+                  focusOfficePreview(selectedBuilding.id);
+                }}
+              />
 
             {selectedBuilding.id === "goldPlant" || selectedBuilding.id === "diamondPlant" ? (
             <div className="yk-hall-facts">
@@ -2190,7 +2290,17 @@ export function YardClient({
               </div>
             ) : null}
 
-            {selectedBuilding.upgradingUntil ? (
+            {selectedBuilding.upgradingUntil && Date.parse(selectedBuilding.upgradingUntil) <= now ? (
+              <div className="yk-hall-work">
+                <button
+                  className="yk-build-go yk-hall-complete"
+                  type="button"
+                  onClick={() => void completeBuild(selectedBuilding.id as BuildingId)}
+                >
+                  {selectedBuilding.constructing ? "건설 완료" : "업그레이드 완료"}
+                </button>
+              </div>
+            ) : selectedBuilding.upgradingUntil ? (
               <div className="yk-hall-work">
                 <button
                   className="yk-hall-rush"

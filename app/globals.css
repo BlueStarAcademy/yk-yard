@@ -15994,3 +15994,51 @@ body:has(.yk-login) {
   height: 22px;
   object-fit: contain;
 }
+
+.yk-build-stages {
+  display: flex;
+  gap: 3px;
+  width: 100%;
+  margin-top: 4px;
+}
+.yk-build-stages i {
+  flex: 1;
+  height: 4px;
+  border-radius: 3px;
+}
+.yk-build-complete {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 38px;
+  padding: 7px 14px;
+  border: 2px solid #fff8d6;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #4cc978, #218c4c);
+  box-shadow: 0 3px 0 #176638, 0 0 14px rgba(255, 224, 112, 0.85);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 900;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  transform: translateY(calc(-100% - 4px));
+  animation: yk-build-ready 1.4s ease-in-out infinite;
+}
+.yk-build-complete:disabled {
+  opacity: 0.75;
+  cursor: wait;
+}
+.yk-hall-complete {
+  width: 100%;
+  background: linear-gradient(180deg, #4cc978, #218c4c);
+  color: #fff;
+}
+@keyframes yk-build-ready {
+  0%, 100% { transform: translateY(calc(-100% - 4px)) scale(1); }
+  50% { transform: translateY(calc(-100% - 7px)) scale(1.05); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .yk-build-complete { animation: none; }
+}

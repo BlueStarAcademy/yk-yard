@@ -1,5 +1,6 @@
 import type { Machine, Yard } from "@/src/generated/prisma/client";
 import { prisma } from "./prisma";
+import { workstationMachineName, workstationPlacement, workstationUnlocked } from "./workstations";
 import {
   STAMINA_JOB_COST,
   STAMINA_MAX,
@@ -814,8 +815,13 @@ async function settleIdle(
   const workshopOpen = yard.unlockedRegions.includes("workshop");
   const hangarOpen = yard.unlockedRegions.includes("hangar");
   const dirtRate = idleRatePerSec(power);
-  const gravelRate = gravelRatePerSec(gravelPower, workshopOpen);
-  const steelRate = steelRatePerSec(steelPower, hangarOpen);
+  const ownedMachines = machines.map((machine) => machine.brandId);
+  const gravelRate = workstationUnlocked("gravel", ownedMachines)
+    ? gravelRatePerSec(gravelPower, workshopOpen)
+    : 0;
+  const steelRate = workstationUnlocked("steel", ownedMachines)
+    ? steelRatePerSec(steelPower, hangarOpen)
+    : 0;
   const dirtPile = collectorCap(power);
   const gravelPile = regionPileCap(gravelPower);
   const steelPile = regionPileCap(steelPower);
@@ -1005,18 +1011,7 @@ export async function settleYard(yardId: string) {
     working.lastIdleAt = skewFix;
   }
 
-  for (const id of BUILDING_IDS) {
-    const ends = working[upgradeField[id]];
-    if (ends && ends.getTime() <= now.getTime()) {
-      if (!working[builtField[id]]) {
-        data[builtField[id]] = true;
-        data[levelField[id]] = 1;
-      } else {
-        data[levelField[id]] = working[levelField[id]] + 1;
-      }
-      data[upgradeField[id]] = null;
-    }
-  }
+  // Building construction stays pending until the player confirms completion.
 
   if (working.excavatorUpgradeAt && working.excavatorUpgradeAt.getTime() <= now.getTime()) {
     data.excavatorLevel = working.excavatorLevel + 1;
@@ -1398,7 +1393,7 @@ export async function getYardState(userId: string) {
             ? upgradePreview(
                 withStages(id === "workshop" ? gravelPowerIn : powerIn, idle.stages),
                 id,
-                { workshop: unlockedRegions.includes("workshop") },
+                { workshop: unlockedRegions.includes("workshop") && workstationUnlocked("gravel", ownedIds) },
               )
             : null,
       };
@@ -1659,7 +1654,7 @@ export async function startUpgrade(userId: string, buildingId: BuildingId) {
     throw new Error("이미 업그레이드 중입니다.");
   }
   if (workBusy(yard)) {
-    throw new Error("다른 작업이 끝난 뒤 시작할 수 있습니다.");
+    throw new Error("진행 중인 건설을 완료한 뒤 시작할 수 있습니다.");
   }
   const level = yard[levelField[buildingId]];
   const unmet = formatUnmetUpgradeReqs(buildingId, level, buildingLevelSnapshot(yard));
@@ -1688,7 +1683,7 @@ export async function startBuild(userId: string, buildingId: BuildingId) {
     throw new Error("이미 건설 중입니다.");
   }
   if (workBusy(yard)) {
-    throw new Error("다른 작업이 끝난 뒤 시작할 수 있습니다.");
+    throw new Error("진행 중인 건설을 완료한 뒤 시작할 수 있습니다.");
   }
   const lotRegion = LOTS[buildingId].region;
   const lotOpen =
@@ -1788,6 +1783,35 @@ export async function rushConstruction(userId: string, buildingIdRaw: string) {
       [upgradeField[buildingId]]: new Date(Date.now() - 1000),
     },
   });
+  return getYardState(userId);
+}
+
+export async function completeConstruction(userId: string, buildingIdRaw: string) {
+  if (!BUILDING_IDS.includes(buildingIdRaw as BuildingId)) {
+    throw new Error("알 수 없는 건물입니다.");
+  }
+  const id = buildingIdRaw as BuildingId;
+  const yard = await ensureYard(userId);
+  const ends = yard[upgradeField[id]];
+  if (!ends) throw new Error("완료할 건설이 없습니다.");
+  if (ends.getTime() > Date.now()) {
+    throw new Error("아직 건설 중입니다.");
+  }
+  const built = yard[builtField[id]];
+  const result = await prisma.yard.updateMany({
+    where: {
+      id: yard.id,
+      [upgradeField[id]]: ends,
+      [builtField[id]]: built,
+      [levelField[id]]: yard[levelField[id]],
+    },
+    data: {
+      [builtField[id]]: true,
+      [levelField[id]]: built ? yard[levelField[id]] + 1 : 1,
+      [upgradeField[id]]: null,
+    },
+  });
+  if (result.count !== 1) throw new Error("이미 완료 처리된 건설입니다.");
   return getYardState(userId);
 }
 
@@ -1891,9 +1915,11 @@ export async function collectYard(userId: string, kind: CollectKind = "dirt") {
             idle.gravelRate <= 0 || yard.gravel >= caps.gravel,
             now,
           ),
-          open: yard.unlockedRegions.includes("workshop"),
+          open: workstationPlacement("gravel", yard.unlockedRegions).visible,
           closed: "정비 마당을 먼저 여세요.",
-          empty: "아직 쌓인 골재가 적습니다.",
+          empty: workstationUnlocked("gravel", machines.map((machine) => machine.brandId))
+            ? "아직 쌓인 골재가 적습니다."
+            : `${workstationMachineName("gravel")}를 해금하면 골재 작업장이 가동됩니다.`,
           field: "gravel" as const,
           bankField: "idleGravel" as const,
           timeField: "lastGravelAt" as const,
@@ -1912,9 +1938,11 @@ export async function collectYard(userId: string, kind: CollectKind = "dirt") {
               idle.steelRate <= 0 || yard.steel >= caps.steel,
               now,
             ),
-            open: yard.unlockedRegions.includes("hangar"),
-            closed: "브랜드 마당을 먼저 여세요.",
-            empty: "아직 쌓인 철근이 적습니다.",
+          open: workstationPlacement("steel", yard.unlockedRegions).visible,
+          closed: "브랜드 마당을 먼저 여세요.",
+            empty: workstationUnlocked("steel", machines.map((machine) => machine.brandId))
+            ? "아직 쌓인 철근이 적습니다."
+            : `${workstationMachineName("steel")}를 해금하면 철재 작업장이 가동됩니다.`,
             field: "steel" as const,
             bankField: "idleSteel" as const,
             timeField: "lastSteelAt" as const,

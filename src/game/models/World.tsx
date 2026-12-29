@@ -33,6 +33,7 @@ import {
 } from "./Props";
 import { ToonMat } from "./ToonMat";
 import { YardFence } from "./YardFence";
+import { YardRoads } from "./YardRoads";
 import { YARD_RIM } from "./yardRimBounds";
 
 const TREE_SHADOW = new CircleGeometry(1, 12);
@@ -229,6 +230,7 @@ export function YardWorld({
         <SiteGroundMat />
       </mesh>
       <YardFence unlockedRegions={unlockedRegions} />
+      <YardRoads unlockedRegions={unlockedRegions} />
       {ACTIVE_REGION_IDS.map((id) => (
         <GroundPatch
           key={id}
@@ -277,72 +279,34 @@ export function YardWorld({
           kind={kind as YardTreeKind}
         />
       ))}
-      <YardTree x={-6.6} z={-5.6} scale={2.35} kind="oak" />
-      <YardTree x={6.7} z={-5.4} scale={2.2} flip kind="pine" />
-      <YardTree x={-6.4} z={5.7} scale={2.25} kind="blossom" />
-      <YardTree x={6.5} z={5.8} scale={2.1} flip kind="birch" />
-      <YardTree x={-7.1} z={-6.2} scale={1.95} flip kind="willow" />
-      <YardTree x={7.2} z={-6.0} scale={2.05} kind="cypress" />
-      <Bush position={[-8.6, 0, -5.4]} />
-      <Bush position={[8.8, 0, 5.6]} scale={1.1} />
-      <Bush position={[-6.8, 0, 7.2]} />
-      <Rock position={[-8.8, 0.1, 5.2]} scale={1.2} rot={0.3} />
-      <Rock position={[8.6, 0.1, -5.4]} rot={1.2} />
-      <Rock position={[-5.4, 0.08, -7.4]} scale={0.8} rot={2.1} />
+      <YardTree x={-9.5} z={-10.35} scale={2.2} kind="oak" />
+      <YardTree x={8.9} z={-10.3} scale={2.1} flip kind="pine" />
+      <YardTree x={-9.3} z={11.7} scale={2.05} kind="blossom" />
+      <YardTree x={1.8} z={11.8} scale={2.0} flip kind="birch" />
+      <Bush position={[-9.55, 0, 11.9]} />
+      <Bush position={[9.2, 0, -0.4]} scale={1.05} />
+      <Rock position={[-9.4, 0.1, 11.6]} scale={1.1} rot={0.3} />
+      <Rock position={[8.9, 0.1, -10.2]} rot={1.2} />
 
       {flowersOn ? (
         <>
-          <Flower position={[-7.4, 0, -6.1]} />
-          <Flower position={[-7.1, 0, -6.35]} color="#FDE68A" />
-          <Flower position={[7.2, 0, 6.1]} color="#FB7185" />
-          <Flower position={[7.5, 0, 6.35]} />
-          <Flower position={[-8.1, 0, 6.8]} color="#F9A8D4" />
-          <Flower position={[8.2, 0, -6.6]} color="#FDE68A" />
+          <Flower position={[-9.4, 0, -10.35]} />
+          <Flower position={[-9.1, 0, -10.5]} color="#FDE68A" />
+          <Flower position={[1.6, 0, 11.7]} color="#FB7185" />
+          <Flower position={[1.9, 0, 11.9]} />
         </>
       ) : null}
-      <Bush position={[6.6, 0, -6.8]} scale={0.9} />
-      <Bush position={[-7.2, 0, -4.2]} scale={0.85} />
-      <Rock position={[6.9, 0.08, 6.9]} scale={0.7} rot={0.8} />
-      <Rock position={[-4.8, 0.08, 7.3]} scale={0.65} rot={1.6} />
 
-      <Cone position={[-1.4, 0, 4.4]} />
-      <Cone position={[-0.9, 0, 4.7]} />
-      <Cone position={[1.15, 0, 4.55]} />
-      <Barrier position={[1.6, 0, 5.1]} rot={0.2} />
-      <Drum position={[-5.6, 0, 3.8]} color={PALETTE.ykBlue} />
-      <Drum position={[-5.2, 0, 4.15]} />
-      <Drum position={[5.8, 0, 2.6]} color={PALETTE.ykRed} />
-      <Pallet position={[5.4, 0, 3.6]} />
-      <Pallet position={[5.9, 0, 3.15]} />
-      <Lamp position={[-6.2, 0, 4.6]} on={lampsOn} />
-      <Lamp position={[6.4, 0, 4.2]} on={lampsOn} />
-      <Lamp position={[-6.4, 0, -4.8]} on={lampsOn} />
-      <Lamp position={[6.2, 0, -5.1]} on={officeLevel >= 3} />
-
-      <mesh position={[0, 0.08, 5.55]} receiveShadow>
-        <boxGeometry args={[2.3, 0.16, 0.28]} />
-        <ToonMat color={PALETTE.concreteDark} />
-      </mesh>
-      <mesh position={[0, 0.78, 5.55]} castShadow>
-        <boxGeometry args={[2.2, 0.86, 0.14]} />
-        <ToonMat color={PALETTE.ykRed} />
-      </mesh>
-      <mesh position={[-0.92, 0.42, 5.55]}>
-        <boxGeometry args={[0.12, 0.7, 0.12]} />
-        <ToonMat color="#1F2937" />
-      </mesh>
-      <mesh position={[0.92, 0.42, 5.55]}>
-        <boxGeometry args={[0.12, 0.7, 0.12]} />
-        <ToonMat color="#1F2937" />
-      </mesh>
-      <mesh position={[0, 0.78, 5.64]}>
-        <boxGeometry args={[1.62, 0.34, 0.04]} />
-        <ToonMat color={PALETTE.cabin} />
-      </mesh>
-      <mesh position={[0, 0.78, 5.67]}>
-        <boxGeometry args={[1.28, 0.12, 0.02]} />
-        <ToonMat color={PALETTE.ykBlue} />
-      </mesh>
+      <Cone position={[-1.5, 0, 2.2]} />
+      <Cone position={[-1.0, 0, 2.5]} />
+      <Barrier position={[1.7, 0, 2.4]} rot={0.2} />
+      <Drum position={[-2.2, 0, -1.6]} color={PALETTE.ykBlue} />
+      <Drum position={[2.3, 0, -1.5]} color={PALETTE.ykRed} />
+      <Pallet position={[2.4, 0, 2.6]} />
+      <Lamp position={[-2.4, 0, 4.8]} on={lampsOn} />
+      <Lamp position={[2.4, 0, 4.8]} on={lampsOn} />
+      <Lamp position={[-2.4, 0, -4.6]} on={lampsOn} />
+      <Lamp position={[2.4, 0, -4.6]} on={officeLevel >= 3} />
     </group>
   );
 }

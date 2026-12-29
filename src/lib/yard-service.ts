@@ -60,6 +60,7 @@ import {
   goldPlantCap,
   goldPlantPerDay,
   goldPlantRatePerSec,
+  gravelOpened,
   gravelRatePerSec,
   idleRatePerSec,
   isJobId,
@@ -77,6 +78,7 @@ import {
   jobRewardBounds,
   jobXpNeed,
   regionPileCap,
+  steelOpened,
   steelRatePerSec,
   rushDiamondCost,
   upgradeCost,
@@ -113,7 +115,7 @@ import {
 import { scoopDirtFactor } from "@/src/game/play/scoop";
 import { buildDefenseMachine } from "./defense";
 import { BRAND_LINEUP } from "./company";
-import { hangarAllowsBrand, hangarNeedLabel, parkingSlots } from "./parking";
+import { hangarAllowsBrand, hangarNeedLabel, parkedBrandIds, parkingSlots } from "./parking";
 import {
   CODEX_TOTAL,
   EMPTY_GEAR_BONUS,
@@ -760,12 +762,12 @@ function stockOf(yard: Yard): Cost {
   return cost(yard.materials, yard.gravel, yard.steel);
 }
 
-/** 정비 마당 전에는 흙만, 브랜드 마당 전에는 철근을 요구하지 않는다. */
+/** 석재·철근은 해당 재료를 여는 업그레이드 전에는 요구하지 않는다. */
 function gatedCost(need: Cost, yard: Yard): Cost {
   return cost(
     need.dirt,
-    yard.unlockedRegions.includes("workshop") ? need.gravel : 0,
-    yard.unlockedRegions.includes("hangar") ? need.steel : 0,
+    gravelOpened(yard) ? need.gravel : 0,
+    steelOpened(yard) ? need.steel : 0,
   );
 }
 
@@ -902,7 +904,7 @@ async function migrateParking(yard: Yard): Promise<Record<string, unknown> | nul
   const machines = await loadMachines(yard.id);
   const owned = Math.max(1, machines.length);
   const current = Math.max(1, yard.parkingLevel ?? 1);
-  const nextLevel = Math.min(10, Math.max(current, owned));
+  const nextLevel = Math.min(8, Math.max(current, owned));
   if (yard.parkingBuilt && current >= nextLevel) return null;
   return {
     parkingBuilt: true,
@@ -1387,17 +1389,18 @@ export async function getYardState(userId: string) {
   );
 
   const ownedIds = machines.map((machine) => machine.brandId);
+  const parkedIds = parkedBrandIds(ownedIds, yard.parkingLevel);
   const clearedOf = (id: JobId) =>
     resolvedClearedStage(clearedStageByJob.get(id) ?? 0, (bestByJob.get(id) ?? 0) > 0);
   const jobs = JOB_IDS.map((id) => {
     const job = JOBS[id];
     const unlockState = {
-      ownedBrandIds: ownedIds,
+      parkedBrandIds: parkedIds,
       officeLevel: yard.officeLevel,
       clearedStageOf: clearedOf,
     };
     const open = jobUnlockOpen(id, unlockState);
-    const dispatch = jobDispatch(id, ownedIds);
+    const dispatch = jobDispatch(id, parkedIds);
     const machine = machineForBrand(machines, dispatch.dispatchedBrandId);
     const jobStats = jobPower(powerInput(yard, machine, gearBonus));
     const level = jobLevelOf(levelByJob.get(id) ?? 1);
@@ -2517,8 +2520,12 @@ export async function startJob(userId: string, jobId: string, stage = 1) {
   const clearedOf = (id: JobId) =>
     resolvedClearedStage(clearedStageByJob.get(id) ?? 0, (bestByJob.get(id) ?? 0) > 0);
   const machinesForUnlock = await ensureMachines(yard);
+  const parkedIds = parkedBrandIds(
+    machinesForUnlock.map((item) => item.brandId),
+    yard.parkingLevel,
+  );
   const unlockState = {
-    ownedBrandIds: machinesForUnlock.map((item) => item.brandId),
+    parkedBrandIds: parkedIds,
     officeLevel: yard.officeLevel,
     clearedStageOf: clearedOf,
   };
@@ -2540,7 +2547,7 @@ export async function startJob(userId: string, jobId: string, stage = 1) {
   await spendStamina(yard, STAMINA_JOB_COST, now);
   const machines = machinesForUnlock;
   const gearItems = await loadGear(yard.id);
-  const dispatch = jobDispatch(jobId, machines.map((item) => item.brandId));
+  const dispatch = jobDispatch(jobId, parkedIds);
   const machine = machineForBrand(machines, dispatch.dispatchedBrandId);
   const run = await prisma.jobRun.create({
     data: { yardId: yard.id, jobId, stage: playStage },
@@ -2581,8 +2588,25 @@ export async function finishJob(
   const job = JOBS[run.jobId as JobId];
 
   const machines = await ensureMachines(yard);
+  const parkedIds = parkedBrandIds(
+    machines.map((item) => item.brandId),
+    yard.parkingLevel,
+  );
+  const progressRows = await prisma.jobProgress.findMany({ where: { yardId: yard.id } });
+  const bestsForUnlock = await prisma.jobBest.findMany({ where: { yardId: yard.id } });
+  const clearedStageByJob = new Map(progressRows.map((row) => [row.jobId, row.clearedStage]));
+  const bestByJobForUnlock = new Map(bestsForUnlock.map((row) => [row.jobId, row.bestMs]));
+  const unlockState = {
+    parkedBrandIds: parkedIds,
+    officeLevel: yard.officeLevel,
+    clearedStageOf: (id: JobId) =>
+      resolvedClearedStage(clearedStageByJob.get(id) ?? 0, (bestByJobForUnlock.get(id) ?? 0) > 0),
+  };
+  if (!jobUnlockOpen(run.jobId as JobId, unlockState)) {
+    throw new Error(jobLockLabel(run.jobId as JobId, unlockState) || "아직 열리지 않은 현장입니다.");
+  }
   const gearItems = await loadGear(yard.id);
-  const dispatch = jobDispatch(run.jobId as JobId, machines.map((item) => item.brandId));
+  const dispatch = jobDispatch(run.jobId as JobId, parkedIds);
   const machine = machineForBrand(machines, dispatch.dispatchedBrandId);
   const power = jobPower(powerInput(yard, machine, bonusFromCollection(gearItems)));
   const loadCap =

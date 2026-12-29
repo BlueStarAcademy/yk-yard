@@ -191,16 +191,13 @@ type Rect = { minX: number; maxX: number; minZ: number; maxZ: number };
 
 // Trees and fixed props standing in the open starter yard.
 const SCENERY = [
-  { x: -6.6, z: -5.6, r: 0.75 },
-  { x: 6.7, z: -5.4, r: 0.75 },
-  { x: -6.4, z: 5.7, r: 0.75 },
-  { x: 6.5, z: 5.8, r: 0.75 },
-  { x: -7.1, z: -6.2, r: 0.7 },
-  { x: 7.2, z: -6.0, r: 0.7 },
-  { x: 0, z: 5.55, r: 1.35 },
-  { x: -5.4, z: 4.0, r: 0.65 },
-  { x: -6.2, z: 4.6, r: 0.45 },
-  { x: 1.6, z: 5.1, r: 0.65 },
+  { x: -10.4, z: -8.8, r: 0.75 },
+  { x: 10.5, z: -8.6, r: 0.75 },
+  { x: -10.5, z: 7.6, r: 0.75 },
+  { x: 10.4, z: 7.8, r: 0.75 },
+  { x: -2.2, z: -1.6, r: 0.45 },
+  { x: 2.3, z: -1.5, r: 0.45 },
+  { x: 1.7, z: 2.4, r: 0.55 },
 ];
 
 type NavGrid = {

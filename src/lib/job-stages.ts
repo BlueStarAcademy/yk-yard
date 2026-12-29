@@ -1,10 +1,11 @@
 import { JOBS, type JobId } from "./balance";
+import { BRAND_LINEUP } from "./company";
 
 /** 자원수집 현장의 최고 스테이지. 사무소 레벨마다 3스테이지씩 열린다. */
 export const JOB_STAGE_MAX = 30;
 export const JOB_STAGES_PER_OFFICE = 3;
 
-/** 재료 자원수집은 중장비 해금 순서로 하나씩 열린다. */
+/** 재료 자원수집은 해당 중장비가 주차장에 들어가 있을 때만 열린다. */
 export const JOB_UNLOCK_ORDER: readonly JobId[] = [
   "load-dirt",
   "roll-grade",
@@ -22,7 +23,7 @@ export const JOB_PREMIUM_ORDER: readonly JobId[] = ["gold-vein", "diamond-cut"];
 export const GOLD_JOB_OFFICE_LEVEL = 5;
 export const DIAMOND_JOB_OFFICE_LEVEL = 6;
 
-/** @deprecated 예전 체인 해금용. 지금은 장비 해금을 본다. */
+/** @deprecated 예전 체인 해금용. 지금은 주차장 배치를 본다. */
 export const JOB_UNLOCK_STAGE = 3;
 
 export function previousUnlockJob(jobId: JobId) {
@@ -70,50 +71,51 @@ export function resolvedClearedStage(clearedStage: number, alreadyCleared: boole
 }
 
 export type JobUnlockState = {
-  ownedBrandIds: readonly string[];
+  parkedBrandIds: readonly string[];
   officeLevel: number;
   clearedStageOf: (id: JobId) => number;
 };
 
+function jobBrandParked(jobId: JobId, state: JobUnlockState) {
+  return state.parkedBrandIds.includes(jobRequiredBrand(jobId));
+}
+
+function jobParkNeedLabel(jobId: JobId) {
+  const brandId = jobRequiredBrand(jobId);
+  const brand = BRAND_LINEUP.find((item) => item.id === brandId);
+  if (!brand) return "주차장 배치 필요";
+  return `${brand.brandKo} ${brand.category} 주차 필요`;
+}
+
 export function jobUnlockOpen(jobId: JobId, state: JobUnlockState) {
-  if (state.clearedStageOf(jobId) > 0) return true;
+  if (!jobBrandParked(jobId, state)) return false;
   if (jobId === "gold-vein") {
     return (
       state.officeLevel >= GOLD_JOB_OFFICE_LEVEL &&
-      state.ownedBrandIds.includes("kleemann") &&
       state.clearedStageOf("crush-rock") >= 1
     );
   }
   if (jobId === "diamond-cut") {
     return state.officeLevel >= DIAMOND_JOB_OFFICE_LEVEL && state.clearedStageOf("gold-vein") >= 1;
   }
-  return state.ownedBrandIds.includes(jobRequiredBrand(jobId));
+  return true;
 }
 
 export function jobLockLabel(jobId: JobId, state: JobUnlockState) {
   if (jobUnlockOpen(jobId, state)) return "";
+  if (!jobBrandParked(jobId, state)) return jobParkNeedLabel(jobId);
   if (jobId === "gold-vein") {
-    if (!state.ownedBrandIds.includes("kleemann") || state.clearedStageOf("crush-rock") < 1) {
-      return "암석 파쇄 1스테이지";
-    }
+    if (state.clearedStageOf("crush-rock") < 1) return "암석 파쇄 1스테이지";
     return `사무소 Lv.${GOLD_JOB_OFFICE_LEVEL}`;
   }
   if (jobId === "diamond-cut") {
     if (state.clearedStageOf("gold-vein") < 1) return "금맥 고르기 1스테이지";
     return `사무소 Lv.${DIAMOND_JOB_OFFICE_LEVEL}`;
   }
-  const brandId = jobRequiredBrand(jobId);
-  if (brandId === "hamm") return "햄 롤러 해금";
-  if (brandId === "manitou") return "마니또 해금";
-  if (brandId === "johndeere") return "존디어 해금";
-  if (brandId === "wirtgen") return "빌트겐 해금";
-  if (brandId === "voegle") return "보겔 해금";
-  if (brandId === "gehl") return "겔 해금";
-  if (brandId === "kleemann") return "클래만 해금";
-  return "장비 해금";
+  return jobParkNeedLabel(jobId);
 }
 
-/** 예전 체인 API. 장비 해금이 없을 때는 닫힌 것으로 본다. */
+/** 예전 체인 API. 주차장에 해당 장비가 없으면 닫힌 것으로 본다. */
 export function jobChainOpen(
   jobId: JobId,
   regionOpen: boolean,

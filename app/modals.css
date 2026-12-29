@@ -1088,7 +1088,7 @@ html body [data-modal="ranking"] .yk-rank-board-list {
 /* Profile menu */
 html body .yk-yard-shell .yk-play-menu {
   box-sizing: border-box;
-  height: min(292px, calc(100dvh - 72px - env(safe-area-inset-top)));
+  height: min(392px, calc(100dvh - 72px - env(safe-area-inset-top)));
   max-height: calc(100dvh - 72px - env(safe-area-inset-top));
   overflow: clip;
   overscroll-behavior: contain;

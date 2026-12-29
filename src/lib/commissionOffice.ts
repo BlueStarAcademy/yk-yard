@@ -1,5 +1,5 @@
 export const COMMISSION_YAW = -Math.PI / 7;
-export const COMMISSION_OFFICE = { x: 3.2, z: -4.0 };
+export const COMMISSION_OFFICE = { x: 6.15, z: 10.25 };
 export const COMMISSION_WIDTH = 4.05;
 export const COMMISSION_DEPTH = 3.1;
 export const COMMISSION_PARK = { x: 0.98, z: 0.30 };

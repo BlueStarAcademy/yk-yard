@@ -726,7 +726,7 @@ export function upgradeCost(buildingId: BuildingId, level: number): Cost {
     return cost(dirt, Math.round(5 * level ** 1.2), Math.round(4 * level ** 1.15));
   }
   if (buildingId === "workshop") {
-    return cost(dirt, Math.round(8 * level ** 1.25));
+    return level >= 2 ? cost(dirt, Math.round(8 * level ** 1.25)) : cost(dirt);
   }
   if (buildingId === "cafe") {
     return cost(dirt, Math.round(5 * level ** 1.15), Math.round(4 * level ** 1.1));
@@ -734,7 +734,36 @@ export function upgradeCost(buildingId: BuildingId, level: number): Cost {
   if (buildingId === "parking") {
     return level >= 2 ? cost(dirt, Math.round(4 * level ** 1.1)) : cost(dirt);
   }
+  if (buildingId === "hangar") {
+    return level >= 2
+      ? cost(dirt, Math.round(4 * level), Math.round(6 * level ** 1.22))
+      : cost(dirt, Math.round(4 * level));
+  }
   return cost(dirt, Math.round(4 * level), Math.round(6 * level ** 1.22));
+}
+
+/** 정비동 2레벨과 주차장 2레벨이 되면 석재를 열 수 있다. 이미 진행한 기지는 그대로 둔다. */
+export function gravelOpened(yard: {
+  workshopBuilt: boolean;
+  workshopLevel: number;
+  parkingLevel: number;
+  officeLevel: number;
+  gravelWarehouseBuilt: boolean;
+}) {
+  if (yard.gravelWarehouseBuilt || yard.officeLevel >= 3) return true;
+  return yard.workshopBuilt && yard.workshopLevel >= 2 && yard.parkingLevel >= 2;
+}
+
+/** 격납고 2레벨과 주차장 3레벨이 되면 철근을 열 수 있다. 이미 진행한 기지는 그대로 둔다. */
+export function steelOpened(yard: {
+  hangarBuilt: boolean;
+  hangarLevel: number;
+  parkingLevel: number;
+  officeLevel: number;
+  steelWarehouseBuilt: boolean;
+}) {
+  if (yard.steelWarehouseBuilt || yard.officeLevel >= 4) return true;
+  return yard.hangarBuilt && yard.hangarLevel >= 2 && yard.parkingLevel >= 3;
 }
 
 /** 현재 레벨에서 다음 레벨. 초반은 분 단위, 이후 시간·일 단위로 길어진다. */
@@ -752,7 +781,7 @@ export function rushDiamondCost(remainMs: number) {
   return Math.max(1, Math.ceil(Math.max(0, remainMs) / 20000));
 }
 
-/** 건물 절대 상한. 사무소만 이 값까지, 나머지는 사무소 레벨로 한 번 더 막힘. */
+/** 건물 절대 상한. 사무소는 이 값까지, 주차장은 8레벨에서 Max, 나머지는 사무소 레벨로 한 번 더 막힘. */
 export const BUILDING_LEVEL_HARD_MAX = 10;
 
 /** 다른 건물이 최소 이 레벨이어야 업그레이드 가능 */
@@ -765,10 +794,11 @@ export type BuildingLevelSnapshot = Record<BuildingId, { built: boolean; level: 
 
 /**
  * 사무소 레벨이 다른 건물의 최대 레벨.
- * 사무소 자신은 HARD_MAX까지, 창고·정비·격납고는 사무소를 넘을 수 없음.
+ * 사무소 자신은 HARD_MAX까지, 주차장은 8칸에서 Max, 창고·정비·격납고는 사무소를 넘을 수 없음.
  */
 export function buildingMaxLevel(buildingId: BuildingId, officeLevel: number) {
-  if (buildingId === "office" || buildingId === "parking") return BUILDING_LEVEL_HARD_MAX;
+  if (buildingId === "office") return BUILDING_LEVEL_HARD_MAX;
+  if (buildingId === "parking") return 8;
   if (buildingId === "exchange") return 1;
   if (buildingId === "diamondPlant") return Math.min(DIAMOND_PLANT_MAX_LEVEL, Math.max(1, officeLevel));
   return Math.min(BUILDING_LEVEL_HARD_MAX, Math.max(1, officeLevel));
@@ -785,7 +815,15 @@ export function upgradeLevelReqs(buildingId: BuildingId, level: number): Buildin
     // 사무소 N→N+1: 흙 창고 Lv N-1. 골재 창고는 사무소 3부터, 철근 창고는 4부터 따라온다.
     const reqs: BuildingLevelReq[] = [];
     if (next >= 2) reqs.push({ buildingId: "warehouse", minLevel: next - 1 });
-    if (next >= 4) reqs.push({ buildingId: "gravelWarehouse", minLevel: Math.max(1, next - 3) });
+    if (next >= 3) {
+      reqs.push({ buildingId: "workshop", minLevel: 2 });
+      reqs.push({ buildingId: "parking", minLevel: 2 });
+    }
+    if (next >= 4) {
+      reqs.push({ buildingId: "hangar", minLevel: 2 });
+      reqs.push({ buildingId: "parking", minLevel: 3 });
+      reqs.push({ buildingId: "gravelWarehouse", minLevel: Math.max(1, next - 3) });
+    }
     if (next >= 5) reqs.push({ buildingId: "steelWarehouse", minLevel: Math.max(1, next - 4) });
     return reqs;
   }

@@ -1,5 +1,5 @@
 /** 공사현장 작업 바닥. 사각 경계 밖은 월별 배경이 이어진다. */
-export const YARD_SITE_MAP = "/images/yard/site-construction.webp";
+export const YARD_SITE_MAP = "/images/yard/site-construction.webp?v=dirt9";
 
 export const YARD_SITE_WORLD = {
   minX: -28.2,

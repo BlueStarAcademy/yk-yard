@@ -16,6 +16,7 @@ import { CanvasHtml } from "../yard/CanvasHtml";
 import { Gloss, Lamp as CastLamp, Rubber, Steel } from "./cast/CastMaterials";
 import { Tire } from "./cast/CastParts";
 import { SoftBox } from "./CuteBits";
+import { BUILDING_YAW } from "./buildingKit";
 import { ToonMat } from "./ToonMat";
 
 const SKIP = () => null;
@@ -413,9 +414,9 @@ export function FoundationPad({
   d?: number;
 }) {
   return (
-    <group>
+    <group rotation={[0, BUILDING_YAW, 0]} name="foundation-pad">
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.016, 0]} receiveShadow raycast={SKIP}>
-        <planeGeometry args={[w + 1.15, d + 1.15]} />
+        <planeGeometry args={[w + 0.46, d + 0.46]} />
         <SurfaceMat src={YARD_MAPS.dirt} repeat={[1.8, 1.8]} color="#7A6244" roughness={0.97} />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.026, 0]} receiveShadow raycast={SKIP}>
@@ -449,7 +450,7 @@ export function EmptyLot({
     }
   });
   return (
-    <group>
+    <group rotation={[0, BUILDING_YAW, 0]}>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]}>
         <planeGeometry args={[2.5, 2.15]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />

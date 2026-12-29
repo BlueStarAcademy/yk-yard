@@ -1,6 +1,7 @@
 import { BRAND_LINEUP } from "./company";
 import { JOBS, type BuildingId, type JobId } from "./balance";
 import { JOB_UNLOCK_ORDER, jobStageCap, jobUnlockOpen } from "./job-stages";
+import { parkedBrandIds } from "./parking";
 import type { PartId } from "./parts";
 import { PART_IDS } from "./parts";
 
@@ -158,12 +159,12 @@ export const MISSIONS: MissionDef[] = [
   },
   {
     id: "build-hangar",
-    title: "격납고와 햄",
-    summary: "브랜드 격납고를 짓고 주차장을 2레벨로 올린 뒤 햄 롤러를 들이세요.",
+    title: "정비동과 햄",
+    summary: "정비동과 주차장을 2레벨로 올린 뒤 햄 롤러를 들이세요.",
     unlockBrand: "hamm",
     gold: 14,
     requires: [
-      { type: "hangarBuilt" },
+      { type: "buildingLevel", buildingId: "workshop", level: 2 },
       { type: "buildingLevel", buildingId: "parking", level: 2 },
     ],
   },
@@ -503,12 +504,14 @@ function buildingLevelOf(ctx: MissionEvalContext, buildingId: BuildingId) {
 }
 
 function jobStageOpen(ctx: MissionEvalContext, jobId: JobId, stage: number) {
-  const open = jobUnlockOpen(jobId, {
-    ownedBrandIds: ctx.ownedBrandIds,
+  if (stage > jobStageCap(ctx.officeLevel)) return false;
+  // 이미 깬 스테이지는 미션 진행에 남기고, 새로 열려면 주차장 배치를 본다.
+  if ((ctx.jobStages[jobId] ?? 0) >= stage) return true;
+  return jobUnlockOpen(jobId, {
+    parkedBrandIds: parkedBrandIds(ctx.ownedBrandIds, ctx.parkingLevel),
     officeLevel: ctx.officeLevel,
     clearedStageOf: (id) => ctx.jobStages[id] ?? 0,
   });
-  return open && stage <= jobStageCap(ctx.officeLevel);
 }
 
 function buildingName(buildingId: BuildingId) {

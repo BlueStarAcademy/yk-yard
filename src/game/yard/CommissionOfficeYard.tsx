@@ -13,8 +13,32 @@ import {
   commissionToLocal,
   commissionToWorld,
 } from "@/src/lib/commissionOffice";
+import { nearestYardRoad, YARD_ROAD_HALF_WIDTH } from "@/src/lib/layout";
 import { CommissionOffice } from "../models/CommissionOffice";
 import { CuteDumpTruck } from "../models/CuteDumpTruck";
+
+function CommissionDrive() {
+  const road = nearestYardRoad(COMMISSION_OFFICE.x, COMMISSION_OFFICE.z);
+  if (!road || road.dist < 2.15 || road.dist > 9.2) return null;
+  const start = Math.min(2.4, road.dist - YARD_ROAD_HALF_WIDTH - 0.35);
+  const end = road.dist - YARD_ROAD_HALF_WIDTH;
+  const length = end - start;
+  if (length < 0.35) return null;
+  const dx = (road.x - COMMISSION_OFFICE.x) / road.dist;
+  const dz = (road.z - COMMISSION_OFFICE.z) / road.dist;
+  const mid = (start + end) / 2;
+  const yaw = Math.atan2(road.x - COMMISSION_OFFICE.x, road.z - COMMISSION_OFFICE.z);
+  return (
+    <mesh
+      rotation={[-Math.PI / 2, 0, yaw]}
+      position={[COMMISSION_OFFICE.x + dx * mid, 0.05, COMMISSION_OFFICE.z + dz * mid]}
+      receiveShadow
+    >
+      <planeGeometry args={[1.55, length]} />
+      <meshStandardMaterial color="#6d655b" roughness={0.92} metalness={0.02} />
+    </mesh>
+  );
+}
 
 type P = { x: number; z: number };
 type Sample = P & { heading: number };
@@ -283,6 +307,7 @@ export function CommissionOfficeYard({
 
   return (
     <group>
+      <CommissionDrive />
       <group
         name="commission-office"
         position={[COMMISSION_OFFICE.x, 0, COMMISSION_OFFICE.z]}

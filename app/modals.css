@@ -397,6 +397,58 @@ html body [data-modal] .yk-hall-fleet {
   grid-template-columns: minmax(0, 1fr);
 }
 
+html body [data-modal] .yk-parking-board {
+  display: grid;
+  gap: 8px;
+}
+
+html body [data-modal] .yk-parking-slots {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+html body [data-modal] .yk-parking-slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  padding: 4px;
+  border: 1px dashed rgba(184, 146, 62, 0.42);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.42);
+  color: #8a5a10;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+html body [data-modal] .yk-parking-slot.is-filled {
+  border-style: solid;
+  background: rgba(255, 255, 255, 0.7);
+}
+
+html body [data-modal] .yk-parking-slot button {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #3f2d12;
+}
+
+html body [data-modal] .yk-parking-slot img {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
+
+html body [data-modal] .yk-parking-slot span {
+  font-size: 10px;
+  font-weight: 900;
+}
+
 /* Commission office */
 html body [data-modal="truck"][data-modal] {
   --m-height: 380px;
@@ -475,7 +527,29 @@ html body [data-modal="exchange"][data-modal] {
   --m-height: 500px;
 }
 
-html body [data-modal="missions"][data-modal],
+html body [data-modal="missions"][data-modal] {
+  --m-height: 580px;
+  background:
+    linear-gradient(180deg, rgba(255, 252, 244, 0.98), rgba(255, 244, 220, 0.96));
+}
+
+html body [data-modal="missions"] .yk-mission-head-copy {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 8px;
+}
+
+html body [data-modal="missions"] .yk-mission-count {
+  border: 1px solid rgba(184, 146, 62, 0.45);
+  border-radius: 999px;
+  background: #fff8ea;
+  padding: 1px 8px;
+  color: #7a5410;
+  font-size: 11px;
+  font-weight: 900;
+}
+
 html body [data-modal="shop"][data-modal] {
   --m-height: 540px;
 }
@@ -495,6 +569,10 @@ html body [data-modal][data-modal] > :is(.yk-jobs-list, .yk-market-boxes, .yk-ma
   align-content: start;
 }
 
+html body [data-modal="missions"][data-modal] > .yk-mission-tabs {
+  flex: 0 0 auto;
+}
+
 html body [data-modal="missions"][data-modal] > .yk-mission-body {
   position: relative;
   flex: 1 1 0;
@@ -502,12 +580,64 @@ html body [data-modal="missions"][data-modal] > .yk-mission-body {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   overflow: hidden;
 }
 
-html body [data-modal="missions"] .yk-modal-mission-active {
-  flex: 3 2 0;
+html body [data-modal="missions"] .yk-mission-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+html body [data-modal="missions"] .yk-mission-tab {
+  position: relative;
+  min-height: 34px;
+  border: 1px solid rgba(184, 146, 62, 0.45);
+  border-radius: 12px;
+  background: linear-gradient(180deg, #fffdf6, #fff4dc);
+  color: #3f2d12;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 1px 0 rgba(138, 106, 29, 0.18);
+}
+
+html body [data-modal="missions"] .yk-mission-tab.is-on {
+  border-color: #b45309;
+  background: linear-gradient(180deg, #fff7d2, #efc75a);
+  box-shadow: 0 2px 0 #8a6a1d;
+}
+
+html body [data-modal="missions"] .yk-mission-tab em {
+  position: absolute;
+  top: -5px;
+  right: -3px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #b45309;
+  color: #fff8ea;
+  font-size: 10px;
+  font-style: normal;
+  line-height: 16px;
+}
+
+html body [data-modal="missions"] .yk-mission-reset {
+  margin: 0;
+  align-self: flex-start;
+  border: 1px solid rgba(184, 146, 62, 0.35);
+  border-radius: 999px;
+  background: #fff8ea;
+  padding: 2px 8px;
+  color: #7a5410;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+html body [data-modal="missions"] .yk-mission-list {
+  flex: 1 1 0;
   height: 0;
   display: flex;
   flex-direction: column;
@@ -515,40 +645,78 @@ html body [data-modal="missions"] .yk-modal-mission-active {
   padding: 2px 2px 5px;
 }
 
-html body [data-modal="missions"] .yk-mission-repeat {
-  flex: 2 2 0;
-  height: 0;
+html body [data-modal="missions"] .yk-mission-card {
+  padding: 9px 10px;
+  border-width: 1px;
+  border-color: rgba(122, 84, 16, 0.28);
+  border-radius: 14px;
+  box-shadow: 0 2px 0 rgba(122, 84, 16, 0.12);
+}
+
+html body [data-modal="missions"] .yk-mission-card.is-active {
+  border-color: #b45309;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.62), transparent 46%),
+    linear-gradient(180deg, #fff8e4, #f8e7b4);
+  box-shadow: 0 3px 0 rgba(180, 83, 9, 0.28);
+}
+
+html body [data-modal="missions"] .yk-mission-card.is-locked {
+  opacity: 0.78;
+}
+
+html body [data-modal="missions"] .yk-mission-card.is-done {
+  padding: 7px 10px;
+  background: rgba(255, 251, 235, 0.72);
+  box-shadow: none;
+}
+
+html body [data-modal="missions"] .yk-mission-card-title {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 2px 2px 5px;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+html body [data-modal="missions"] .yk-mission-card-title em {
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: #b45309;
+  padding: 1px 6px;
+  color: #fff8ea;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 900;
+}
+
+html body [data-modal="missions"] .yk-mission-card-sub {
+  margin: 4px 0 0;
+  color: #5b4630;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+html body [data-modal="missions"] .yk-mission-section {
+  margin: 4px 0 0;
+  color: #7a5410;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+}
+
+html body [data-modal="missions"] .yk-mission-done-label {
+  color: #047857;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+html body [data-modal="missions"] .yk-mission-claim {
+  border-radius: 12px;
 }
 
 html body [data-modal="missions"] .yk-mission-lock {
-  flex: 0 0 44px;
+  flex: 0 0 auto;
   box-sizing: border-box;
-}
-
-html body [data-modal="missions"] .yk-mission-history-toggle {
-  flex: 0 0 36px;
-  align-self: stretch;
-  border: 1px solid rgba(184, 146, 62, 0.4);
-  border-radius: 10px;
-  background: #fff8ea;
-  padding: 0 10px;
-}
-
-html body [data-modal="missions"] .yk-mission-history {
-  position: absolute;
-  z-index: 5;
-  inset: 0 0 44px;
-  display: flex;
-  flex-direction: column;
-  padding: 8px;
-  border: 1px solid #e0c27a;
-  border-radius: 14px;
-  background: #fff9eb;
-  box-shadow: 0 6px 16px rgba(80, 52, 16, 0.15);
 }
 
 html body [data-modal="fleet"][data-modal] > .yk-fleet-info {
@@ -1059,6 +1227,11 @@ html body .yk-yard-shell .yk-modal-menu-content > * {
     height: 38px;
     min-height: 38px;
     padding-bottom: 3px;
+  }
+
+  html body [data-modal="missions"] .yk-mission-tab {
+    min-height: 28px;
+    font-size: 11px;
   }
 
   html body [data-modal="gear"][data-modal] > :is(.yk-gear-detail, .yk-gear-detail-empty) {

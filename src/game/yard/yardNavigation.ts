@@ -6,6 +6,8 @@ import {
 } from "@/src/lib/layout";
 import { COMMISSION_BLOCKS } from "@/src/lib/commissionOffice";
 import { OFFICE_BLOCK_RADIUS } from "@/src/game/models/officeModel";
+import { FACILITY_YARD_SCALE } from "@/src/lib/layout";
+import { SITE_BUILDING_IDS } from "@/src/lib/site-buildings";
 import {
   WORKSTATION_DEPTH,
   WORKSTATION_WIDTH,
@@ -15,17 +17,20 @@ import {
   type WorkstationKind,
 } from "@/src/lib/workstations";
 
+const S = FACILITY_YARD_SCALE;
 export const BLOCKS = [
   { x: LOTS.office.x, z: LOTS.office.z, r: OFFICE_BLOCK_RADIUS },
-  { x: LOTS.warehouse.x, z: LOTS.warehouse.z, r: 1.86 },
-  { x: LOTS.gravelWarehouse.x, z: LOTS.gravelWarehouse.z, r: 1.86 },
-  { x: LOTS.steelWarehouse.x, z: LOTS.steelWarehouse.z, r: 1.86 },
-  { x: LOTS.goldPlant.x, z: LOTS.goldPlant.z, r: 1.8 },
-  { x: LOTS.diamondPlant.x, z: LOTS.diamondPlant.z, r: 1.8 },
-  { x: LOTS.workshop.x, z: LOTS.workshop.z, r: 1.96 },
-  { x: LOTS.hangar.x, z: LOTS.hangar.z, r: 2.06 },
-  { x: LOTS.exchange.x, z: LOTS.exchange.z, r: 1.7 },
-  { x: LOTS.cafe.x, z: LOTS.cafe.z, r: 2.45 },
+  { x: LOTS.warehouse.x, z: LOTS.warehouse.z, r: 1.86 * S },
+  { x: LOTS.gravelWarehouse.x, z: LOTS.gravelWarehouse.z, r: 1.86 * S },
+  { x: LOTS.steelWarehouse.x, z: LOTS.steelWarehouse.z, r: 1.86 * S },
+  { x: LOTS.goldPlant.x, z: LOTS.goldPlant.z, r: 1.8 * S },
+  { x: LOTS.diamondPlant.x, z: LOTS.diamondPlant.z, r: 1.8 * S },
+  { x: LOTS.workshop.x, z: LOTS.workshop.z, r: 1.96 * S },
+  { x: LOTS.hangar.x, z: LOTS.hangar.z, r: 2.06 * S },
+  { x: LOTS.exchange.x, z: LOTS.exchange.z, r: 1.7 * S },
+  { x: LOTS.cafe.x, z: LOTS.cafe.z, r: 2.45 * S },
+  { x: LOTS.parking.x, z: LOTS.parking.z, r: 1.72 * S },
+  ...SITE_BUILDING_IDS.map((id) => ({ x: LOTS[id].x, z: LOTS[id].z, r: 1.78 * S })),
   ...COMMISSION_BLOCKS,
 ];
 

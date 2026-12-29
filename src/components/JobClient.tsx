@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { JOBS, jobDispatch, type JobDispatch, type JobId, type JobMode } from "@/src/lib/balance";
 import {
   JOB_STAGE_MAX,
+  jobOfficeNeed,
   jobStageCap,
   jobStageGoal,
   jobStageUnlocked,
@@ -39,6 +40,8 @@ type FinishResult = {
   rewardLabel?: string;
   rewards?: Cost;
   rewardBonus?: Cost;
+  goldGained?: number;
+  diamondGained?: number;
   error?: string;
   clearedMs?: number;
   xpGained?: number;
@@ -357,7 +360,7 @@ export function JobClient({ jobId }: { jobId: JobId }) {
                     ref={value === stage ? stagePickRef : undefined}
                     type="button"
                     aria-label={`${value}스테이지${
-                      cleared && !officeLocked ? " 클리어" : open ? " 도전" : officeLocked ? ` 사무소 Lv.${value} 필요` : " 잠김"
+                      cleared && !officeLocked ? " 클리어" : open ? " 도전" : officeLocked ? ` 사무소 Lv.${jobOfficeNeed(value)} 필요` : " 잠김"
                     }`}
                     className={`yk-job-stage-pick${value === stage ? " is-on" : ""}${cleared ? " is-clear" : ""}${open ? "" : " is-locked"}`}
                     disabled={!open || !stageReady}
@@ -556,7 +559,12 @@ function JobResultCard({
       ) : (
         <h1>{result.label}</h1>
       )}
-      <JobLootChips rewards={result.rewards} bonus={result.rewardBonus} />
+      <JobLootChips
+        rewards={result.rewards}
+        bonus={result.rewardBonus}
+        gold={result.goldGained}
+        diamonds={result.diamondGained}
+      />
       {result.error ? <p className="yk-play-error">{result.error}</p> : null}
       </div>
       <div className="yk-job-result-actions">

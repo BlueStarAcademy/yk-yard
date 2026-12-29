@@ -23,12 +23,14 @@ export function WorkshopBuilding({ level }: { level: number }) {
 export function WarehouseBuilding({
   level,
   kind = "dirt",
+  id,
 }: {
   level: number;
   kind?: "dirt" | "gravel" | "steel";
+  id?: FacilityId;
 }) {
-  const id = kind === "gravel" ? "gravelWarehouse" : kind === "steel" ? "steelWarehouse" : "warehouse";
-  return <FacilityModel id={id} level={level} />;
+  const facility = id ?? (kind === "gravel" ? "gravelWarehouse" : kind === "steel" ? "steelWarehouse" : "warehouse");
+  return <FacilityModel id={facility} level={level} />;
 }
 
 export function PlantBuilding({ level, kind }: { level: number; kind: "gold" | "diamond" }) {
@@ -39,8 +41,16 @@ export function CafeBuilding({ level }: { level: number }) {
   return <FacilityModel id="cafe" level={level} />;
 }
 
+export function ParkingBuilding({ level }: { level: number }) {
+  return <FacilityModel id="parking" level={level} />;
+}
+
 export function ExchangeBuilding() {
   return <FacilityModel id="exchange" level={1} />;
+}
+
+export function WorkplaceBuilding({ id, level }: { id: FacilityId; level: number }) {
+  return <FacilityModel id={id} level={level} />;
 }
 
 export { DumpTruck } from "./Props";

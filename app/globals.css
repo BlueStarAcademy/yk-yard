@@ -2862,10 +2862,18 @@ body {
   color: #475569;
 }
 
+.yk-defense-buff-lv.is-buff-grade-1 { color: #6b7280; }
+.yk-defense-buff-lv.is-buff-grade-2 { color: #16a34a; }
+.yk-defense-buff-lv.is-buff-grade-3 { color: #2563eb; }
+.yk-defense-buff-lv.is-buff-grade-4 { color: #7c3aed; }
+.yk-defense-buff-lv.is-buff-grade-5 { color: #c9920a; }
+.yk-defense-buff-lv.is-buff-grade-6 { color: #0891b2; }
+
 .yk-defense-buff-summary {
   font-size: 10px;
   font-weight: 700;
   color: #334155;
+  line-height: 1.25;
 }
 
 .yk-defense-buff-meta {
@@ -3536,6 +3544,14 @@ body:has(.yk-defense-bubble-layer) .yk-machine-stage {
 .yk-defense-info.is-grade-5,
 .yk-defense-bubble.is-grade-5 {
   --yk-grade-border: #c9920a;
+}
+
+.yk-defense-slot.is-grade-6,
+.yk-defense-drag-ghost.is-grade-6,
+.yk-defense-inv-item.is-grade-6,
+.yk-defense-info.is-grade-6,
+.yk-defense-bubble.is-grade-6 {
+  --yk-grade-border: #67e8f9;
 }
 
 .yk-defense-slot.is-selected {
@@ -5600,7 +5616,7 @@ body:has(.yk-login) {
 
 .yk-defense-wavebar-meta {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: 4px;
   margin-top: 3px;
   overflow: hidden;
@@ -10356,6 +10372,8 @@ body:has(.yk-login) {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 6px;
+  max-height: min(42vh, 280px);
+  overflow: auto;
   padding: 8px;
   border: 1px solid rgba(184, 146, 62, 0.28);
   border-radius: 16px;

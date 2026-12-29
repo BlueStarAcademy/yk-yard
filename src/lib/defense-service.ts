@@ -9,7 +9,6 @@ import {
 } from "./energy";
 import {
   DEFENSE_DIFFICULTIES,
-  DEFENSE_MAX_MS,
   DEFENSE_MAX_SPEED,
   DEFENSE_MIN_WIN_MS,
   BASE_PART_LEVELS,
@@ -36,9 +35,11 @@ import { BRAND_LINEUP } from "./company";
 import { gearLevelsOf, gearRewardLabel } from "./gear";
 import { type PartLevels } from "./parts";
 import { defenseScore } from "./ranking";
+import { bumpMissionProgress } from "./mission-progress";
 import { addGearCopies, ensureYard, getYardState } from "./yard-service";
 import { cost, formatCost } from "./materials";
 import { materialWarehouseCaps } from "./balance";
+import { extraWarehouseCaps, readSiteWorks } from "./site-buildings";
 import { bonusFromCollection } from "./gear";
 
 function unskew(date: Date | null | undefined, now: Date) {
@@ -307,7 +308,7 @@ export async function finishDefense(
   const clientMs = Math.max(0, Math.floor(clearedMs) || wallMs);
   const safeMs = Math.max(
     0,
-    Math.min(DEFENSE_MAX_MS, wallMs * DEFENSE_MAX_SPEED + 2500, clientMs),
+    Math.min(wallMs * DEFENSE_MAX_SPEED + 2500, clientMs),
   );
   const loadout = asLoadout(run.loadout);
   const difficulty = loadout.difficulty ?? "normal";
@@ -352,6 +353,7 @@ export async function finishDefense(
     difficulty,
   );
   const stocksForCap = await prisma.gearStock.findMany({ where: { yardId: yard.id } });
+  const siteWorks = readSiteWorks(yard.siteWorks);
   const caps = materialWarehouseCaps({
     warehouseLevel: yard.warehouseLevel,
     warehouseBuilt: yard.warehouseBuilt,
@@ -359,6 +361,9 @@ export async function finishDefense(
     gravelWarehouseBuilt: yard.gravelWarehouseBuilt,
     steelWarehouseLevel: yard.steelWarehouseLevel,
     steelWarehouseBuilt: yard.steelWarehouseBuilt,
+    dirtExtraWarehouses: extraWarehouseCaps(siteWorks, "dirt"),
+    gravelExtraWarehouses: extraWarehouseCaps(siteWorks, "gravel"),
+    steelExtraWarehouses: extraWarehouseCaps(siteWorks, "steel"),
     gearStorage: bonusFromCollection(
       stocksForCap.map((row) => ({
         gearId: row.gearId,
@@ -417,6 +422,10 @@ export async function finishDefense(
   for (const drop of partDrops) {
     await addGearCopies(yard.id, drop.gearId, 1, drop.grade);
   }
+  await bumpMissionProgress(yard.id, {
+    resources: added.dirt + added.gravel + added.steel,
+    gold: wanted.gold,
+  });
 
   const unlockedNext =
     success && result.wavesCleared >= DEFENSE_WAVES

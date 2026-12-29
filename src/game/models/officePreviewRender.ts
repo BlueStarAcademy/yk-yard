@@ -17,6 +17,7 @@ import {
 import type { BuildingId } from "@/src/lib/balance";
 import { getOfficeModel, OFFICE_YARD_SCALE } from "./officeModel";
 import { facilityLevel, getFacilityModel } from "./facilityModels";
+import { FACILITY_YARD_SCALE } from "@/src/lib/layout";
 
 import { BUILDING_YAW as PREVIEW_YARD_YAW } from "./buildingKit";
 
@@ -63,13 +64,14 @@ export function renderOfficeImage(input: number, view: OfficeView = "angle", siz
 
   const model = (id === "office" ? getOfficeModel(level) : getFacilityModel(id, level)).clone(true);
   if (id === "office") model.scale.setScalar(OFFICE_YARD_SCALE);
+  else model.scale.setScalar(FACILITY_YARD_SCALE);
   if (view === "front") model.rotation.y = PREVIEW_YARD_YAW;
   scene.add(model);
   const shadowGeometry = new CircleGeometry(1, 48);
   const shadowMaterial = new MeshBasicMaterial({ color: "#263c35", transparent: true, opacity: 0.13, depthWrite: false });
   const shadow = new Mesh(shadowGeometry, shadowMaterial);
   shadow.rotation.x = -Math.PI / 2;
-  const shadowScale = id === "office" ? OFFICE_YARD_SCALE : 1;
+  const shadowScale = id === "office" ? OFFICE_YARD_SCALE : FACILITY_YARD_SCALE;
   shadow.scale.set(1.95 * shadowScale, 1.65 * shadowScale, 1);
   shadow.position.y = -0.015;
   scene.add(shadow);

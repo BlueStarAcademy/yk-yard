@@ -1,5 +1,6 @@
 import { BRAND_LINEUP } from "./company";
 import { cost, type Cost } from "./materials";
+import { hangarAllowsBrand } from "./parking";
 
 export const PART_IDS = ["engine", "hydraulics", "attachment", "drive"] as const;
 export type PartId = (typeof PART_IDS)[number];
@@ -62,9 +63,7 @@ export function machineUnlocked(
   missionBrandIds: readonly string[] = [],
 ) {
   if (brandId === "yanmar") return true;
-  if (missionBrandIds.includes(brandId)) return true;
-  // 라인업은 미션 완료로만 들어온다. 기존 보유 장비는 호출 쪽에서 유지.
-  void hangarBuilt;
-  void hangarLevel;
-  return false;
+  if (!hangarAllowsBrand(brandId, hangarBuilt, hangarLevel)) return false;
+  // 라인업은 미션 완료와 격납고 레벨이 모두 맞을 때 해금 후보가 된다. 주차 칸은 호출 쪽에서 본다.
+  return missionBrandIds.includes(brandId);
 }

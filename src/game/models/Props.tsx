@@ -405,6 +405,35 @@ export function Scaffolding() {
   );
 }
 
+export function FoundationPad({
+  w = 4.4,
+  d = 3.8,
+}: {
+  w?: number;
+  d?: number;
+}) {
+  return (
+    <group>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.016, 0]} receiveShadow raycast={SKIP}>
+        <planeGeometry args={[w + 1.15, d + 1.15]} />
+        <SurfaceMat src={YARD_MAPS.dirt} repeat={[1.8, 1.8]} color="#7A6244" roughness={0.97} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.026, 0]} receiveShadow raycast={SKIP}>
+        <planeGeometry args={[w + 0.42, d + 0.42]} />
+        <SurfaceMat src={YARD_MAPS.gravel} repeat={[2.1, 2.1]} color="#A89070" roughness={0.94} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.036, 0]} receiveShadow raycast={SKIP}>
+        <planeGeometry args={[w, d]} />
+        <SurfaceMat src={YARD_MAPS.dirtPacked} repeat={[1.6, 1.6]} color="#C4B193" roughness={0.9} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.044, 0]} receiveShadow raycast={SKIP}>
+        <planeGeometry args={[w - 0.34, d - 0.34]} />
+        <SurfaceMat src={YARD_MAPS.dirtPacked} repeat={[1.3, 1.3]} color="#D2C3A6" roughness={0.86} />
+      </mesh>
+    </group>
+  );
+}
+
 export function EmptyLot({
   labelColor = PALETTE.safety,
   highlight = false,

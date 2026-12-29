@@ -3,9 +3,8 @@ import {
   GEAR_GRADE_META,
   GEAR_GRADES,
   GEAR_IDS,
-  defenseBonusFromCollection,
+  defenseBonusFromScaledLevels,
   gearGradeRank,
-  stocksFromLevels,
   type GearDefenseBonus,
   type GearGrade,
   type GearId,
@@ -93,7 +92,6 @@ export function difficultyMeta(id: DefenseDifficulty) {
 }
 
 export const DEFENSE_WAVES = 80;
-export const DEFENSE_MAX_MS = 12 * 60 * 1000;
 export const DEFENSE_MIN_WIN_MS = 90000;
 export const OFFICE_BASE_HP = 80;
 export const START_GOLD = 50;
@@ -115,10 +113,11 @@ export function summonCost(brandId: string) {
   return SUMMON_COSTS[brandId] ?? SUMMON_COST;
 }
 
-/** 다음 레벨로 올릴 때 드는 중장비코인. 예: 얀마 1→2는 22, 2→3은 44. */
+/** 다음 레벨로 올릴 때 드는 중장비코인. 예: 얀마 1→2는 22, 2→3은 44. 명장→초월은 소환가의 8배. */
 export function upgradeCost(brandId: string, currentLevel: number) {
   const level = Math.max(1, Math.trunc(currentLevel) || 1);
-  if (level >= 5) return 0;
+  if (level >= MATCH_LEVEL_MAX) return 0;
+  if (level >= 5) return summonCost(brandId) * 8;
   return summonCost(brandId) * level;
 }
 
@@ -139,9 +138,16 @@ export const HARD_JOB_ARMOR = 0.62;
 
 export const REPLACE_COST = 2;
 export const STRENGTHEN_COST = 2;
-export const STRENGTHEN_MAX = 5;
-export const MATCH_LEVEL_MAX = 5;
-export const REPAIR_HP_PER_LEVEL = 6;
+export const STRENGTHEN_MAX = 30;
+export const MATCH_LEVEL_MAX = 6;
+export const TRANSCEND_LEVEL = 6;
+/** 현재 등급에서 다음 등급으로 오를 기본 성공률. 명장→초월은 매우 낮다. */
+export const GRADE_UP_BASE_CHANCE = [0, 0.92, 0.78, 0.62, 0.46, 0.06] as const;
+export const GRADE_UP_CHANCE_CAP = 0.97;
+export const TRANSCEND_CHANCE_CAP = 0.16;
+export const BUFF_GRADE_SPAN = 5;
+export const BUFF_GRADE_NAMES = ["", "일반", "고급", "희귀", "에픽", "전설", "초월"] as const;
+export const REPAIR_HP_PER_LEVEL = 1;
 export const DEFENSE_MAX_SPEED = 3;
 
 /** 타워디펜스 전역 버프. 강화부품으로 단계 구매. */
@@ -150,50 +156,57 @@ export const FIELD_BUFFS = [
     id: "payroll",
     name: "정산특근",
     summary: "일거리 처치·스킬 중장비코인 획득량 증가",
-    effect: "중장비코인 +20%/Lv",
+    effect: "중장비코인 +4%/Lv",
     baseCost: 2,
   },
   {
     id: "satisfaction",
     name: "준공만족",
     summary: "보스·호출 보스에게 가하는 피해 증가",
-    effect: "보스 피해 +25%/Lv",
+    effect: "보스 피해 +5%/Lv",
     baseCost: 3,
   },
   {
     id: "rushjob",
     name: "돌관공사",
     summary: "전 중장비 작업효율 증가",
-    effect: "공속 +1단계/Lv",
+    effect: "작업 간격 -6ms/Lv",
     baseCost: 2,
   },
   {
     id: "efficiency",
     name: "현장능률",
     summary: "소환된 모든 중장비 작업능력 증가",
-    effect: "작업능력 +18%/Lv",
+    effect: "작업능력 +4%/Lv",
     baseCost: 3,
   },
   {
     id: "radius",
     name: "작업반경",
     summary: "전 중장비 작업 사거리 확대",
-    effect: "사거리 +0.7/Lv",
+    effect: "사거리 +0.15/Lv",
     baseCost: 2,
   },
   {
     id: "traffic",
     name: "교통통제",
     summary: "들어오는 일거리 이동 속도 둔화",
-    effect: "일거리 둔화 +4%/Lv",
+    effect: "일거리 둔화 +1%/Lv",
     baseCost: 2,
   },
   {
     id: "repair",
     name: "사무소보수",
     summary: "매 웨이브가 끝날 때 사무소를 수리",
-    effect: "웨이브 종료 시 HP +6/Lv",
+    effect: "웨이브 종료 시 HP +1/Lv",
     baseCost: 2,
+  },
+  {
+    id: "precision",
+    name: "정밀시공",
+    summary: "중장비 등급상승 성공률 증가",
+    effect: "강화 성공률 +0.22%/Lv",
+    baseCost: 3,
   },
 ] as const;
 
@@ -210,6 +223,7 @@ export function emptyFieldBuffs(): FieldBuffLevels {
     radius: 0,
     traffic: 0,
     repair: 0,
+    precision: 0,
   };
 }
 
@@ -221,42 +235,119 @@ export function fieldBuffOf(id: FieldBuffId) {
   return FIELD_BUFFS.find((buff) => buff.id === id) ?? FIELD_BUFFS[0];
 }
 
-/** 버프별 강화부품 비용 (현재 단계 기준 다음 구매가). */
+/** 버프별 강화부품 비용 (현재 단계 기준 다음 구매가). 예전 비용은 baseCost+level. */
 export function strengthenCost(buffId: FieldBuffId, level: number) {
   const buff = fieldBuffOf(buffId);
-  return buff.baseCost + Math.max(0, level);
+  const safe = Math.max(0, Math.floor(level) || 0);
+  return buff.baseCost + 2 + safe + Math.floor(safe / 4);
+}
+
+/** 웨이브를 실제로 클리어했을 때만 강화부품을 준다. 5웨이브마다 +1, 보스 웨이브 +2. */
+export function waveClearPartDrop(wave: number) {
+  const safe = Math.max(1, Math.floor(wave) || 1);
+  return 1 + (safe % 5 === 0 ? 1 : 0) + (isBossWave(safe) ? 2 : 0);
+}
+
+export function fieldBuffCurrentText(buffId: FieldBuffId, level: number) {
+  const safe = Math.max(0, Math.floor(level) || 0);
+  switch (buffId) {
+    case "payroll":
+      return `현재 중장비코인 +${Math.round(fieldBuffPower(safe) * 4)}%`;
+    case "satisfaction":
+      return `현재 보스 피해 +${Math.round(fieldBuffPower(safe) * 5)}%`;
+    case "rushjob":
+      return `현재 작업 간격 -${Math.round(fieldBuffPower(safe) * 6)}ms`;
+    case "efficiency":
+      return `현재 작업능력 +${Math.round(fieldBuffPower(safe) * 4)}%`;
+    case "radius":
+      return `현재 사거리 +${(fieldBuffPower(safe) * 0.15).toFixed(2)}`;
+    case "traffic":
+      return `현재 둔화 +${Math.min(30, Math.round(fieldBuffPower(safe)))}%`;
+    case "repair":
+      return `현재 웨이브 수리 +${Math.round(fieldBuffPower(safe))}`;
+    default:
+      if (buffId === "precision") {
+        return `현재 강화 성공률 +${(fieldBuffPower(safe) * 0.22).toFixed(1)}%`;
+      }
+      return "";
+  }
 }
 
 export function buffLevel(battle: { buffs: FieldBuffLevels }, id: FieldBuffId) {
-  return Math.max(0, battle.buffs[id] ?? 0);
+  return Math.max(0, battle.buffs?.[id] ?? 0);
 }
 
 export function fieldGoldMul(battle: { buffs: FieldBuffLevels }) {
-  return 1 + buffLevel(battle, "payroll") * 0.2;
+  return 1 + fieldBuffPower(buffLevel(battle, "payroll")) * 0.04;
 }
 
 export function fieldBossMul(battle: { buffs: FieldBuffLevels }) {
-  return 1 + buffLevel(battle, "satisfaction") * 0.25;
+  return 1 + fieldBuffPower(buffLevel(battle, "satisfaction")) * 0.05;
 }
 
 export function fieldPowerMul(battle: { buffs: FieldBuffLevels }) {
-  return 1 + buffLevel(battle, "efficiency") * 0.18;
+  return 1 + fieldBuffPower(buffLevel(battle, "efficiency")) * 0.04;
 }
 
 export function fieldBuffReach(battle: { buffs: FieldBuffLevels }) {
-  return buffLevel(battle, "radius") * 0.7;
+  return fieldBuffPower(buffLevel(battle, "radius")) * 0.15;
 }
 
 export function fieldBuffIntervalCut(battle: { buffs: FieldBuffLevels }) {
-  return buffLevel(battle, "rushjob") * 32;
+  return fieldBuffPower(buffLevel(battle, "rushjob")) * 6;
 }
 
 export function fieldBuffSlow(battle: { buffs: FieldBuffLevels }) {
-  return Math.max(0, Math.min(0.28, buffLevel(battle, "traffic") * 0.04));
+  return Math.max(0, Math.min(0.3, fieldBuffPower(buffLevel(battle, "traffic")) * 0.01));
 }
 
 export function fieldRepairAmount(battle: { buffs: FieldBuffLevels }) {
-  return buffLevel(battle, "repair") * REPAIR_HP_PER_LEVEL;
+  return Math.round(fieldBuffPower(buffLevel(battle, "repair")) * REPAIR_HP_PER_LEVEL);
+}
+
+export function fieldPrecisionAdd(battle: { buffs: FieldBuffLevels }) {
+  return fieldBuffPower(buffLevel(battle, "precision")) * 0.0022;
+}
+
+export type GradeUpPreview = {
+  chance: number;
+  base: number;
+  gearAdd: number;
+  buffAdd: number;
+  nextName: string;
+};
+
+export function gradeUpPreview(
+  battle: { buffs: FieldBuffLevels; gear: GearDefenseBonus },
+  currentLevel: number,
+): GradeUpPreview | null {
+  const level = Math.max(1, Math.trunc(currentLevel) || 1);
+  if (level >= MATCH_LEVEL_MAX) return null;
+  const base = GRADE_UP_BASE_CHANCE[level] ?? 0;
+  const gearAdd = Math.max(0, battle.gear?.upgradeChanceAdd ?? 0);
+  const buffAdd = fieldPrecisionAdd(battle);
+  const cap = level >= 5 ? TRANSCEND_CHANCE_CAP : GRADE_UP_CHANCE_CAP;
+  return {
+    chance: Math.max(0, Math.min(cap, base + gearAdd + buffAdd)),
+    base,
+    gearAdd,
+    buffAdd,
+    nextName: LEVEL_NAMES[level + 1] ?? "다음",
+  };
+}
+
+export function formatGradeChance(chance: number) {
+  const pct = Math.round(chance * 1000) / 10;
+  return Number.isInteger(pct) ? `${pct}%` : `${pct.toFixed(1)}%`;
+}
+
+function grantWaveClear(battle: DefenseBattle) {
+  battle.wavesCleared = battle.wave;
+  battle.gold += 8 + Math.floor(battle.wave / 4);
+  const parts = waveClearPartDrop(battle.wave);
+  battle.diamonds += parts;
+  battle.lastWaveParts = parts;
+  repairOfficeAfterWave(battle);
 }
 
 function repairOfficeAfterWave(battle: DefenseBattle) {
@@ -303,7 +394,55 @@ export const WORK_META: Record<WorkKind, { name: string; color: string }> = {
   rubble: { name: "잔해", color: "#92400e" },
 };
 
-export const LEVEL_NAMES = ["", "일반", "숙련", "전문", "특급", "명장"] as const;
+export const LEVEL_NAMES = ["", "일반", "숙련", "전문", "특급", "명장", "초월"] as const;
+
+export const TRANSCEND_ABILITIES: Record<string, { name: string; detail: string }> = {
+  yanmar: { name: "대지관통", detail: "흙·잔해를 치면 근처 같은 일거리에도 관통 피해를 줍니다" },
+  hamm: { name: "전면다짐", detail: "둔화 대상이 늘고 둔화 시간이 크게 길어집니다" },
+  manitou: { name: "보스인양", detail: "보스 피해가 커지고 보스를 잠시 붙잡습니다" },
+  johndeere: { name: "광역정지", detail: "주변 타격 범위와 피해가 함께 넓어집니다" },
+  wirtgen: { name: "연속절삭", detail: "포장 피해가 커지고 작업 간격이 더 짧아집니다" },
+  voegle: { name: "경화장", detail: "둔화된 일거리에 추가 피해를 주고 둔화 범위가 넓어집니다" },
+  gehl: { name: "현장순환", detail: "연속 타격이 붙고 정리 스킬 중장비코인이 늘어납니다" },
+  kleemann: { name: "완전파쇄", detail: "석재·철재 방어를 완전히 무시합니다" },
+};
+
+export function transcendAbilityOf(brandId: string) {
+  return TRANSCEND_ABILITIES[brandId] ?? TRANSCEND_ABILITIES.yanmar;
+}
+
+export function isTranscendentUnit(level: number) {
+  return Math.trunc(level) >= TRANSCEND_LEVEL;
+}
+
+export function fieldBuffGrade(level: number) {
+  const safe = Math.max(0, Math.floor(level) || 0);
+  if (safe <= 0) return { rank: 0, name: "미강화", inGrade: 0, gradeMax: BUFF_GRADE_SPAN };
+  const rank = Math.min(BUFF_GRADE_NAMES.length - 1, Math.ceil(safe / BUFF_GRADE_SPAN));
+  return {
+    rank,
+    name: BUFF_GRADE_NAMES[rank] ?? "일반",
+    inGrade: ((safe - 1) % BUFF_GRADE_SPAN) + 1,
+    gradeMax: BUFF_GRADE_SPAN,
+  };
+}
+
+export function fieldBuffGradeMul(level: number) {
+  const rank = fieldBuffGrade(level).rank;
+  return 1 + Math.max(0, rank - 1) * 0.05;
+}
+
+export function fieldBuffPower(level: number) {
+  const safe = Math.max(0, Math.floor(level) || 0);
+  return safe * fieldBuffGradeMul(safe);
+}
+
+export function fieldBuffGradeLabel(level: number) {
+  const grade = fieldBuffGrade(level);
+  const safe = Math.max(0, Math.floor(level) || 0);
+  if (safe <= 0) return `미강화 · 0/${STRENGTHEN_MAX}`;
+  return `${grade.name} ${grade.inGrade}/${grade.gradeMax} · ${safe}/${STRENGTHEN_MAX}`;
+}
 
 export function defenseGradeClass(level: number) {
   const safe = Math.min(MATCH_LEVEL_MAX, Math.max(1, Math.trunc(level) || 1));
@@ -460,7 +599,8 @@ export function roleOf(brandId: string): MachineRole {
 }
 
 /** 석재·철재는 방어가 있어 일반 장비 피해가 줄어든다. 해당 전문 장비는 방어를 대부분 무시한다. */
-export function armorIgnoreOf(brandId: string, kind: WorkKind) {
+export function armorIgnoreOf(brandId: string, kind: WorkKind, level = 1) {
+  if (isTranscendentUnit(level) && brandId === "kleemann" && (kind === "rock" || kind === "steel")) return 1;
   if (kind === "rock") {
     if (brandId === "kleemann") return 0.92;
     if (brandId === "wirtgen") return 0.42;
@@ -474,9 +614,9 @@ export function armorIgnoreOf(brandId: string, kind: WorkKind) {
   return 1;
 }
 
-export function armorMul(brandId: string, kind: WorkKind) {
+export function armorMul(brandId: string, kind: WorkKind, level = 1) {
   if (kind !== "rock" && kind !== "steel") return 1;
-  const remaining = HARD_JOB_ARMOR * (1 - armorIgnoreOf(brandId, kind));
+  const remaining = HARD_JOB_ARMOR * (1 - armorIgnoreOf(brandId, kind, level));
   return Math.max(0.32, 1 - remaining);
 }
 
@@ -592,6 +732,8 @@ export type DefenseBattle = {
   gear: GearDefenseBonus;
   wave: number;
   wavesCleared: number;
+  lastWaveParts: number;
+  lastUpgrade: { slot: number; from: number; success: boolean; chance: number } | null;
   wavePhase: "countdown" | "active";
   waveStartsAt: number;
   waveAnnounceUntil: number;
@@ -891,9 +1033,14 @@ export function createDefenseBattle(loadout: DefenseLoadout): DefenseBattle {
     difficulty,
     backgroundId: map.backgroundId,
     roadId: map.roadId,
-    gear: defenseBonusFromCollection(stocksFromLevels(loadout.gear)),
+    gear: (() => {
+      const bonus = defenseBonusFromScaledLevels(loadout.gear);
+      return { ...bonus, upgradeChanceAdd: bonus.upgradeChanceAdd ?? 0 };
+    })(),
     wave: 1,
     wavesCleared: 0,
+    lastWaveParts: 0,
+    lastUpgrade: null,
     wavePhase: "countdown",
     waveStartsAt: WAVE_COUNTDOWN_MS,
     waveAnnounceUntil: 0,
@@ -1025,8 +1172,13 @@ export function applyDefenseAction(battle: DefenseBattle, action: DefenseAction)
     if (!unit || unit.level >= MATCH_LEVEL_MAX) return false;
     const price = upgradeCost(unit.brandId, unit.level);
     if (price <= 0 || battle.gold < price) return false;
+    const preview = gradeUpPreview(battle, unit.level);
+    const chance = preview?.chance ?? 0;
+    const from = unit.level;
     battle.gold -= price;
-    unit.level += 1;
+    const success = nextRand(battle) < chance;
+    if (success) unit.level += 1;
+    battle.lastUpgrade = { slot: action.slot, from, success, chance };
     return true;
   }
   if (action.type === "sell") {
@@ -1066,6 +1218,7 @@ export function applyDefenseAction(battle: DefenseBattle, action: DefenseAction)
   }
   if (action.type === "strengthen") {
     if (!isFieldBuffId(action.buffId)) return false;
+    battle.buffs = { ...emptyFieldBuffs(), ...battle.buffs };
     const level = buffLevel(battle, action.buffId);
     const price = strengthenCost(action.buffId, level);
     if (level >= STRENGTHEN_MAX || battle.diamonds < price) return false;
@@ -1105,7 +1258,10 @@ function slowArea(battle: DefenseBattle, unit: DefenseUnit, primary: WorkItem) {
   const others = battle.works
     .filter((work) => work.hp > 0 && work.id !== primary.id && slotCovers(battle, unit, work))
     .sort((a, b) => Math.abs(a.progress - primary.progress) - Math.abs(b.progress - primary.progress));
-  return [primary, ...others].slice(0, 4);
+  let cap = 4;
+  if (isTranscendentUnit(unit.level) && unit.brandId === "hamm") cap = 8;
+  if (isTranscendentUnit(unit.level) && unit.brandId === "voegle") cap = 6;
+  return [primary, ...others].slice(0, cap);
 }
 
 export function stepDefense(battle: DefenseBattle, dtMs: number) {
@@ -1155,12 +1311,15 @@ export function stepDefense(battle: DefenseBattle, dtMs: number) {
     if (battle.timeMs < unit.nextWorkAt) continue;
     const spec = catalogOf(battle, unit.brandId);
     const target = chooseWork(battle, unit);
+    const transcend = isTranscendentUnit(unit.level);
+    const intervalCut = transcend && unit.brandId === "wirtgen" ? 90 : 0;
     unit.nextWorkAt =
       battle.timeMs +
       Math.max(
         240,
         Math.round(
-          (spec.intervalMs - (unit.level - 1) * 35 - fieldBuffIntervalCut(battle)) * battle.gear.intervalMul,
+          (spec.intervalMs - (unit.level - 1) * 35 - fieldBuffIntervalCut(battle) - intervalCut) *
+            battle.gear.intervalMul,
         ),
       );
     if (!target) continue;
@@ -1174,31 +1333,62 @@ export function stepDefense(battle: DefenseBattle, dtMs: number) {
       affinityOf(unit.brandId, target.kind);
     if (target.boss) amount *= fieldBossMul(battle) * battle.gear.bossMul;
     if (unit.brandId === "manitou" && target.boss) amount *= MANITOU_BOSS_MUL;
+    if (transcend && unit.brandId === "manitou" && target.boss) {
+      amount *= 1.38;
+      target.slowUntil = Math.max(target.slowUntil, battle.timeMs + 1400);
+    }
+    if (transcend && unit.brandId === "wirtgen" && target.kind === "pave") amount *= 1.22;
+    if (transcend && unit.brandId === "voegle" && battle.timeMs < target.slowUntil) amount *= 1.28;
     const skill = skillOf(unit.brandId);
     const skillReady = unit.hits % 4 === 0;
     if (skillReady && skill.kind === "bonus") amount *= 1.35 + spec.skillPower * 0.15 * unit.level;
     if (skillReady && skill.kind === "gold") {
-      battle.gold += Math.max(1, Math.round((2 + unit.level) * fieldGoldMul(battle)));
+      const goldGain = (2 + unit.level) * (transcend && unit.brandId === "gehl" ? 1.8 : 1);
+      battle.gold += Math.max(1, Math.round(goldGain * fieldGoldMul(battle)));
     }
     const slowReady = skillReady && skill.kind === "slow";
     const chip = slowReady ? Math.max(1, amount * 0.22) : 0;
-    applyHit(battle, unit, target, (amount + chip) * armorMul(unit.brandId, target.kind), { slow: slowReady });
+    applyHit(
+      battle,
+      unit,
+      target,
+      (amount + chip) * armorMul(unit.brandId, target.kind, unit.level),
+      { slow: slowReady },
+    );
     if (slowReady) {
-      const slowUntil = battle.timeMs + 900 + unit.level * 120;
+      const extraSlow = transcend && (unit.brandId === "hamm" || unit.brandId === "voegle") ? 500 : 0;
+      const slowUntil = battle.timeMs + 900 + unit.level * 120 + extraSlow;
       for (const victim of slowArea(battle, unit, target)) {
         victim.slowUntil = Math.max(victim.slowUntil, slowUntil);
         if (victim.id === target.id || victim.hp <= 0) continue;
-        applyHit(battle, unit, victim, chip * armorMul(unit.brandId, victim.kind), { slow: true });
+        applyHit(battle, unit, victim, chip * armorMul(unit.brandId, victim.kind, unit.level), { slow: true });
       }
     }
     if (skillReady && skill.kind === "splash") {
-      const splash = amount * (0.35 + spec.skillPower * 0.08);
+      const splashMul = transcend && unit.brandId === "johndeere" ? 0.52 : 0.35;
+      const splashRange = transcend && unit.brandId === "johndeere" ? 13 : 8;
+      const splash = amount * (splashMul + spec.skillPower * 0.08);
       for (const other of battle.works) {
         if (other.id === target.id || other.hp <= 0) continue;
-        if (Math.abs(other.progress - target.progress) <= 8) {
-          applyHit(battle, unit, other, splash * armorMul(unit.brandId, other.kind));
+        if (Math.abs(other.progress - target.progress) <= splashRange) {
+          applyHit(battle, unit, other, splash * armorMul(unit.brandId, other.kind, unit.level));
         }
       }
+    }
+    if (transcend && unit.brandId === "yanmar" && (target.kind === "dirt" || target.kind === "rubble")) {
+      const extra = battle.works
+        .filter(
+          (work) =>
+            work.hp > 0 &&
+            work.id !== target.id &&
+            (work.kind === "dirt" || work.kind === "rubble") &&
+            slotCovers(battle, unit, work),
+        )
+        .sort((a, b) => Math.abs(a.progress - target.progress) - Math.abs(b.progress - target.progress))[0];
+      if (extra) applyHit(battle, unit, extra, amount * 0.42 * armorMul(unit.brandId, extra.kind, unit.level));
+    }
+    if (transcend && unit.brandId === "gehl" && unit.hits % 3 === 0 && target.hp > 0) {
+      applyHit(battle, unit, target, amount * 0.5 * armorMul(unit.brandId, target.kind, unit.level));
     }
   }
 
@@ -1218,24 +1408,14 @@ export function stepDefense(battle: DefenseBattle, dtMs: number) {
   ) {
     if (battle.wave >= DEFENSE_WAVES) {
       if (battle.works.length > 0) {
-        if (battle.timeMs >= DEFENSE_MAX_MS) {
-          battle.done = true;
-          battle.success = false;
-        }
         return battle;
       }
-      battle.wavesCleared = battle.wave;
-      battle.gold += 8 + Math.floor(battle.wave / 4);
-      if (battle.wave % 10 === 0) battle.diamonds += 1;
-      repairOfficeAfterWave(battle);
+      grantWaveClear(battle);
       battle.done = true;
       battle.success = true;
       return battle;
     }
-    battle.wavesCleared = battle.wave;
-    battle.gold += 8 + Math.floor(battle.wave / 4);
-    if (battle.wave % 10 === 0) battle.diamonds += 1;
-    repairOfficeAfterWave(battle);
+    grantWaveClear(battle);
     battle.wave += 1;
     battle.wavePhase = "countdown";
     battle.waveStartsAt = battle.timeMs + WAVE_COUNTDOWN_MS;
@@ -1246,10 +1426,6 @@ export function stepDefense(battle: DefenseBattle, dtMs: number) {
     battle.nextSpawnAt = battle.waveStartsAt;
   }
 
-  if (battle.timeMs >= DEFENSE_MAX_MS) {
-    battle.done = true;
-    battle.success = false;
-  }
   return battle;
 }
 
@@ -1259,7 +1435,7 @@ export function simulateDefense(loadout: DefenseLoadout, actions: DefenseAction[
     .filter((action) => action.atMs >= 0 && action.atMs <= clearedMs)
     .sort((a, b) => a.atMs - b.atMs);
   let index = 0;
-  const limit = Math.max(0, Math.min(DEFENSE_MAX_MS, Math.floor(clearedMs)));
+  const limit = Math.max(0, Math.floor(clearedMs));
   while (!battle.done && battle.timeMs < limit) {
     while (index < ordered.length && ordered[index].atMs <= battle.timeMs) {
       applyDefenseAction(battle, ordered[index]);
@@ -1423,7 +1599,7 @@ export type DefenseFailGuide = {
   clear: string[];
 };
 
-/** 웨이브를 끝내지 못하고 사무소가 무너지거나 제한 시간이 끝났을 때의 강화·클리어 안내. */
+/** 웨이브를 끝내지 못하고 사무소가 무너졌을 때의 강화·클리어 안내. */
 export function defenseFailGuide(battle: DefenseBattle): DefenseFailGuide {
   const wave = Math.max(1, Math.floor(battle.wave) || 1);
   const theme = waveThemeOf(wave);
@@ -1440,12 +1616,9 @@ export function defenseFailGuide(battle: DefenseBattle): DefenseFailGuide {
   const hasSplash = units.some((unit) => unit.brandId === "johndeere" || unit.brandId === "wirtgen");
   const bossFight = isBossWave(wave) || battle.works.some((work) => work.boss);
   const hasManitou = units.some((unit) => unit.brandId === "manitou");
-  const timedOut = battle.timeMs >= DEFENSE_MAX_MS && battle.officeHp > 0;
 
   let cause = `${wave}웨이브 ${themeLabel}에서 일거리가 사무소에 닿아 방어가 무너졌습니다.`;
-  if (timedOut) {
-    cause = `${wave}웨이브 ${themeLabel}을 제한 시간 안에 끝내지 못했습니다.`;
-  } else if (units.length === 0) {
+  if (units.length === 0) {
     cause = `${wave}웨이브 ${themeLabel}에서 배치된 중장비가 없어 일거리가 사무소까지 들어왔습니다.`;
   } else if (bossFight && !hasManitou) {
     cause = `${wave}웨이브 보스를 마니또 없이 막아 사무소 체력이 먼저 바닥났습니다.`;
@@ -1462,8 +1635,8 @@ export function defenseFailGuide(battle: DefenseBattle): DefenseFailGuide {
   const grow = [
     "기지에서 중장비 부품을 강화하면 소환 작업능력·사거리·작업효율이 올라갑니다.",
     "최후의 현장 부품과 부품상자로 더 높은 등급을 모으면 현장 능력치가 함께 오릅니다.",
+    "사무소 레벨을 올리면 버틸 수 있는 체력이 늘어납니다.",
   ];
-  if (!timedOut) grow.push("사무소 레벨을 올리면 버틸 수 있는 체력이 늘어납니다.");
   if (battle.difficulty !== "normal") {
     grow.push(
       `${difficultyMeta(battle.difficulty).name} 난이도는 일거리 체력과 속도가 더 높습니다. 이전 난이도를 안정적으로 막은 뒤 도전하세요.`,

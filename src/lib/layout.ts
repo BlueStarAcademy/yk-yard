@@ -237,24 +237,39 @@ export const LOTS: Record<
   BuildingId,
   { region: RegionId; x: number; z: number }
 > = {
-  office: { region: "starter", x: -3.2, z: -2.0 },
-  warehouse: { region: "starter", x: 3.2, z: 2.3 },
-  gravelWarehouse: { region: "hangar", x: 21.6, z: 2.3 },
+  office: { region: "starter", x: -3.6, z: -2.2 },
+  warehouse: { region: "starter", x: 5.2, z: 3.5 },
+  gravelWarehouse: { region: "hangar", x: 22.4, z: 2.3 },
   steelWarehouse: { region: "steelYard", x: -18.4, z: 2.3 },
   goldPlant: { region: "goldYard", x: -11.2, z: -13.6 },
   diamondPlant: { region: "diamondYard", x: 14.8, z: -13.6 },
-  workshop: { region: "workshop", x: 0, z: 12.4 },
+  workshop: { region: "workshop", x: 0, z: 12.2 },
   hangar: { region: "hangar", x: 14.8, z: 2.3 },
-  exchange: { region: "goldYard", x: -18.4, z: -13.6 },
-  cafe: { region: "diamondYard", x: 23.6, z: -18.0 },
+  exchange: { region: "goldYard", x: -18.8, z: -13.6 },
+  cafe: { region: "diamondYard", x: 18.8, z: -20.0 },
+  parking: { region: "starter", x: -6.1, z: 5.0 },
+  dirtWarehouse2: { region: "workshop", x: -7.0, z: 14.0 },
+  dirtWarehouse3: { region: "north", x: 0, z: -22.8 },
+  gravelWarehouse2: { region: "goldYard", x: -3.8, z: -13.6 },
+  gravelWarehouse3: { region: "west", x: -22.0, z: 20.6 },
+  steelWarehouse2: { region: "diamondYard", x: 25.2, z: -17.8 },
+  steelWarehouse3: { region: "east", x: 22.0, z: 21.2 },
+  yanmarYard: { region: "starter", x: 6.5, z: -5.3 },
+  hammYard: { region: "hangar", x: 23.9, z: -5.2 },
+  manitouYard: { region: "hangar", x: 10.85, z: 10.85 },
+  johndeereYard: { region: "hangar", x: 24.12, z: 11.0 },
+  wirtgenYard: { region: "workshop", x: 7.0, z: 17.2 },
+  voegleYard: { region: "hangar", x: 17.48, z: 11.0 },
+  gehlYard: { region: "steelYard", x: -24.0, z: -5.2 },
+  kleemannYard: { region: "steelYard", x: -11.8, z: -5.2 },
 };
 
 export const EXCAVATOR_PAD = { x: 0.15, z: 0.35 };
 export const COLLECTOR_PAD = { x: 6.04, z: 3.67 };
 export const TRUCK_PAD = { x: 3.95, z: -3.3 };
 export const GRAVEL_PAD = { x: 5.3, z: 10.4 };
-export const STEEL_PAD = { x: 24.4, z: -3.8 };
-export const CAFE_PAD = { x: 23.6, z: -18.0 };
+export const STEEL_PAD = { x: 10.85, z: 10.85 };
+export const CAFE_PAD = { x: 18.8, z: -20.0 };
 export const OUTER_DISPLAY = { x: 21.8, z: -12.6 };
 
 /** 해금된 라인업을 세워 두는 자리. 얀마는 마당을 돌아다니므로 전시에서 빠질 수 있다. */
@@ -291,6 +306,7 @@ export type LayoutSnapshot = {
   diamondPlantBuilt: boolean;
   exchangeBuilt: boolean;
   cafeBuilt: boolean;
+  parkingBuilt: boolean;
   officeLevel: number;
   hangarLevel: number;
   workshopLevel: number;
@@ -301,6 +317,7 @@ export type LayoutSnapshot = {
   diamondPlantLevel: number;
   exchangeLevel: number;
   cafeLevel: number;
+  parkingLevel: number;
   layoutMigrated: boolean;
   unlockedRegions: string[];
 };
@@ -310,7 +327,8 @@ export function builtFlag(id: BuildingId) {
 }
 
 export function isBuildingBuilt(yard: LayoutSnapshot, id: BuildingId) {
-  return yard[builtFlag(id)];
+  const key = builtFlag(id);
+  return key in yard ? Boolean(yard[key as keyof LayoutSnapshot]) : false;
 }
 
 export function regionIsOpen(unlocked: readonly string[], id: RegionId) {
@@ -446,6 +464,9 @@ export const YARD_ZOOM = {
   max: 1.72,
   default: 0.9,
 } as const;
+
+/** 마당 건물 공통 배율. 사무소는 OFFICE_YARD_SCALE을 따로 쓴다. */
+export const FACILITY_YARD_SCALE = 1.58;
 
 export function cameraLimits(regions: readonly string[]) {
   const b = unlockedBounds(regions);

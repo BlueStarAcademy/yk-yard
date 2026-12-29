@@ -54,11 +54,12 @@ export function DefenseDifficultyModal({
 }: {
   onClose: () => void;
   onRanking: () => void;
-  onEnter: (difficulty: DefenseDifficulty) => void;
+  onEnter: (difficulty: DefenseDifficulty) => void | Promise<void>;
 }) {
   const [lobby, setLobby] = useState<DefenseLobby | null>(null);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<DefenseDifficulty | null>(null);
+  const [entering, setEntering] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -83,7 +84,7 @@ export function DefenseDifficultyModal({
     () => lobby?.difficulties.find((item) => item.id === selected) ?? null,
     [lobby, selected],
   );
-  const canEnter = Boolean(chosen?.unlocked && (lobby?.tickets ?? 0) > 0);
+  const canEnter = Boolean(chosen?.unlocked && (lobby?.tickets ?? 0) > 0 && !entering);
   const ticketLabel = lobby
     ? lobby.ticketMax != null
       ? `보유 티켓 ${lobby.tickets}/${lobby.ticketMax}`
@@ -198,10 +199,16 @@ export function DefenseDifficultyModal({
             className="yk-diff-enter"
             disabled={!canEnter}
             onClick={() => {
-              if (chosen?.unlocked) onEnter(chosen.id);
+              if (!chosen?.unlocked || entering) return;
+              setEntering(true);
+              setError("");
+              void Promise.resolve(onEnter(chosen.id)).catch((err: unknown) => {
+                setEntering(false);
+                setError(err instanceof Error ? err.message : "최후의 현장을 시작할 수 없습니다.");
+              });
             }}
           >
-            진입
+            {entering ? "준비 중" : "진입"}
             <GameIcon id="ticket" size={16} label="" />
             1
           </button>

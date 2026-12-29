@@ -32,6 +32,7 @@ import BuildingLevelUp, { BuildingLevelUpButton } from "./BuildingLevelUp";
 import { PartUpgradeBadge, PartUpgradeDot } from "./PartUpgradeBadge";
 import { canUpgradeGear, getPartUpgradeAvailability } from "@/src/lib/partUpgradeAvailability";
 import type { DefenseDifficulty } from "@/src/lib/defense";
+import { DEFENSE_SESSION_KEY, prepareDefenseEntry } from "@/src/lib/defense-entry";
 import { yardMonthInfo, type YardMonth } from "@/src/game/look/yardSeason";
 
 const YardCanvas = dynamic(
@@ -73,7 +74,23 @@ type MissionJump =
   | { kind: "job"; jobId: JobId }
   | { kind: "jobs" }
   | { kind: "shop" }
+  | { kind: "market" }
   | { kind: "defense" };
+
+type MissionTab = "main" | "daily" | "weekly" | "repeat";
+
+type PeriodMissionView = {
+  id: string;
+  title: string;
+  summary: string;
+  current: number;
+  target: number;
+  ready: boolean;
+  claimed: boolean;
+  gold: number;
+  diamonds: number;
+  jump: MissionJump;
+};
 
 type RegionRow = {
   id: RegionId;
@@ -119,6 +136,7 @@ type YardState = {
     diamondPlantLevel: number;
     exchangeLevel: number;
     cafeLevel: number;
+    parkingLevel: number;
     excavatorLevel: number;
     officeBuilt: boolean;
     hangarBuilt: boolean;
@@ -130,6 +148,8 @@ type YardState = {
     diamondPlantBuilt: boolean;
     exchangeBuilt: boolean;
     cafeBuilt: boolean;
+    parkingBuilt: boolean;
+    siteWorks?: Record<string, { built: boolean; level: number; upgradeAt: string | null }>;
     unlockedRegions: string[];
     upgrades: {
       office: string | null;
@@ -142,6 +162,7 @@ type YardState = {
       diamondPlant: string | null;
       exchange: string | null;
       cafe: string | null;
+      parking: string | null;
       excavator: string | null;
     };
   };
@@ -372,7 +393,25 @@ type YardState = {
     hint: string;
     rewardMin: Cost;
     rewardMax: Cost;
+    goldMax?: number;
+    diamondMax?: number;
   }>;
+  parking: {
+    level: number;
+    slots: number;
+    used: number;
+    lineup: Array<{
+      id: string;
+      brandKo: string;
+      category: string;
+      owned: boolean;
+      hangarOk: boolean;
+      missionOk: boolean;
+      slotOk: boolean;
+      canUnlock: boolean;
+      lockLabel: string;
+    }>;
+  };
   unlockedBrands: Array<{ id: string; brandKo: string; brandEn: string; category: string; blurb: string }>;
   fleet: Array<{
     id: string;
@@ -396,8 +435,13 @@ type YardState = {
       jump: MissionJump;
     }>;
     nextJump: MissionJump | null;
+    gold?: number;
+    diamonds?: number;
     unlockBrand: { id: string; brandKo: string; brandEn: string; category: string } | null;
   }>;
+  dailyMissions?: PeriodMissionView[];
+  weeklyMissions?: PeriodMissionView[];
+  missionReset?: { timezone: string; dailyKey: string; weeklyKey: string };
   repeatGoals?: Array<{
     id: "collect" | "jobs" | "waves";
     title: string;
@@ -427,14 +471,17 @@ function buildPreviewSrc(id: BuildingId) {
   if (id === "goldPlant") return "/images/icons/gold.webp";
   if (id === "diamondPlant") return "/images/icons/diamond.webp";
   if (id === "cafe") return "/images/play/cafe.webp";
+  if (id === "parking") return "/images/play/warehouse.webp";
   return "/images/play/warehouse.webp";
 }
 
 function waitLabel(ms: number) {
   const sec = Math.max(0, Math.ceil(ms / 1000));
-  const hours = Math.floor(sec / 3600);
+  const days = Math.floor(sec / 86400);
+  const hours = Math.floor((sec % 86400) / 3600);
   const min = Math.floor((sec % 3600) / 60);
   const rest = sec % 60;
+  if (days > 0) return hours > 0 ? `${days}일 ${hours}시간` : `${days}일`;
   if (hours > 0) return min > 0 ? `${hours}시간 ${min}분` : `${hours}시간`;
   return min > 0 ? `${min}분 ${rest}초` : `${rest}초`;
 }
@@ -555,7 +602,17 @@ const PART_LABEL: Record<string, string> = {
   drive: "주행부",
 };
 
-function JobRewardRange({ min, max }: { min: Cost; max: Cost }) {
+function JobRewardRange({
+  min,
+  max,
+  goldMax = 0,
+  diamondMax = 0,
+}: {
+  min: Cost;
+  max: Cost;
+  goldMax?: number;
+  diamondMax?: number;
+}) {
   const rows = (
     [
       ["dirt", min.dirt, max.dirt],
@@ -571,6 +628,18 @@ function JobRewardRange({ min, max }: { min: Cost; max: Cost }) {
           <b>{low === high ? low : `${low}~${high}`}</b>
         </span>
       ))}
+      {goldMax > 0 ? (
+        <span>
+          <GameIcon id="gold" size={16} />
+          <b>1</b>
+        </span>
+      ) : null}
+      {diamondMax > 0 ? (
+        <span>
+          <GameIcon id="diamond" size={16} />
+          <b>0~1</b>
+        </span>
+      ) : null}
     </span>
   );
 }
@@ -624,7 +693,7 @@ export function YardClient({
   const [rankingOpen, setRankingOpen] = useState(false);
   const [emergencyOpen, setEmergencyOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [missionHistoryOpen, setMissionHistoryOpen] = useState(false);
+  const [missionTab, setMissionTab] = useState<MissionTab>("main");
   const [selectedMachineId, setSelectedMachineId] = useState<string | null>(null);
   const [dismissedTip, setDismissedTip] = useState<string | null>(null);
   const [unlocking, setUnlocking] = useState(false);
@@ -1000,8 +1069,10 @@ export function YardClient({
   const claimableMissionCount = useMemo(() => {
     if (!state) return 0;
     const missionReady = (state.missions ?? []).filter((mission) => mission.ready && !mission.completed).length;
+    const dailyReady = (state.dailyMissions ?? []).filter((mission) => mission.ready).length;
+    const weeklyReady = (state.weeklyMissions ?? []).filter((mission) => mission.ready).length;
     const repeatReady = (state.repeatGoals ?? []).filter((goal) => goal.ready).length;
-    return missionReady + repeatReady;
+    return missionReady + dailyReady + weeklyReady + repeatReady;
   }, [state]);
 
   const activeWorks = useMemo(() => {
@@ -1087,7 +1158,10 @@ export function YardClient({
     setEmergencyOpen(true);
   }
 
-  function enterEmergency(difficulty: DefenseDifficulty) {
+  async function enterEmergency(difficulty: DefenseDifficulty) {
+    const resumeId =
+      typeof window !== "undefined" ? window.sessionStorage.getItem(DEFENSE_SESSION_KEY) : null;
+    await prepareDefenseEntry(difficulty, resumeId);
     setEmergencyOpen(false);
     router.push(`/defense?difficulty=${difficulty}`);
   }
@@ -1132,6 +1206,10 @@ export function YardClient({
     }
     if (jump.kind === "shop") {
       setShopOpen(true);
+      return;
+    }
+    if (jump.kind === "market") {
+      setMarketOpen(true);
       return;
     }
     if (jump.kind === "defense") {
@@ -1187,6 +1265,11 @@ export function YardClient({
 
   async function upgradePart(brandId: string, part: string) {
     const data = await post("/api/yard/part", { brandId, part });
+    if (data) applyState(data as YardState);
+  }
+
+  async function unlockMachine(brandId: string) {
+    const data = await post("/api/yard/unlock-machine", { brandId });
     if (data) applyState(data as YardState);
   }
 
@@ -1307,14 +1390,22 @@ export function YardClient({
     const data = await post("/api/missions/claim", { missionId });
     if (!data) return;
     applyState(data as YardState);
-    const mission = (data as YardState).missions?.find((item) => item.id === missionId);
+    const next = data as YardState;
+    const mission = next.missions?.find((item) => item.id === missionId);
+    const period =
+      next.dailyMissions?.find((item) => item.id === missionId) ??
+      next.weeklyMissions?.find((item) => item.id === missionId);
     const unlock = mission?.unlockBrand;
     setCelebrate(true);
     window.setTimeout(() => setCelebrate(false), 900);
+    if (period) {
+      showToast(`미션 완료 · 골드 ${period.gold} · 다이아 ${period.diamonds}`);
+      return;
+    }
     showToast(
       unlock
         ? `미션 완료 · ${unlock.brandKo} ${unlock.category} 해제!`
-        : "미션 완료 · YK건기 라인업을 완성했습니다",
+        : `미션 완료 · 골드 ${mission?.gold ?? 0}`,
     );
     if (unlock) setSelectedMachineId(unlock.id);
   }
@@ -1476,6 +1567,7 @@ export function YardClient({
         state.yard.diamondPlantLevel,
         state.yard.exchangeLevel,
         state.yard.cafeLevel,
+        state.yard.parkingLevel,
         state.yard.excavatorLevel,
         state.yard.officeBuilt ? 1 : 0,
         state.yard.hangarBuilt ? 1 : 0,
@@ -1487,6 +1579,7 @@ export function YardClient({
         state.yard.diamondPlantBuilt ? 1 : 0,
         state.yard.exchangeBuilt ? 1 : 0,
         state.yard.cafeBuilt ? 1 : 0,
+        state.yard.parkingBuilt ? 1 : 0,
         state.yard.unlockedRegions.join(","),
         state.yard.upgrades.office ?? "",
         state.yard.upgrades.hangar ?? "",
@@ -1498,7 +1591,9 @@ export function YardClient({
         state.yard.upgrades.diamondPlant ?? "",
         state.yard.upgrades.exchange ?? "",
         state.yard.upgrades.cafe ?? "",
+        state.yard.upgrades.parking ?? "",
         state.yard.upgrades.excavator ?? "",
+        JSON.stringify(state.yard.siteWorks ?? {}),
       ].join("|")
     : "";
   const canvasYard = useMemo(() => state?.yard ?? null, [yardViewKey]);
@@ -2241,6 +2336,14 @@ export function YardClient({
                     </p>
                   );
                 })() : null}
+                {selectedBuilding.id === "parking" && selectedBuilding.built ? (
+                  <div className="yk-hall-fact">
+                    <span>주차 칸</span>
+                    <strong>
+                      {state.parking.used}/{state.parking.slots}
+                    </strong>
+                  </div>
+                ) : null}
               {selectedBuilding.built && selectedBuilding.reqs.some((req) => !req.met) ? (
                 <div className="yk-hall-reqs">
                   {selectedBuilding.reqs
@@ -2256,7 +2359,7 @@ export function YardClient({
               </div>
             </div>
 
-            {selectedBuilding.id === "goldPlant" || selectedBuilding.id === "diamondPlant" || selectedBuilding.id === "cafe" || selectedBuilding.id === "hangar" ? (
+            {selectedBuilding.id === "goldPlant" || selectedBuilding.id === "diamondPlant" || selectedBuilding.id === "cafe" || selectedBuilding.id === "hangar" || selectedBuilding.id === "parking" ? (
               <div className="yk-modal-building-details" data-modal-scroll data-modal-card>
                 {!selectedBuilding.built ? <p className="yk-modal-placeholder">건설이 완료되면 건물 정보가 표시됩니다.</p> : null}
               {selectedBuilding.id === "goldPlant" || selectedBuilding.id === "diamondPlant" ? (
@@ -2355,25 +2458,75 @@ export function YardClient({
                 </div>
               ) : null}
 
-              {selectedBuilding.id === "hangar" && selectedBuilding.built ? (
-                <div className="yk-hall-fleet">
-                  {state.machines
-                    .filter((machine) => machine.brandId !== "yanmar")
-                    .map((machine) => (
-                      <button
-                        key={machine.brandId}
-                        type="button"
-                        onClick={() => {
-                          setSelected(null);
-                          setSelectedMachineId(machine.brandId);
-                        }}
-                      >
-                        <strong>
-                          {machine.brandKo} {machine.category}
-                        </strong>
-                        <span>Lv.{machine.level}</span>
-                      </button>
-                    ))}
+              {(selectedBuilding.id === "hangar" || selectedBuilding.id === "parking") && selectedBuilding.built ? (
+                <div className="yk-parking-board">
+                  <div className="yk-parking-slots" aria-label="주차 칸">
+                    {Array.from({ length: Math.max(state.parking.slots, state.parking.used) }, (_, index) => {
+                      const machine = state.machines[index];
+                      return (
+                        <div
+                          key={machine?.brandId ?? `slot-${index}`}
+                          className={`yk-parking-slot${machine ? " is-filled" : ""}${index >= state.parking.slots ? " is-extra" : ""}`}
+                        >
+                          {machine ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelected(null);
+                                setSelectedMachineId(machine.brandId);
+                              }}
+                            >
+                              <img src={`/images/play/${machine.brandId}.webp`} alt="" />
+                              <span>{machine.brandKo}</span>
+                            </button>
+                          ) : (
+                            <span>빈 칸</span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="yk-hall-fleet">
+                    {state.parking.lineup.map((brand) => {
+                      const machine = state.machines.find((item) => item.brandId === brand.id);
+                      if (brand.owned && machine) {
+                        return (
+                          <button
+                            key={brand.id}
+                            type="button"
+                            onClick={() => {
+                              setSelected(null);
+                              setSelectedMachineId(machine.brandId);
+                            }}
+                          >
+                            <strong>
+                              {brand.brandKo} {brand.category}
+                            </strong>
+                            <span>Lv.{machine.level}</span>
+                          </button>
+                        );
+                      }
+                      return (
+                        <button
+                          key={brand.id}
+                          type="button"
+                          disabled={!brand.canUnlock}
+                          onClick={() => {
+                            if (!brand.canUnlock) {
+                              setError(brand.lockLabel || "아직 해금할 수 없습니다.");
+                              return;
+                            }
+                            void unlockMachine(brand.id);
+                          }}
+                        >
+                          <strong>
+                            {brand.brandKo} {brand.category}
+                          </strong>
+                          <span>{brand.canUnlock ? "해금" : brand.lockLabel || "잠김"}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               ) : null}
               </div>
@@ -2477,7 +2630,9 @@ export function YardClient({
                         onClick={() => void upgrade()}
                         label={
                           selectedBuilding.atMax
-                            ? selectedBuilding.id === "office" || selectedBuilding.id === "diamondPlant"
+                            ? selectedBuilding.id === "office" ||
+                              selectedBuilding.id === "diamondPlant" ||
+                              selectedBuilding.id === "parking"
                               ? `최대 레벨 Lv.${selectedBuilding.maxLevel}`
                               : `사무소 한도 · Lv.${selectedBuilding.maxLevel}`
                             : workBusy
@@ -2506,152 +2661,247 @@ export function YardClient({
         {missionsOpen ? (
           <div data-modal="missions" className="yk-panel yk-shop-panel yk-mission-panel mb-2 px-3 py-3">
             <div data-modal-header className="yk-mission-head">
-              <h2 className="text-lg font-black">미션</h2>
+              <div className="yk-mission-head-copy">
+                <h2 className="text-lg font-black">미션</h2>
+                <span className="yk-mission-count">
+                  {(state.missions ?? []).filter((mission) => mission.completed).length}/
+                  {(state.missions ?? []).length}
+                </span>
+              </div>
               <button className="text-sm font-black" type="button" onClick={() => setMissionsOpen(false)}>
                 닫기
               </button>
             </div>
+            <div className="yk-mission-tabs" role="tablist" aria-label="미션 종류">
+              {(
+                [
+                  ["main", "메인"],
+                  ["daily", "일일"],
+                  ["weekly", "주간"],
+                  ["repeat", "반복"],
+                ] as const
+              ).map(([id, label]) => {
+                const readyCount =
+                  id === "main"
+                    ? (state.missions ?? []).filter((mission) => mission.ready && !mission.completed).length
+                    : id === "daily"
+                      ? (state.dailyMissions ?? []).filter((mission) => mission.ready).length
+                      : id === "weekly"
+                        ? (state.weeklyMissions ?? []).filter((mission) => mission.ready).length
+                        : (state.repeatGoals ?? []).filter((goal) => goal.ready).length;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={missionTab === id}
+                    className={`yk-mission-tab${missionTab === id ? " is-on" : ""}`}
+                    onClick={() => setMissionTab(id)}
+                  >
+                    {label}
+                    {readyCount > 0 ? <em>{readyCount}</em> : null}
+                  </button>
+                );
+              })}
+            </div>
             <div className="yk-mission-body">
-              <div className="yk-modal-mission-active" data-modal-scroll>
-              {(state.missions ?? [])
-                .filter((mission) => mission.active)
-                .map((mission) => {
-                  const met = mission.requirements.filter((req) => req.met).length;
-                  const total = mission.requirements.length;
-                  return (
-                    <div
-                      key={mission.id}
-                      className={`yk-mission-card is-active${mission.ready ? " is-ready" : ""}`}
-                    >
-                      <div className="yk-mission-card-top">
-                        <p className="yk-mission-card-title">{mission.title}</p>
-                        <span className={`yk-mission-meter${mission.ready ? " is-ready" : ""}`}>
-                          {met}/{total}
-                        </span>
-                      </div>
-                      <div className="yk-mission-bar" aria-hidden>
-                        <i style={{ width: `${total ? Math.round((met / total) * 100) : 0}%` }} />
-                      </div>
-                      <ul className="yk-mission-reqs">
-                        {mission.requirements.map((req) => (
-                          <li key={req.label}>
+              {missionTab === "daily" || missionTab === "weekly" ? (
+                <p className="yk-mission-reset">
+                  {missionTab === "daily" ? "매일 00:00 리셋" : "월요일 00:00 리셋"}
+                  {state.missionReset?.timezone ? ` · ${state.missionReset.timezone}` : ""}
+                </p>
+              ) : null}
+              <div key={missionTab} className="yk-mission-list" data-modal-scroll>
+                {missionTab === "main"
+                  ? (() => {
+                      const rows = state.missions ?? [];
+                      const openRows = rows.filter((mission) => !mission.completed);
+                      const doneRows = rows.filter((mission) => mission.completed);
+                      const renderMain = (mission: (typeof rows)[number]) => {
+                        const met = mission.requirements.filter((req) => req.met).length;
+                        const total = mission.requirements.length;
+                        return (
+                          <div
+                            key={mission.id}
+                            className={`yk-mission-card${mission.active ? " is-active" : ""}${mission.ready ? " is-ready" : ""}${mission.completed ? " is-done" : ""}${mission.locked ? " is-locked" : ""}`}
+                          >
+                            <div className="yk-mission-card-top">
+                              <p className="yk-mission-card-title">
+                                {mission.active ? <em>진행</em> : null}
+                                {mission.title}
+                              </p>
+                              <span className={`yk-mission-meter${mission.ready ? " is-ready" : ""}`}>
+                                {mission.completed ? "완료" : mission.locked ? "잠김" : `${met}/${total}`}
+                              </span>
+                            </div>
+                            {mission.completed ? null : (
+                              <>
+                                {mission.active ? <p className="yk-mission-card-sub">{mission.summary}</p> : null}
+                                <div className="yk-mission-bar" aria-hidden>
+                                  <i style={{ width: `${total ? Math.round((met / total) * 100) : 0}%` }} />
+                                </div>
+                                <ul className="yk-mission-reqs">
+                                  {mission.requirements.map((req) => (
+                                    <li key={req.label}>
+                                      <button
+                                        type="button"
+                                        className={`yk-mission-req${req.met ? " is-met" : ""}`}
+                                        onClick={() => {
+                                          if (!req.met && !mission.locked) goMissionJump(req.jump);
+                                        }}
+                                      >
+                                        {req.met ? "✓" : "○"} {req.label}
+                                      </button>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </>
+                            )}
+                            <div className="yk-mission-foot">
+                              <span className="yk-mission-reward">
+                                {mission.unlockBrand ? (
+                                  <>
+                                    <img src={`/images/play/${mission.unlockBrand.id}.webp`} alt="" />
+                                    <b>{mission.unlockBrand.brandKo}</b>
+                                  </>
+                                ) : null}
+                                {mission.gold ? (
+                                  <>
+                                    <GameIcon id="gold" size={16} />
+                                    <b>{mission.gold}</b>
+                                  </>
+                                ) : null}
+                              </span>
+                              {mission.completed ? (
+                                <span className="yk-mission-done-label">완료</span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className={`yk-btn yk-mission-claim${mission.ready ? "" : " is-go"}`}
+                                  disabled={mission.locked && !mission.ready}
+                                  onClick={() => {
+                                    if (mission.ready) {
+                                      void claimMission(mission.id);
+                                      return;
+                                    }
+                                    if (!mission.locked) goMissionJump(mission.nextJump);
+                                  }}
+                                >
+                                  {mission.locked ? "잠김" : mission.ready ? "수령" : "이동"}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      };
+                      return (
+                        <>
+                          {openRows.map(renderMain)}
+                          {doneRows.length ? <p className="yk-mission-section">완료</p> : null}
+                          {doneRows.map(renderMain)}
+                        </>
+                      );
+                    })()
+                  : null}
+                {missionTab === "daily" || missionTab === "weekly"
+                  ? ((missionTab === "daily" ? state.dailyMissions : state.weeklyMissions) ?? []).map((mission) => {
+                      const ratio = mission.target > 0 ? Math.min(1, mission.current / mission.target) : 0;
+                      return (
+                        <div
+                          key={mission.id}
+                          className={`yk-mission-card${mission.ready ? " is-ready" : ""}${mission.claimed ? " is-done" : ""}`}
+                        >
+                          <div className="yk-mission-card-top">
+                            <p className="yk-mission-card-title">{mission.title}</p>
+                            <span className={`yk-mission-meter${mission.ready ? " is-ready" : ""}`}>
+                              {mission.claimed ? "완료" : `${mission.current}/${mission.target}`}
+                            </span>
+                          </div>
+                          <p className="yk-mission-card-sub">{mission.summary}</p>
+                          <div className="yk-mission-bar" aria-hidden>
+                            <i style={{ width: `${Math.round(ratio * 100)}%` }} />
+                          </div>
+                          <div className="yk-mission-foot">
+                            <span className="yk-mission-reward">
+                              <GameIcon id="gold" size={16} />
+                              <b>{mission.gold}</b>
+                              <GameIcon id="diamond" size={16} />
+                              <b>{mission.diamonds}</b>
+                            </span>
+                            {mission.claimed ? (
+                              <span className="yk-mission-done-label">완료</span>
+                            ) : (
+                              <button
+                                type="button"
+                                className={`yk-btn yk-mission-claim${mission.ready ? "" : " is-go"}`}
+                                onClick={() => {
+                                  if (mission.ready) {
+                                    void claimMission(mission.id);
+                                    return;
+                                  }
+                                  goMissionJump(mission.jump);
+                                }}
+                              >
+                                {mission.ready ? "수령" : "이동"}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })
+                  : null}
+                {missionTab === "repeat" ? (
+                  (state.repeatGoals ?? []).length ? (
+                    (state.repeatGoals ?? []).map((goal) => {
+                      const ratio = goal.target > 0 ? Math.min(1, goal.current / goal.target) : 0;
+                      return (
+                        <div
+                          key={goal.id}
+                          className={`yk-mission-card yk-mission-repeat-card${goal.ready ? " is-ready" : ""}`}
+                        >
+                          <div className="yk-mission-card-top">
+                            <p className="yk-mission-card-title">{goal.title}</p>
+                            <span className={`yk-mission-meter${goal.ready ? " is-ready" : ""}`}>
+                              {goal.current}/{goal.target}
+                            </span>
+                          </div>
+                          <div className="yk-mission-bar" aria-hidden>
+                            <i style={{ width: `${Math.round(ratio * 100)}%` }} />
+                          </div>
+                          <div className="yk-mission-foot">
+                            <span className="yk-mission-reward">
+                              <GameIcon id="gold" size={16} />
+                              <b>{goal.gold}</b>
+                              {goal.boxes ? (
+                                <>
+                                  <img src="/images/shop/gacha-standard.webp" alt="" />
+                                  <b>{goal.boxes}</b>
+                                </>
+                              ) : null}
+                            </span>
                             <button
                               type="button"
-                              className={`yk-mission-req${req.met ? " is-met" : ""}`}
-                              onClick={() => {
-                                if (!req.met) goMissionJump(req.jump);
-                              }}
+                              className="yk-btn yk-mission-claim"
+                              disabled={!goal.ready}
+                              onClick={() => void claimRepeat(goal.id)}
                             >
-                              {req.met ? "✓" : "○"} {req.label}
+                              {goal.ready ? "수령" : "진행"}
                             </button>
-                          </li>
-                        ))}
-                      </ul>
-                      <div className="yk-mission-foot">
-                        <span className="yk-mission-reward">
-                          {mission.unlockBrand ? (
-                            <>
-                              <img src={`/images/play/${mission.unlockBrand.id}.webp`} alt="" />
-                              <b>{mission.unlockBrand.brandKo}</b>
-                            </>
-                          ) : (
-                            <b>{mission.id === "kleemann-finish" ? "라인업" : "완료"}</b>
-                          )}
-                        </span>
-                        <button
-                          type="button"
-                          className={`yk-btn yk-mission-claim${mission.ready ? "" : " is-go"}`}
-                          onClick={() => {
-                            if (mission.ready) {
-                              void claimMission(mission.id);
-                              return;
-                            }
-                            goMissionJump(mission.nextJump);
-                          }}
-                        >
-                          {mission.ready ? "수령" : "이동"}
-                        </button>
-                      </div>
+                          </div>
+                        </div>
+                      );
+                    })
+                  ) : (
+                    <div className="yk-mission-lock">
+                      <span>메인 미션 완료 후 개방</span>
+                      <b>
+                        {(state.missions ?? []).filter((mission) => mission.completed).length}/
+                        {(state.missions ?? []).length}
+                      </b>
                     </div>
-                  );
-                })}
+                  )
+                ) : null}
               </div>
-              {(state.repeatGoals ?? []).length ? (
-                <div className="yk-mission-repeat" data-modal-scroll>
-                  <p className="yk-mission-section">반복</p>
-                  {(state.repeatGoals ?? []).map((goal) => {
-                    const shortTitle =
-                      goal.id === "collect" ? "수거" : goal.id === "jobs" ? "현장" : "웨이브";
-                    const ratio = goal.target > 0 ? Math.min(1, goal.current / goal.target) : 0;
-                    return (
-                      <div
-                        key={goal.id}
-                        className={`yk-mission-card yk-mission-repeat-card${goal.ready ? " is-ready" : ""}`}
-                      >
-                        <div className="yk-mission-card-top">
-                          <p className="yk-mission-card-title">{shortTitle}</p>
-                          <span className={`yk-mission-meter${goal.ready ? " is-ready" : ""}`}>
-                            {goal.current}/{goal.target}
-                          </span>
-                        </div>
-                        <div className="yk-mission-bar" aria-hidden>
-                          <i style={{ width: `${Math.round(ratio * 100)}%` }} />
-                        </div>
-                        <div className="yk-mission-foot">
-                          <span className="yk-mission-reward">
-                            <GameIcon id="gold" size={16} />
-                            <b>{goal.gold}</b>
-                            {goal.boxes ? (
-                              <>
-                                <img src="/images/shop/gacha-standard.webp" alt="" />
-                                <b>{goal.boxes}</b>
-                              </>
-                            ) : null}
-                          </span>
-                          <button
-                            type="button"
-                            className="yk-btn yk-mission-claim"
-                            disabled={!goal.ready}
-                            onClick={() => void claimRepeat(goal.id)}
-                          >
-                            {goal.ready ? "수령" : "진행"}
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="yk-mission-lock">
-                  <span>반복</span>
-                  <b>
-                    {(state.missions ?? []).filter((mission) => mission.completed).length}/
-                    {(state.missions ?? []).length || 12}
-                  </b>
-                </div>
-              )}
-              <button
-                type="button"
-                className="yk-mission-history-toggle"
-                onClick={() => setMissionHistoryOpen((open) => !open)}
-              >
-                {missionHistoryOpen ? "접기" : "기록"}
-              </button>
-              {missionHistoryOpen ? (
-                <div className="yk-mission-history" data-modal-scroll>
-                  {(state.missions ?? [])
-                    .filter((mission) => !mission.active)
-                    .map((mission) => (
-                      <div
-                        key={mission.id}
-                        className={`yk-mission-log${mission.completed ? " is-done" : " is-locked"}`}
-                      >
-                        <p>{mission.title}</p>
-                        <span>{mission.completed ? "완료" : "잠김"}</span>
-                      </div>
-                    ))}
-                </div>
-              ) : null}
             </div>
             {error ? <p data-modal-error className="mt-1 text-sm font-bold text-red-700">{error}</p> : null}
           </div>
@@ -2693,8 +2943,13 @@ export function YardClient({
                         <em>{job.nextStage ?? 1}스테이지</em>
                       </span>
                       <span className="yk-job-card-meta">
-                        <span>클리어 {job.clearedStage ?? 0}/{job.stageMax ?? 10}</span>
-                        <JobRewardRange min={job.rewardMin} max={job.rewardMax} />
+                        <span>클리어 {job.clearedStage ?? 0}/{job.stageMax ?? 30}</span>
+                        <JobRewardRange
+                          min={job.rewardMin}
+                          max={job.rewardMax}
+                          goldMax={job.goldMax}
+                          diamondMax={job.diamondMax}
+                        />
                       </span>
                       <span className="yk-job-dispatch">
                         {job.unlocked ? job.dispatch.label : job.lockLabel}

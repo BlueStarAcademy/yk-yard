@@ -71,6 +71,8 @@ export const JOB_MAIN_ART: Record<JobId, string> = {
   "pave-asphalt": PLAN_ART.paveField,
   "haul-rubble": PLAN_ART.haulField,
   "crush-rock": PLAN_ART.crushField,
+  "gold-vein": PLAN_ART.millField,
+  "diamond-cut": PLAN_ART.paveField,
 };
 
 export const MODE_PLAY_ART: Record<JobMode, string> = {

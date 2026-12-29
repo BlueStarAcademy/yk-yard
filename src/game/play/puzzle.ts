@@ -2343,8 +2343,8 @@ export function clonePieces(pieces: PuzzlePiece[]) {
 }
 
 export function boardForStage(stage: number, targetBrandId = "manitou") {
-  const safe = Math.max(1, Math.min(10, Math.floor(stage) || 1));
-  const index = Math.round(((safe - 1) / 9) * (PUZZLE_BOARDS.length - 1));
+  const safe = Math.max(1, Math.min(PUZZLE_BOARDS.length, Math.floor(stage) || 1));
+  const index = Math.min(PUZZLE_BOARDS.length - 1, safe - 1);
   const board = PUZZLE_BOARDS[index];
   return {
     ...board,

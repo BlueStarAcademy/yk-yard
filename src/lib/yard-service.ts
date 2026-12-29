@@ -2,6 +2,19 @@ import type { Machine, Yard } from "@/src/generated/prisma/client";
 import { prisma } from "./prisma";
 import { workstationMachineName, workstationPlacement, workstationUnlocked } from "./workstations";
 import {
+  extraWarehouseCaps,
+  extraWarehouseOpen,
+  isSiteBuildingId,
+  isWorkplaceId,
+  migrateSiteWorks,
+  readSiteWorks,
+  siteWorkOf,
+  workplaceOpen,
+  writeSiteWorks,
+  WORKPLACE_BRAND,
+  type SiteBuildingId,
+} from "./site-buildings";
+import {
   STAMINA_JOB_COST,
   STAMINA_MAX,
   STAMINA_REGEN_MS,
@@ -59,9 +72,9 @@ import {
   jobLevelOf,
   jobLevelRewardMul,
   jobPower,
+  JOB_MATERIAL_PAYOUT_MUL,
   jobRewardAmounts,
   jobRewardBounds,
-  jobUnlockedInRegion,
   jobXpNeed,
   regionPileCap,
   steelRatePerSec,
@@ -89,16 +102,18 @@ import {
   jobStageCleared,
   jobStageOf,
   scoopStageSpec,
-  JOB_UNLOCK_STAGE,
-  jobChainOpen,
+  jobLockLabel,
+  jobOfficeNeed,
+  jobPremiumPayout,
   jobStageUnlocked,
+  jobUnlockOpen,
   nextJobStage,
-  previousUnlockJob,
   resolvedClearedStage,
 } from "./job-stages";
 import { scoopDirtFactor } from "@/src/game/play/scoop";
 import { buildDefenseMachine } from "./defense";
 import { BRAND_LINEUP } from "./company";
+import { hangarAllowsBrand, hangarNeedLabel, parkingSlots } from "./parking";
 import {
   CODEX_TOTAL,
   EMPTY_GEAR_BONUS,
@@ -193,14 +208,31 @@ import {
   MISSIONS,
   brandsUnlockedByMissions,
   isMissionId,
+  migrateCompletedMissions,
   nextMission,
   requirementJump,
   requirementLabel,
   requirementMet,
+  requirementProgressLabel,
   type MissionEvalContext,
   type MissionId,
   type MissionJump,
 } from "./missions";
+import { parseMissionBoard } from "./mission-board";
+import { MISSION_TIMEZONE } from "./mission-clock";
+import {
+  bumpMissionProgress,
+  missionBoardJson,
+  syncMissionBoard,
+  withLockedYard,
+} from "./mission-progress";
+import {
+  DAILY_MISSIONS,
+  WEEKLY_MISSIONS,
+  buildPeriodMissionRows,
+  isPeriodMissionId,
+  periodMissionOf,
+} from "./period-missions";
 import {
   buildRepeatGoals,
   claimedField,
@@ -219,6 +251,7 @@ const upgradeField = {
   diamondPlant: "diamondPlantUpgradeAt",
   exchange: "exchangeUpgradeAt",
   cafe: "cafeUpgradeAt",
+  parking: "parkingUpgradeAt",
 } as const;
 
 const levelField = {
@@ -232,6 +265,7 @@ const levelField = {
   diamondPlant: "diamondPlantLevel",
   exchange: "exchangeLevel",
   cafe: "cafeLevel",
+  parking: "parkingLevel",
 } as const;
 
 const builtField = {
@@ -245,6 +279,7 @@ const builtField = {
   diamondPlant: "diamondPlantBuilt",
   exchange: "exchangeBuilt",
   cafe: "cafeBuilt",
+  parking: "parkingBuilt",
 } as const;
 
 function partsOf(machine: Machine | undefined, fallback: number): PartLevels {
@@ -287,7 +322,59 @@ function powerFromParts(yard: Yard, parts: PartLevels, gear: GearBonus = EMPTY_G
     gearIdle: gear.idle,
     gearSpeed: gear.speed,
     gearStorage: gear.storage,
+    dirtExtraWarehouses: extraWarehouseCaps(readSiteWorks(yard.siteWorks), "dirt"),
+    gravelExtraWarehouses: extraWarehouseCaps(readSiteWorks(yard.siteWorks), "gravel"),
+    steelExtraWarehouses: extraWarehouseCaps(readSiteWorks(yard.siteWorks), "steel"),
   };
+}
+
+function warehouseCapInput(yard: Yard, gearStorage = 0) {
+  const works = readSiteWorks(yard.siteWorks);
+  return {
+    warehouseLevel: yard.warehouseLevel,
+    warehouseBuilt: yard.warehouseBuilt,
+    gravelWarehouseLevel: yard.gravelWarehouseLevel,
+    gravelWarehouseBuilt: yard.gravelWarehouseBuilt,
+    steelWarehouseLevel: yard.steelWarehouseLevel,
+    steelWarehouseBuilt: yard.steelWarehouseBuilt,
+    gearStorage,
+    dirtExtraWarehouses: extraWarehouseCaps(works, "dirt"),
+    gravelExtraWarehouses: extraWarehouseCaps(works, "gravel"),
+    steelExtraWarehouses: extraWarehouseCaps(works, "steel"),
+  };
+}
+
+function isCoreBuildingId(id: BuildingId): id is keyof typeof builtField {
+  return id in builtField;
+}
+
+function buildingBuiltNow(yard: Yard, id: BuildingId) {
+  if (isSiteBuildingId(id)) return siteWorkOf(readSiteWorks(yard.siteWorks), id).built;
+  return yard[builtField[id]];
+}
+
+function buildingLevelNow(yard: Yard, id: BuildingId) {
+  if (isSiteBuildingId(id)) return siteWorkOf(readSiteWorks(yard.siteWorks), id).level;
+  return yard[levelField[id]];
+}
+
+function buildingUpgradeNow(yard: Yard, id: BuildingId) {
+  if (isSiteBuildingId(id)) {
+    const until = siteWorkOf(readSiteWorks(yard.siteWorks), id).upgradeAt;
+    return until ? new Date(until) : null;
+  }
+  return yard[upgradeField[id]];
+}
+
+function patchSiteWork(
+  yard: Yard,
+  id: SiteBuildingId,
+  patch: Partial<{ built: boolean; level: number; upgradeAt: string | null }>,
+) {
+  const works = readSiteWorks(yard.siteWorks);
+  const row = siteWorkOf(works, id);
+  works[id] = { ...row, ...patch };
+  return writeSiteWorks(works);
 }
 
 type CollectStages = { dirt: number; gravel: number; steel: number };
@@ -652,6 +739,7 @@ function layoutOf(yard: Yard): LayoutSnapshot {
     diamondPlantBuilt: yard.diamondPlantBuilt,
     exchangeBuilt: yard.exchangeBuilt,
     cafeBuilt: yard.cafeBuilt,
+    parkingBuilt: yard.parkingBuilt,
     officeLevel: yard.officeLevel,
     hangarLevel: yard.hangarLevel,
     workshopLevel: yard.workshopLevel,
@@ -662,6 +750,7 @@ function layoutOf(yard: Yard): LayoutSnapshot {
     diamondPlantLevel: yard.diamondPlantLevel,
     exchangeLevel: yard.exchangeLevel,
     cafeLevel: yard.cafeLevel,
+    parkingLevel: yard.parkingLevel,
     layoutMigrated: yard.layoutMigrated,
     unlockedRegions: unlockedList(yard),
   };
@@ -681,7 +770,7 @@ function gatedCost(need: Cost, yard: Yard): Cost {
 }
 
 function workBusy(yard: Yard) {
-  return BUILDING_IDS.some((id) => yard[upgradeField[id]]);
+  return BUILDING_IDS.some((id) => Boolean(buildingUpgradeNow(yard, id)));
 }
 
 async function equipmentBusy(yard: Yard) {
@@ -702,6 +791,63 @@ function buildingLevelSnapshot(yard: Yard): BuildingLevelSnapshot {
     diamondPlant: { built: yard.diamondPlantBuilt, level: yard.diamondPlantLevel },
     exchange: { built: yard.exchangeBuilt, level: yard.exchangeLevel },
     cafe: { built: yard.cafeBuilt, level: yard.cafeLevel },
+    parking: { built: yard.parkingBuilt, level: yard.parkingLevel },
+    dirtWarehouse2: {
+      built: siteWorkOf(readSiteWorks(yard.siteWorks), "dirtWarehouse2").built,
+      level: siteWorkOf(readSiteWorks(yard.siteWorks), "dirtWarehouse2").level,
+    },
+    dirtWarehouse3: {
+      built: siteWorkOf(readSiteWorks(yard.siteWorks), "dirtWarehouse3").built,
+      level: siteWorkOf(readSiteWorks(yard.siteWorks), "dirtWarehouse3").level,
+    },
+    gravelWarehouse2: {
+      built: siteWorkOf(readSiteWorks(yard.siteWorks), "gravelWarehouse2").built,
+      level: siteWorkOf(readSiteWorks(yard.siteWorks), "gravelWarehouse2").level,
+    },
+    gravelWarehouse3: {
+      built: siteWorkOf(readSiteWorks(yard.siteWorks), "gravelWarehouse3").built,
+      level: siteWorkOf(readSiteWorks(yard.siteWorks), "gravelWarehouse3").level,
+    },
+    steelWarehouse2: {
+      built: siteWorkOf(readSiteWorks(yard.siteWorks), "steelWarehouse2").built,
+      level: siteWorkOf(readSiteWorks(yard.siteWorks), "steelWarehouse2").level,
+    },
+    steelWarehouse3: {
+      built: siteWorkOf(readSiteWorks(yard.siteWorks), "steelWarehouse3").built,
+      level: siteWorkOf(readSiteWorks(yard.siteWorks), "steelWarehouse3").level,
+    },
+    yanmarYard: {
+      built: siteWorkOf(readSiteWorks(yard.siteWorks), "yanmarYard").built,
+      level: siteWorkOf(readSiteWorks(yard.siteWorks), "yanmarYard").level,
+    },
+    hammYard: {
+      built: siteWorkOf(readSiteWorks(yard.siteWorks), "hammYard").built,
+      level: siteWorkOf(readSiteWorks(yard.siteWorks), "hammYard").level,
+    },
+    manitouYard: {
+      built: siteWorkOf(readSiteWorks(yard.siteWorks), "manitouYard").built,
+      level: siteWorkOf(readSiteWorks(yard.siteWorks), "manitouYard").level,
+    },
+    johndeereYard: {
+      built: siteWorkOf(readSiteWorks(yard.siteWorks), "johndeereYard").built,
+      level: siteWorkOf(readSiteWorks(yard.siteWorks), "johndeereYard").level,
+    },
+    wirtgenYard: {
+      built: siteWorkOf(readSiteWorks(yard.siteWorks), "wirtgenYard").built,
+      level: siteWorkOf(readSiteWorks(yard.siteWorks), "wirtgenYard").level,
+    },
+    voegleYard: {
+      built: siteWorkOf(readSiteWorks(yard.siteWorks), "voegleYard").built,
+      level: siteWorkOf(readSiteWorks(yard.siteWorks), "voegleYard").level,
+    },
+    gehlYard: {
+      built: siteWorkOf(readSiteWorks(yard.siteWorks), "gehlYard").built,
+      level: siteWorkOf(readSiteWorks(yard.siteWorks), "gehlYard").level,
+    },
+    kleemannYard: {
+      built: siteWorkOf(readSiteWorks(yard.siteWorks), "kleemannYard").built,
+      level: siteWorkOf(readSiteWorks(yard.siteWorks), "kleemannYard").level,
+    },
   };
 }
 
@@ -749,6 +895,19 @@ function migrateWarehouses(yard: Yard): Record<string, unknown> | null {
   data.steelWarehouseLevel = Math.max(1, yard.warehouseLevel);
   data.unlockedRegions = [...new Set([...yard.unlockedRegions, "gravelYard", "steelYard"])];
   return data;
+}
+
+/** 기존 기지는 주차장을 두고, 이미 보유한 중장비 수만큼 칸이 나오게 레벨을 맞춘다. */
+async function migrateParking(yard: Yard): Promise<Record<string, unknown> | null> {
+  const machines = await loadMachines(yard.id);
+  const owned = Math.max(1, machines.length);
+  const current = Math.max(1, yard.parkingLevel ?? 1);
+  const nextLevel = Math.min(10, Math.max(current, owned));
+  if (yard.parkingBuilt && current >= nextLevel) return null;
+  return {
+    parkingBuilt: true,
+    parkingLevel: nextLevel,
+  };
 }
 
 /** 단일 자재 세이브는 흙으로 옮기고, 이미 연 구역이 있으면 다음 재료를 조금 준다. */
@@ -810,15 +969,7 @@ async function settleIdle(
   const power = withStages(powerInput(yard, yanmar, gear), stages);
   const gravelPower = withStages(powerInput(yard, gravelMachine, gear), stages);
   const steelPower = withStages(powerInput(yard, steelMachine, gear), stages);
-  const caps = materialWarehouseCaps({
-    warehouseLevel: yard.warehouseLevel,
-    warehouseBuilt: yard.warehouseBuilt,
-    gravelWarehouseLevel: yard.gravelWarehouseLevel,
-    gravelWarehouseBuilt: yard.gravelWarehouseBuilt,
-    steelWarehouseLevel: yard.steelWarehouseLevel,
-    steelWarehouseBuilt: yard.steelWarehouseBuilt,
-    gearStorage: gear.storage,
-  });
+  const caps = materialWarehouseCaps(warehouseCapInput(yard, gear.storage));
   const pileCap = collectorCap(power);
   const workshopOpen = yard.unlockedRegions.includes("workshop");
   const hangarOpen = yard.unlockedRegions.includes("hangar");
@@ -939,6 +1090,9 @@ export async function ensureYard(userId: string) {
       diamondPlantBuilt: false,
       exchangeBuilt: false,
       cafeBuilt: false,
+      parkingBuilt: true,
+      parkingLevel: 1,
+      siteWorks: { yanmarYard: { built: true, level: 1, upgradeAt: null } },
       layoutMigrated: true,
       resourcesMigrated: true,
       warehousesMigrated: true,
@@ -958,13 +1112,13 @@ async function ensureMachines(yard: Yard) {
   const have = new Set(existing.map((machine) => machine.brandId));
   const seed = yard.partsMigrated ? 1 : Math.max(1, yard.excavatorLevel);
   const missionIds = missionBrandIds(yard);
+  const slots = parkingSlots(yard.parkingLevel);
+  let ownedCount = have.size;
   for (const brand of BRAND_LINEUP) {
-    if (
-      !machineUnlocked(brand.id, yard.hangarBuilt, yard.hangarLevel, missionIds) ||
-      have.has(brand.id)
-    ) {
-      continue;
-    }
+    if (have.has(brand.id)) continue;
+    if (!machineUnlocked(brand.id, yard.hangarBuilt, yard.hangarLevel, missionIds)) continue;
+    // 기존 보유 장비는 유지하고, 새 해금만 빈 주차 칸을 요구한다.
+    if (brand.id !== "yanmar" && ownedCount >= slots) continue;
     const level = brand.id === "yanmar" ? seed : 1;
     await prisma.machine.create({
       data: {
@@ -976,6 +1130,8 @@ async function ensureMachines(yard: Yard) {
         drive: level,
       },
     });
+    have.add(brand.id);
+    ownedCount += 1;
   }
   if (!yard.partsMigrated) {
     const yanmar = (await loadMachines(yard.id)).find((machine) => machine.brandId === "yanmar");
@@ -1011,6 +1167,13 @@ export async function settleYard(yardId: string) {
   if (resourceFix) Object.assign(data, resourceFix);
   const warehouseFix = migrateWarehouses({ ...yard, ...data } as Yard);
   if (warehouseFix) Object.assign(data, warehouseFix);
+  const parkingFix = await migrateParking({ ...yard, ...data } as Yard);
+  if (parkingFix) Object.assign(data, parkingFix);
+  const ownedNow = (await loadMachines(yard.id)).map((machine) => machine.brandId);
+  const siteFix = migrateSiteWorks(({ ...yard, ...data } as Yard).siteWorks, ownedNow.length ? ownedNow : ["yanmar"]);
+  if (siteFix) {
+    data.siteWorks = writeSiteWorks(siteFix);
+  }
 
   const working = { ...yard, ...data } as Yard;
   const skewFix = unskew(working.lastIdleAt, now);
@@ -1028,6 +1191,15 @@ export async function settleYard(yardId: string) {
 
   const afterBuild = { ...working, ...data } as Yard;
   let machines = await ensureMachines(afterBuild);
+  const siteAfterMachines = migrateSiteWorks(
+    ((data.siteWorks as Yard["siteWorks"] | undefined) ?? afterBuild.siteWorks),
+    machines.map((machine) => machine.brandId),
+  );
+  if (siteAfterMachines) {
+    data.siteWorks = writeSiteWorks(siteAfterMachines);
+    afterBuild.siteWorks = data.siteWorks as Yard["siteWorks"];
+  }
+  let machineUpgradesFinished = 0;
   for (const machine of machines) {
     if (!machine.upgradeAt || machine.upgradeAt.getTime() > now.getTime() || !machine.upgradePart) continue;
     if (!isPartId(machine.upgradePart)) continue;
@@ -1040,10 +1212,14 @@ export async function settleYard(yardId: string) {
         upgradeAt: null,
       },
     });
+    machineUpgradesFinished += 1;
     if (machine.brandId === "yanmar") {
       const parts = partsOf({ ...machine, [machine.upgradePart]: nextLevel }, afterBuild.excavatorLevel);
       data.excavatorLevel = averageParts(parts);
     }
+  }
+  if (machineUpgradesFinished > 0) {
+    await bumpMissionProgress(yardId, { machineUpgrade: machineUpgradesFinished });
   }
   machines = await loadMachines(yardId);
   const gearItems = await loadGear(yardId);
@@ -1117,14 +1293,7 @@ export async function settleYard(yardId: string) {
       truckRewardGold: truckReady.truckRewardGold,
       truckRewardDiamonds: truckReady.truckRewardDiamonds,
       truckReturnAt: unskewTruckReturnAt(truckReady.truckReturnAt, now),
-      caps: materialWarehouseCaps({
-        warehouseLevel: truckReady.warehouseLevel,
-        warehouseBuilt: truckReady.warehouseBuilt,
-        gravelWarehouseLevel: truckReady.gravelWarehouseLevel,
-        gravelWarehouseBuilt: truckReady.gravelWarehouseBuilt,
-        steelWarehouseLevel: truckReady.steelWarehouseLevel,
-        steelWarehouseBuilt: truckReady.steelWarehouseBuilt,
-      }),
+      caps: materialWarehouseCaps(warehouseCapInput(truckReady)),
     },
     now,
   );
@@ -1139,11 +1308,14 @@ export async function settleYard(yardId: string) {
     data.truckReturnAt = correctedReturn;
   }
 
-  if (Object.keys(data).length === 0) return yard;
-  return prisma.yard.update({
+  if (Object.keys(data).length === 0) {
+    return syncMissionBoard(yard);
+  }
+  const updated = await prisma.yard.update({
     where: { id: yardId },
     data: data as Parameters<typeof prisma.yard.update>[0]["data"],
   });
+  return syncMissionBoard(updated);
 }
 
 function unlockedList(yard: Yard): RegionId[] {
@@ -1161,8 +1333,11 @@ function unlockedList(yard: Yard): RegionId[] {
 export async function getYardState(userId: string) {
   let yard = await ensureYard(userId);
   let machines = await ensureMachines(yard);
+  yard = await syncMissionCatalog(yard);
   yard = await syncHangarMissionProgress(yard, machines);
+  yard = await syncMissionCatalog(yard);
   machines = await ensureMachines(yard);
+  yard = await syncMissionBoard(yard);
   const yanmar = yanmarOf(machines);
   const gearItems = await loadGear(yard.id);
   const bests = await prisma.jobBest.findMany({ where: { yardId: yard.id } });
@@ -1175,15 +1350,7 @@ export async function getYardState(userId: string) {
   const powerIn = powerInput(yard, yanmar, gearBonus);
   const gravelPowerIn = powerInput(yard, machineForBrand(machines, "wirtgen"), gearBonus);
   const power = jobPower(powerIn);
-  const caps = materialWarehouseCaps({
-    warehouseLevel: yard.warehouseLevel,
-    warehouseBuilt: yard.warehouseBuilt,
-    gravelWarehouseLevel: yard.gravelWarehouseLevel,
-    gravelWarehouseBuilt: yard.gravelWarehouseBuilt,
-    steelWarehouseLevel: yard.steelWarehouseLevel,
-    steelWarehouseBuilt: yard.steelWarehouseBuilt,
-    gearStorage: gearBonus.storage,
-  });
+  const caps = materialWarehouseCaps(warehouseCapInput(yard, gearBonus.storage));
   const cap = caps.dirt;
   const missionIds = missionBrandIds(yard);
   const ownedBrandIds = new Set(machines.map((machine) => machine.brandId));
@@ -1224,9 +1391,12 @@ export async function getYardState(userId: string) {
     resolvedClearedStage(clearedStageByJob.get(id) ?? 0, (bestByJob.get(id) ?? 0) > 0);
   const jobs = JOB_IDS.map((id) => {
     const job = JOBS[id];
-    const regionOpen = jobUnlockedInRegion(id, unlockedList(yard));
-    const open = jobChainOpen(id, regionOpen, clearedOf);
-    const previous = previousUnlockJob(id);
+    const unlockState = {
+      ownedBrandIds: ownedIds,
+      officeLevel: yard.officeLevel,
+      clearedStageOf: clearedOf,
+    };
+    const open = jobUnlockOpen(id, unlockState);
     const dispatch = jobDispatch(id, ownedIds);
     const machine = machineForBrand(machines, dispatch.dispatchedBrandId);
     const jobStats = jobPower(powerInput(yard, machine, gearBonus));
@@ -1261,13 +1431,11 @@ export async function getYardState(userId: string) {
       stageMax: JOB_STAGE_MAX,
       stageCap,
       nextStage: nextJobStage(clearedStage, stageCap),
-      lockLabel: open
-        ? ""
-        : !regionOpen
-          ? `${REGION_META[job.region].name}을 열면 출동할 수 있습니다`
-          : previous
-            ? `${JOBS[previous].name} ${JOB_UNLOCK_STAGE}스테이지를 클리어하면 열립니다`
-            : `${REGION_META[job.region].name}을 열면 출동할 수 있습니다`,
+      lockLabel: jobLockLabel(id, unlockState),
+      goldMin: id === "gold-vein" ? 0 : 0,
+      goldMax: id === "gold-vein" ? 1 : 0,
+      diamondMin: 0,
+      diamondMax: id === "diamond-cut" ? 1 : 0,
     };
   });
 
@@ -1291,6 +1459,7 @@ export async function getYardState(userId: string) {
       diamondPlantLevel: yard.diamondPlantLevel,
       exchangeLevel: yard.exchangeLevel,
       cafeLevel: yard.cafeLevel,
+      parkingLevel: yard.parkingLevel,
       excavatorLevel: yard.excavatorLevel,
       officeBuilt: yard.officeBuilt,
       hangarBuilt: yard.hangarBuilt,
@@ -1302,6 +1471,8 @@ export async function getYardState(userId: string) {
       diamondPlantBuilt: yard.diamondPlantBuilt,
       exchangeBuilt: yard.exchangeBuilt,
       cafeBuilt: yard.cafeBuilt,
+      parkingBuilt: yard.parkingBuilt,
+      siteWorks: readSiteWorks(yard.siteWorks),
       unlockedRegions,
       upgrades: {
         office: yard.officeUpgradeAt?.toISOString() ?? null,
@@ -1314,7 +1485,22 @@ export async function getYardState(userId: string) {
         diamondPlant: yard.diamondPlantUpgradeAt?.toISOString() ?? null,
         exchange: yard.exchangeUpgradeAt?.toISOString() ?? null,
         cafe: yard.cafeUpgradeAt?.toISOString() ?? null,
+        parking: yard.parkingUpgradeAt?.toISOString() ?? null,
         excavator: yard.excavatorUpgradeAt?.toISOString() ?? null,
+        dirtWarehouse2: siteWorkOf(readSiteWorks(yard.siteWorks), "dirtWarehouse2").upgradeAt,
+        dirtWarehouse3: siteWorkOf(readSiteWorks(yard.siteWorks), "dirtWarehouse3").upgradeAt,
+        gravelWarehouse2: siteWorkOf(readSiteWorks(yard.siteWorks), "gravelWarehouse2").upgradeAt,
+        gravelWarehouse3: siteWorkOf(readSiteWorks(yard.siteWorks), "gravelWarehouse3").upgradeAt,
+        steelWarehouse2: siteWorkOf(readSiteWorks(yard.siteWorks), "steelWarehouse2").upgradeAt,
+        steelWarehouse3: siteWorkOf(readSiteWorks(yard.siteWorks), "steelWarehouse3").upgradeAt,
+        yanmarYard: siteWorkOf(readSiteWorks(yard.siteWorks), "yanmarYard").upgradeAt,
+        hammYard: siteWorkOf(readSiteWorks(yard.siteWorks), "hammYard").upgradeAt,
+        manitouYard: siteWorkOf(readSiteWorks(yard.siteWorks), "manitouYard").upgradeAt,
+        johndeereYard: siteWorkOf(readSiteWorks(yard.siteWorks), "johndeereYard").upgradeAt,
+        wirtgenYard: siteWorkOf(readSiteWorks(yard.siteWorks), "wirtgenYard").upgradeAt,
+        voegleYard: siteWorkOf(readSiteWorks(yard.siteWorks), "voegleYard").upgradeAt,
+        gehlYard: siteWorkOf(readSiteWorks(yard.siteWorks), "gehlYard").upgradeAt,
+        kleemannYard: siteWorkOf(readSiteWorks(yard.siteWorks), "kleemannYard").upgradeAt,
       },
     },
     idle: {
@@ -1383,9 +1569,10 @@ export async function getYardState(userId: string) {
     },
     cafeGift: cafeGiftStatus(yard, now),
     buildings: BUILDING_IDS.map((id) => {
-      const built = yard[builtField[id]];
-      const level = yard[levelField[id]];
-      const constructing = Boolean(yard[upgradeField[id]]) && !built;
+      const built = buildingBuiltNow(yard, id);
+      const level = buildingLevelNow(yard, id);
+      const until = buildingUpgradeNow(yard, id);
+      const constructing = Boolean(until) && !built;
       const need = gatedCost(built ? upgradeCost(id, level) : buildCost(id), yard);
       const levels = buildingLevelSnapshot(yard);
       const officeLevel = levels.office.built ? levels.office.level : 0;
@@ -1407,13 +1594,17 @@ export async function getYardState(userId: string) {
         reqsMet,
         canUpgrade: built ? canUpgradeBuilding(id, level, levels) : false,
         durationMs: built ? upgradeDurationMs(id, level) : buildDurationMs(id),
-        upgradingUntil: yard[upgradeField[id]]?.toISOString() ?? null,
-        rushDiamonds: yard[upgradeField[id]]
-          ? rushDiamondCost(yard[upgradeField[id]]!.getTime() - now.getTime())
-          : 0,
-        canRush: Boolean(yard[upgradeField[id]]) && yard.diamonds >= rushDiamondCost((yard[upgradeField[id]]?.getTime() ?? now.getTime()) - now.getTime()),
+        upgradingUntil: until?.toISOString() ?? null,
+        rushDiamonds: until ? rushDiamondCost(until.getTime() - now.getTime()) : 0,
+        canRush: Boolean(until) && yard.diamonds >= rushDiamondCost((until?.getTime() ?? now.getTime()) - now.getTime()),
         preview:
-          built && id !== "exchange" && id !== "goldPlant" && id !== "diamondPlant" && id !== "cafe"
+          built &&
+          id !== "exchange" &&
+          id !== "goldPlant" &&
+          id !== "diamondPlant" &&
+          id !== "cafe" &&
+          id !== "parking" &&
+          !isWorkplaceId(id)
             ? upgradePreview(
                 withStages(id === "workshop" ? gravelPowerIn : powerIn, idle.stages),
                 id,
@@ -1539,8 +1730,53 @@ export async function getYardState(userId: string) {
       bestMs: bestByJob.get("load-dirt") ?? null,
     },
     jobs,
+    parking: {
+      level: yard.parkingLevel,
+      slots: parkingSlots(yard.parkingLevel),
+      used: machines.length,
+      lineup: BRAND_LINEUP.map((brand) => {
+        const owned = ownedBrandIds.has(brand.id);
+        const hangarOk = hangarAllowsBrand(brand.id, yard.hangarBuilt, yard.hangarLevel);
+        const missionOk = brand.id === "yanmar" || missionIds.includes(brand.id);
+        const slotOk = owned || machines.length < parkingSlots(yard.parkingLevel);
+        return {
+          id: brand.id,
+          brandKo: brand.brandKo,
+          category: brand.category,
+          owned,
+          hangarOk,
+          missionOk,
+          slotOk,
+          canUnlock: !owned && hangarOk && missionOk && slotOk,
+          lockLabel: owned
+            ? ""
+            : !hangarOk
+              ? hangarNeedLabel(brand.id) || "격납고 필요"
+              : !missionOk
+                ? "미션 필요"
+                : !slotOk
+                  ? "주차 칸 부족"
+                  : "",
+        };
+      }),
+    },
     unlockedBrands: brands,
-    missions: buildMissionRows(yard, machines, gearItems, bestByJob, defenseWaves, levelByJob),
+    missions: buildMissionRows(
+      yard,
+      machines,
+      gearItems,
+      bestByJob,
+      defenseWaves,
+      levelByJob,
+      clearedStageByJob,
+    ),
+    dailyMissions: buildPeriodMissionRows(DAILY_MISSIONS, parseMissionBoard(yard.missionBoard).daily),
+    weeklyMissions: buildPeriodMissionRows(WEEKLY_MISSIONS, parseMissionBoard(yard.missionBoard).weekly),
+    missionReset: {
+      timezone: MISSION_TIMEZONE,
+      dailyKey: parseMissionBoard(yard.missionBoard).dailyKey,
+      weeklyKey: parseMissionBoard(yard.missionBoard).weeklyKey,
+    },
     repeatGoals: repeatGoalsOpen(yard.completedMissions ?? [], MISSIONS.length)
       ? buildRepeatGoals({
           collectCount: yard.collectCount,
@@ -1668,19 +1904,19 @@ export type YardState = Awaited<ReturnType<typeof getYardState>>;
 
 export async function startUpgrade(userId: string, buildingId: BuildingId) {
   const yard = await ensureYard(userId);
-  if (!yard[builtField[buildingId]]) {
+  if (!buildingBuiltNow(yard, buildingId)) {
     throw new Error("먼저 빈 기초에 건물을 올려 주세요.");
   }
   if (buildingId === "exchange") {
     throw new Error("교환소는 업그레이드하지 않습니다.");
   }
-  if (yard[upgradeField[buildingId]]) {
+  if (buildingUpgradeNow(yard, buildingId)) {
     throw new Error("이미 업그레이드 중입니다.");
   }
   if (workBusy(yard)) {
     throw new Error("진행 중인 건설을 완료한 뒤 시작할 수 있습니다.");
   }
-  const level = yard[levelField[buildingId]];
+  const level = buildingLevelNow(yard, buildingId);
   const unmet = formatUnmetUpgradeReqs(buildingId, level, buildingLevelSnapshot(yard));
   if (unmet) {
     throw new Error(unmet);
@@ -1692,7 +1928,9 @@ export async function startUpgrade(userId: string, buildingId: BuildingId) {
     where: { id: yard.id },
     data: {
       ...spend(yard, need),
-      [upgradeField[buildingId]]: ends,
+      ...(isSiteBuildingId(buildingId)
+        ? { siteWorks: patchSiteWork(yard, buildingId, { upgradeAt: ends.toISOString() }) }
+        : { [upgradeField[buildingId]]: ends }),
     },
   });
   return getYardState(userId);
@@ -1700,10 +1938,10 @@ export async function startUpgrade(userId: string, buildingId: BuildingId) {
 
 export async function startBuild(userId: string, buildingId: BuildingId) {
   const yard = await ensureYard(userId);
-  if (yard[builtField[buildingId]]) {
+  if (buildingBuiltNow(yard, buildingId)) {
     throw new Error("이미 올라간 건물입니다.");
   }
-  if (yard[upgradeField[buildingId]]) {
+  if (buildingUpgradeNow(yard, buildingId)) {
     throw new Error("이미 건설 중입니다.");
   }
   if (workBusy(yard)) {
@@ -1713,9 +1951,27 @@ export async function startBuild(userId: string, buildingId: BuildingId) {
   const lotOpen =
     buildingId === "cafe"
       ? regionIsOpen(yard.unlockedRegions, "diamondYard") || regionIsOpen(yard.unlockedRegions, "outer")
-      : yard.unlockedRegions.includes(lotRegion);
+      : regionIsOpen(yard.unlockedRegions, lotRegion);
   if (!lotOpen) {
     throw new Error(`${REGION_META[lotRegion].name}을 먼저 개방하세요.`);
+  }
+  if (
+    buildingId === "dirtWarehouse2" ||
+    buildingId === "dirtWarehouse3" ||
+    buildingId === "gravelWarehouse2" ||
+    buildingId === "gravelWarehouse3" ||
+    buildingId === "steelWarehouse2" ||
+    buildingId === "steelWarehouse3"
+  ) {
+    if (!extraWarehouseOpen(buildingId, yard)) {
+      throw new Error("아직 이 창고를 지을 수 없습니다.");
+    }
+  }
+  if (isWorkplaceId(buildingId)) {
+    const owned = (await loadMachines(yard.id)).map((machine) => machine.brandId);
+    if (!workplaceOpen(buildingId, owned, yard.unlockedRegions)) {
+      throw new Error("해당 중장비를 먼저 들이세요.");
+    }
   }
   if (buildingId === "office" && yard.officeBuilt) {
     throw new Error("사무소는 이미 있습니다.");
@@ -1739,7 +1995,9 @@ export async function startBuild(userId: string, buildingId: BuildingId) {
     where: { id: yard.id },
     data: {
       ...spend(yard, need),
-      [upgradeField[buildingId]]: ends,
+      ...(isSiteBuildingId(buildingId)
+        ? { siteWorks: patchSiteWork(yard, buildingId, { upgradeAt: ends.toISOString() }) }
+        : { [upgradeField[buildingId]]: ends }),
     },
   });
   return getYardState(userId);
@@ -1749,10 +2007,7 @@ export async function startPartUpgrade(userId: string, brandId: string, part: st
   if (!isPartId(part)) throw new Error("알 수 없는 부품입니다.");
   const yard = await ensureYard(userId);
   const ownedMachines = await loadMachines(yard.id);
-  if (
-    !ownedMachines.some((machine) => machine.brandId === brandId) &&
-    !machineUnlocked(brandId, yard.hangarBuilt, yard.hangarLevel, missionBrandIds(yard))
-  ) {
+  if (!ownedMachines.some((machine) => machine.brandId === brandId)) {
     throw new Error("아직 해금되지 않은 장비입니다.");
   }
   if (await equipmentBusy(yard)) {
@@ -1792,7 +2047,7 @@ export async function rushConstruction(userId: string, buildingIdRaw: string) {
   }
   const buildingId = buildingIdRaw as BuildingId;
   const yard = await ensureYard(userId);
-  const ends = yard[upgradeField[buildingId]];
+  const ends = buildingUpgradeNow(yard, buildingId);
   if (!ends) throw new Error("진행 중인 건설이 없습니다.");
   const remain = ends.getTime() - Date.now();
   if (remain <= 0) return getYardState(userId);
@@ -1804,7 +2059,9 @@ export async function rushConstruction(userId: string, buildingIdRaw: string) {
     where: { id: yard.id },
     data: {
       diamonds: yard.diamonds - need,
-      [upgradeField[buildingId]]: new Date(Date.now() - 1000),
+      ...(isSiteBuildingId(buildingId)
+        ? { siteWorks: patchSiteWork(yard, buildingId, { upgradeAt: new Date(Date.now() - 1000).toISOString() }) }
+        : { [upgradeField[buildingId]]: new Date(Date.now() - 1000) }),
     },
   });
   return getYardState(userId);
@@ -1816,13 +2073,26 @@ export async function completeConstruction(userId: string, buildingIdRaw: string
   }
   const id = buildingIdRaw as BuildingId;
   const yard = await ensureYard(userId);
-  const ends = yard[upgradeField[id]];
+  const ends = buildingUpgradeNow(yard, id);
   if (!ends) return getYardState(userId);
   if (ends.getTime() > Date.now()) {
     throw new Error("아직 건설 중입니다.");
   }
-  const built = yard[builtField[id]];
-  const level = yard[levelField[id]];
+  const built = buildingBuiltNow(yard, id);
+  const level = buildingLevelNow(yard, id);
+  if (isSiteBuildingId(id)) {
+    await prisma.yard.update({
+      where: { id: yard.id },
+      data: {
+        siteWorks: patchSiteWork(yard, id, {
+          built: true,
+          level: built ? level + 1 : 1,
+          upgradeAt: null,
+        }),
+      },
+    });
+    return getYardState(userId);
+  }
   const result = await prisma.yard.updateMany({
     where: {
       id: yard.id,
@@ -1919,6 +2189,7 @@ export async function collectYard(userId: string, kind: CollectKind = "dirt") {
               collectCount: { increment: 1 },
             },
     });
+    if (kind === "gold") await bumpMissionProgress(yard.id, { gold: bank });
     return {
       collected: bank,
       rewards: cost(),
@@ -2021,6 +2292,7 @@ export async function collectYard(userId: string, kind: CollectKind = "dirt") {
       collectCount: { increment: 1 },
     },
   });
+  await bumpMissionProgress(yard.id, { resources: take });
   const rewards =
     source.material === "gravel"
       ? cost(0, take, 0)
@@ -2079,7 +2351,15 @@ export async function claimCafeGift(userId: string) {
     throw new Error("다음 선물상자는 1시간 뒤에 받을 수 있습니다.");
   }
 
-  const drop = rollCafeGift(yard.cafeLevel, cafeRandom);
+  const unlocked = unlockedList(yard);
+  const drop = rollCafeGift(yard.cafeLevel, cafeRandom, {
+    caps: idle.caps,
+    unlocked: {
+      dirt: true,
+      gravel: unlocked.includes("workshop"),
+      steel: unlocked.includes("hangar"),
+    },
+  });
   const cutoff = new Date(now.getTime() - CAFE_GIFT_COOLDOWN_MS);
 
   const granted = await prisma.$transaction(async (tx) => {
@@ -2140,6 +2420,11 @@ export async function claimCafeGift(userId: string) {
     });
   });
 
+  await bumpMissionProgress(yard.id, {
+    resources: granted.dirt + granted.gravel + granted.steel,
+    gold: granted.gold,
+  });
+
   return {
     reward: granted,
     empty: !cafeGiftHasLoot(granted),
@@ -2169,6 +2454,7 @@ export async function actTruck(userId: string, action: string) {
         ...nextTruckOrderPatch(truckRollYard(yard)),
       },
     });
+    await bumpMissionProgress(yard.id, { gold });
     return getYardState(userId);
   }
 
@@ -2216,14 +2502,7 @@ function truckRollYard(yard: Yard) {
     officeLevel: yard.officeLevel,
     unlockedRegions: yard.unlockedRegions,
     truckRefreshCount: yard.truckRefreshCount,
-    caps: materialWarehouseCaps({
-      warehouseLevel: yard.warehouseLevel,
-      warehouseBuilt: yard.warehouseBuilt,
-      gravelWarehouseLevel: yard.gravelWarehouseLevel,
-      gravelWarehouseBuilt: yard.gravelWarehouseBuilt,
-      steelWarehouseLevel: yard.steelWarehouseLevel,
-      steelWarehouseBuilt: yard.steelWarehouseBuilt,
-    }),
+    caps: materialWarehouseCaps(warehouseCapInput(yard)),
   };
 }
 
@@ -2237,16 +2516,14 @@ export async function startJob(userId: string, jobId: string, stage = 1) {
   const bestByJob = new Map(bests.map((row) => [row.jobId, row.bestMs]));
   const clearedOf = (id: JobId) =>
     resolvedClearedStage(clearedStageByJob.get(id) ?? 0, (bestByJob.get(id) ?? 0) > 0);
-  const regionOpen = jobUnlockedInRegion(jobId as JobId, unlockedList(yard));
-  if (!jobChainOpen(jobId as JobId, regionOpen, clearedOf)) {
-    const previous = previousUnlockJob(jobId as JobId);
-    throw new Error(
-      !regionOpen
-        ? `${REGION_META[job.region].name}을 먼저 여세요.`
-        : previous
-          ? `${JOBS[previous].name} ${JOB_UNLOCK_STAGE}스테이지를 먼저 클리어하세요.`
-          : "아직 열리지 않은 현장입니다.",
-    );
+  const machinesForUnlock = await ensureMachines(yard);
+  const unlockState = {
+    ownedBrandIds: machinesForUnlock.map((item) => item.brandId),
+    officeLevel: yard.officeLevel,
+    clearedStageOf: clearedOf,
+  };
+  if (!jobUnlockOpen(jobId as JobId, unlockState)) {
+    throw new Error(jobLockLabel(jobId as JobId, unlockState) || "아직 열리지 않은 현장입니다.");
   }
   const progress = progressRows.find((row) => row.jobId === jobId) ?? null;
   const best = bests.find((row) => row.jobId === jobId) ?? null;
@@ -2254,14 +2531,14 @@ export async function startJob(userId: string, jobId: string, stage = 1) {
   const playStage = jobStageOf(stage);
   const stageCap = jobStageCap(yard.officeLevel);
   if (playStage > stageCap) {
-    throw new Error(`사무소 Lv.${playStage}이 필요합니다.`);
+    throw new Error(`사무소 Lv.${jobOfficeNeed(playStage)}이 필요합니다.`);
   }
   if (!jobStageUnlocked(playStage, clearedStage, stageCap)) {
     throw new Error("이전 스테이지를 먼저 클리어하세요.");
   }
   const now = new Date();
   await spendStamina(yard, STAMINA_JOB_COST, now);
-  const machines = await ensureMachines(yard);
+  const machines = machinesForUnlock;
   const gearItems = await loadGear(yard.id);
   const dispatch = jobDispatch(jobId, machines.map((item) => item.brandId));
   const machine = machineForBrand(machines, dispatch.dispatchedBrandId);
@@ -2316,15 +2593,15 @@ export async function finishJob(
         : job.mode === "pave"
           ? 40
           : job.mode === "scoop"
-            ? 5
+            ? 6
             : job.mode === "haul"
-              ? 20
+              ? 28
               : job.mode === "compact"
-                ? 20
+                ? 24
                 : job.mode === "crush"
-                  ? 24
+                  ? 26
                   : job.mode === "mill"
-                    ? 12
+                    ? 10
                     : 40;
   const safeLoads = Math.max(0, Math.min(loadCap, Math.floor(loads)));
   const rawMs = Math.max(0, Math.floor(clearedMs));
@@ -2341,7 +2618,9 @@ export async function finishJob(
   const safeGoods = Math.max(0, Math.floor(goods));
   const tooFast = rawMs < job.minClearMs;
   const finishedRound =
-    job.mode === "scoop" ? safeLoads >= 1 || rawMs >= 29000 : rawMs >= job.minClearMs;
+    job.mode === "scoop"
+      ? safeLoads >= 1 || rawMs >= scoopStageSpec(stage).limitMs - 1000
+      : rawMs >= job.minClearMs;
   const stageClear =
     finishedRound &&
     !tooFast &&
@@ -2370,29 +2649,39 @@ export async function finishJob(
   const xpGained = xpBase + xpBonus;
   const nextProgress = applyJobXp(jobLevel, jobXp, xpGained);
   const timeBonus = Math.max(0, 8 - Math.floor(safeMs / 10000));
+  const payoutMul = job.payout === "materials" ? JOB_MATERIAL_PAYOUT_MUL : 0;
   const reward =
-    job.mode === "scoop"
-      ? Math.round(
-          (power.rewardBase * power.loadSize + timeBonus) *
-            jobLevelRewardMul(jobLevel) *
-            scoopDirtFactor(scoopKg),
-        )
-      : success
+    job.payout !== "materials"
+      ? 0
+      : job.mode === "scoop"
         ? Math.round(
-            (power.rewardBase * power.loadSize + timeBonus + skillBonus) * jobLevelRewardMul(jobLevel),
+            (power.rewardBase * power.loadSize + timeBonus) *
+              jobLevelRewardMul(jobLevel) *
+              scoopDirtFactor(scoopKg) *
+              payoutMul,
           )
-        : Math.max(4, Math.floor((power.rewardBase * power.loadSize) / 3));
+        : success
+          ? Math.round(
+              (power.rewardBase * power.loadSize + timeBonus + skillBonus) *
+                jobLevelRewardMul(jobLevel) *
+                payoutMul,
+            )
+          : Math.max(1, Math.floor((power.rewardBase * power.loadSize * payoutMul) / 3));
+  const prevClearedNow = resolvedClearedStage(
+    progress?.clearedStage ?? 0,
+    Boolean(
+      (
+        await prisma.jobBest.findUnique({
+          where: { yardId_jobId: { yardId: yard.id, jobId: run.jobId } },
+        })
+      )?.bestMs,
+    ),
+  );
+  const firstClear = stageClear && stage > prevClearedNow;
+  const premium = jobPremiumPayout(run.jobId as JobId, success, stage, firstClear);
   const wanted = jobRewardAmounts(run.jobId, reward);
   const gearBonus = bonusFromCollection(await loadGear(yard.id));
-  const caps = materialWarehouseCaps({
-    warehouseLevel: yard.warehouseLevel,
-    warehouseBuilt: yard.warehouseBuilt,
-    gravelWarehouseLevel: yard.gravelWarehouseLevel,
-    gravelWarehouseBuilt: yard.gravelWarehouseBuilt,
-    steelWarehouseLevel: yard.steelWarehouseLevel,
-    steelWarehouseBuilt: yard.steelWarehouseBuilt,
-    gearStorage: gearBonus.storage,
-  });
+  const caps = materialWarehouseCaps(warehouseCapInput(yard, gearBonus.storage));
   const dirt = addCapped(yard.materials, wanted.dirt, caps.dirt);
   const gravel = addCapped(yard.gravel, wanted.gravel, caps.gravel);
   const steel = addCapped(yard.steel, wanted.steel, caps.steel);
@@ -2428,6 +2717,8 @@ export async function finishJob(
         materials: dirt.next,
         gravel: gravel.next,
         steel: steel.next,
+        gold: premium.gold > 0 ? { increment: premium.gold } : undefined,
+        diamonds: premium.diamonds > 0 ? { increment: premium.diamonds } : undefined,
         jobClearCount: success ? { increment: 1 } : undefined,
       },
     });
@@ -2466,13 +2757,19 @@ export async function finishJob(
     }
   });
 
+  await bumpMissionProgress(yard.id, {
+    resources: added.dirt + added.gravel + added.steel,
+  });
+
   return {
     alreadyFinished: false,
     success,
-    reward: added.dirt + added.gravel + added.steel,
+    reward: added.dirt + added.gravel + added.steel + premium.gold + premium.diamonds,
     rewards: added,
     rewardBonus,
     rewardLabel: formatCost(added),
+    goldGained: premium.gold,
+    diamondGained: premium.diamonds,
     capped:
       yard.materials + wanted.dirt > caps.dirt ||
       yard.gravel + wanted.gravel > caps.gravel ||
@@ -2513,6 +2810,7 @@ async function pullGearBox(yardId: string, boxId: GearBoxId): Promise<GearPull> 
     },
   });
   await addGearCopies(yardId, pull.gearId, 1, pull.grade);
+  await bumpMissionProgress(yardId, { gacha: 1 });
   const after = await prisma.gearStock.findUnique({
     where: {
       yardId_gearId_grade: { yardId, gearId: pull.gearId, grade: pull.grade },
@@ -2603,15 +2901,7 @@ export async function tradeMaterial(
   const field = offer.material === "dirt" ? "materials" : offer.material;
   const held = offer.material === "dirt" ? yard.materials : offer.material === "gravel" ? yard.gravel : yard.steel;
   const cap = materialWarehouseCap(
-    {
-      warehouseLevel: yard.warehouseLevel,
-      warehouseBuilt: yard.warehouseBuilt,
-      gravelWarehouseLevel: yard.gravelWarehouseLevel,
-      gravelWarehouseBuilt: yard.gravelWarehouseBuilt,
-      steelWarehouseLevel: yard.steelWarehouseLevel,
-      steelWarehouseBuilt: yard.steelWarehouseBuilt,
-      gearStorage: bonusFromCollection(await loadGear(yard.id)).storage,
-    },
+    warehouseCapInput(yard, bonusFromCollection(await loadGear(yard.id)).storage),
     offer.material,
   );
 
@@ -2625,6 +2915,7 @@ export async function tradeMaterial(
         gold: yard.gold + goldAmount,
       },
     });
+    await bumpMissionProgress(yard.id, { gold: goldAmount });
     return getYardState(userId);
   }
 
@@ -2711,18 +3002,7 @@ export async function exchangeMaterials(
   if (fromHeld < amount) throw new Error(`${fromOffer.name}이 부족합니다.`);
 
   const gearStorage = bonusFromCollection(await loadGear(yard.id)).storage;
-  const toCap = materialWarehouseCap(
-    {
-      warehouseLevel: yard.warehouseLevel,
-      warehouseBuilt: yard.warehouseBuilt,
-      gravelWarehouseLevel: yard.gravelWarehouseLevel,
-      gravelWarehouseBuilt: yard.gravelWarehouseBuilt,
-      steelWarehouseLevel: yard.steelWarehouseLevel,
-      steelWarehouseBuilt: yard.steelWarehouseBuilt,
-      gearStorage,
-    },
-    toOffer.material,
-  );
+  const toCap = materialWarehouseCap(warehouseCapInput(yard, gearStorage), toOffer.material);
   if (toHeld + receiveAmount > toCap) throw new Error(warehouseFullMessage(toOffer.material));
 
   await prisma.yard.update({
@@ -2763,7 +3043,20 @@ export async function upgradeGear(userId: string, gearId: string, gradeRaw = "no
       },
     }),
   ]);
+  await bumpMissionProgress(yard.id, { gearUpgrade: 1 });
   return getYardState(userId);
+}
+
+function jobStagesOf(
+  bestByJob: Map<string, number>,
+  clearedStageByJob: Map<string, number>,
+) {
+  return Object.fromEntries(
+    JOB_IDS.map((jobId) => [
+      jobId,
+      resolvedClearedStage(clearedStageByJob.get(jobId) ?? 0, (bestByJob.get(jobId) ?? 0) > 0),
+    ]),
+  );
 }
 
 function buildMissionContext(
@@ -2773,6 +3066,7 @@ function buildMissionContext(
   bestByJob: Map<string, number>,
   defenseWaves: number,
   levelByJob: Map<string, number>,
+  clearedStageByJob: Map<string, number>,
 ): MissionEvalContext {
   const partsByBrand: MissionEvalContext["partsByBrand"] = {};
   for (const machine of machines) {
@@ -2790,7 +3084,16 @@ function buildMissionContext(
     steelWarehouseLevel: yard.steelWarehouseLevel,
     workshopBuilt: yard.workshopBuilt,
     workshopLevel: yard.workshopLevel,
-    outerOpen: yard.unlockedRegions.includes("outer"),
+    goldPlantBuilt: yard.goldPlantBuilt,
+    goldPlantLevel: yard.goldPlantLevel,
+    diamondPlantBuilt: yard.diamondPlantBuilt,
+    diamondPlantLevel: yard.diamondPlantLevel,
+    exchangeBuilt: yard.exchangeBuilt,
+    cafeBuilt: yard.cafeBuilt,
+    cafeLevel: yard.cafeLevel,
+    parkingBuilt: yard.parkingBuilt,
+    parkingLevel: yard.parkingLevel,
+    outerOpen: yard.unlockedRegions.includes("outer") || yard.unlockedRegions.includes("diamondYard"),
     defenseWaves,
     ownedBrandIds: machines.map((machine) => machine.brandId),
     partsByBrand,
@@ -2801,6 +3104,7 @@ function buildMissionContext(
     jobLevels: Object.fromEntries(
       JOB_IDS.map((jobId) => [jobId, Math.max(1, levelByJob.get(jobId) ?? 1)]),
     ),
+    jobStages: jobStagesOf(bestByJob, clearedStageByJob),
   };
 }
 
@@ -2811,18 +3115,28 @@ function buildMissionRows(
   bestByJob: Map<string, number>,
   defenseWaves: number,
   levelByJob: Map<string, number>,
+  clearedStageByJob: Map<string, number>,
 ) {
   const completed = new Set(yard.completedMissions ?? []);
-  const ctx = buildMissionContext(yard, machines, gearItems, bestByJob, defenseWaves, levelByJob);
+  const ctx = buildMissionContext(
+    yard,
+    machines,
+    gearItems,
+    bestByJob,
+    defenseWaves,
+    levelByJob,
+    clearedStageByJob,
+  );
   const active = nextMission([...completed]);
-  return MISSIONS.map((mission) => {
+  const rows = MISSIONS.map((mission) => {
     const done = completed.has(mission.id);
     const reqs = mission.requires.map((req) => ({
-      label: requirementLabel(req),
+      label: requirementProgressLabel(req, ctx),
       met: requirementMet(req, ctx),
       jump: requirementJump(req),
     }));
-    const ready = !done && reqs.every((req) => req.met);
+    const locked = !done && active?.id !== mission.id;
+    const ready = !done && !locked && reqs.every((req) => req.met);
     const nextJump: MissionJump | null = ready
       ? null
       : (reqs.find((req) => !req.met)?.jump ?? null);
@@ -2836,9 +3150,11 @@ function buildMissionRows(
       completed: done,
       ready,
       active: active?.id === mission.id,
-      locked: !done && active?.id !== mission.id,
+      locked,
       requirements: reqs,
       nextJump,
+      gold: mission.gold,
+      diamonds: 0,
       unlockBrand: unlockBrand
         ? {
             id: unlockBrand.id,
@@ -2849,9 +3165,19 @@ function buildMissionRows(
         : null,
     };
   });
+  return [...rows.filter((row) => !row.completed), ...rows.filter((row) => row.completed)];
 }
 
-/** 격납고로 이미 들어온 브랜드는 미션도 맞춰 완료 처리 */
+async function syncMissionCatalog(yard: Yard) {
+  const migrated = migrateCompletedMissions(yard.completedMissions ?? []);
+  if (!migrated) return yard;
+  return prisma.yard.update({
+    where: { id: yard.id },
+    data: { completedMissions: migrated },
+  });
+}
+
+/** 이미 보유한 중장비의 해금 미션은 건너뛰어 기존 라인업을 유지한다. */
 async function syncHangarMissionProgress(yard: Yard, machines: Machine[]) {
   const owned = new Set(machines.map((machine) => machine.brandId));
   const completed = new Set(yard.completedMissions ?? []);
@@ -2864,17 +3190,44 @@ async function syncHangarMissionProgress(yard: Yard, machines: Machine[]) {
     }
   }
   if (!changed) return yard;
+  const ordered = MISSIONS.map((mission) => mission.id).filter((id) => completed.has(id));
   return prisma.yard.update({
     where: { id: yard.id },
-    data: { completedMissions: [...completed] },
+    data: { completedMissions: ordered },
   });
 }
 
+async function loadMissionEval(yard: Yard, machines: Machine[]) {
+  const gearItems = await loadGear(yard.id);
+  const bests = await prisma.jobBest.findMany({ where: { yardId: yard.id } });
+  const bestByJob = new Map(bests.map((row) => [row.jobId, row.bestMs]));
+  const progressRows = await prisma.jobProgress.findMany({ where: { yardId: yard.id } });
+  const levelByJob = new Map(progressRows.map((row) => [row.jobId, row.level]));
+  const clearedStageByJob = new Map(progressRows.map((row) => [row.jobId, row.clearedStage]));
+  const defenseRuns = await prisma.defenseRun.findMany({
+    where: { yardId: yard.id, finishedAt: { not: null } },
+    select: { wavesCleared: true },
+  });
+  const defenseWaves = defenseRuns.reduce((best, run) => Math.max(best, run.wavesCleared), 0);
+  return buildMissionContext(
+    yard,
+    machines,
+    gearItems,
+    bestByJob,
+    defenseWaves,
+    levelByJob,
+    clearedStageByJob,
+  );
+}
+
 export async function claimMission(userId: string, missionId: string) {
+  if (isPeriodMissionId(missionId)) return claimPeriodMission(userId, missionId);
   if (!isMissionId(missionId)) throw new Error("알 수 없는 미션입니다.");
   let yard = await ensureYard(userId);
   let machines = await ensureMachines(yard);
+  yard = await syncMissionCatalog(yard);
   yard = await syncHangarMissionProgress(yard, machines);
+  yard = await syncMissionCatalog(yard);
   machines = await ensureMachines(yard);
 
   const completed = yard.completedMissions ?? [];
@@ -2885,29 +3238,92 @@ export async function claimMission(userId: string, missionId: string) {
     throw new Error("아직 진행할 수 없는 미션입니다.");
   }
 
-  const gearItems = await loadGear(yard.id);
-  const bests = await prisma.jobBest.findMany({ where: { yardId: yard.id } });
-  const bestByJob = new Map(bests.map((row) => [row.jobId, row.bestMs]));
-  const progressRows = await prisma.jobProgress.findMany({ where: { yardId: yard.id } });
-  const levelByJob = new Map(progressRows.map((row) => [row.jobId, row.level]));
-  const defenseRuns = await prisma.defenseRun.findMany({
-    where: { yardId: yard.id, finishedAt: { not: null } },
-    select: { wavesCleared: true },
-  });
-  const defenseWaves = defenseRuns.reduce((best, run) => Math.max(best, run.wavesCleared), 0);
-  const ctx = buildMissionContext(yard, machines, gearItems, bestByJob, defenseWaves, levelByJob);
+  const ctx = await loadMissionEval(yard, machines);
   const unmet = active.requires.find((req) => !requirementMet(req, ctx));
   if (unmet) {
     throw new Error(`아직 조건이 부족합니다 · ${requirementLabel(unmet)}`);
   }
+  if (active.unlockBrand && !machines.some((machine) => machine.brandId === active.unlockBrand)) {
+    if (!hangarAllowsBrand(active.unlockBrand, yard.hangarBuilt, yard.hangarLevel)) {
+      throw new Error(hangarNeedLabel(active.unlockBrand) || "격납고 레벨이 부족합니다.");
+    }
+    if (machines.length >= parkingSlots(yard.parkingLevel)) {
+      throw new Error("주차 칸이 부족합니다.");
+    }
+  }
 
   const nextCompleted = [...completed, missionId as MissionId];
-  await prisma.yard.update({
-    where: { id: yard.id },
-    data: { completedMissions: nextCompleted },
+  await withLockedYard(yard.id, async (tx, locked) => {
+    const current = locked.completedMissions ?? [];
+    if (current.includes(missionId)) throw new Error("이미 완료한 미션입니다.");
+    const lockedActive = nextMission(current);
+    if (!lockedActive || lockedActive.id !== missionId) {
+      throw new Error("아직 진행할 수 없는 미션입니다.");
+    }
+    await tx.yard.update({
+      where: { id: locked.id },
+      data: {
+        completedMissions: [...current, missionId],
+        gold: locked.gold + active.gold,
+      },
+    });
   });
   const refreshed = await ensureYard(userId);
   await ensureMachines({ ...refreshed, completedMissions: nextCompleted });
+  return getYardState(userId);
+}
+
+export async function unlockMachine(userId: string, brandId: string) {
+  const brand = BRAND_LINEUP.find((item) => item.id === brandId);
+  if (!brand) throw new Error("알 수 없는 장비입니다.");
+  if (brand.id === "yanmar") throw new Error("얀마는 처음부터 있습니다.");
+  const yard = await ensureYard(userId);
+  const machines = await loadMachines(yard.id);
+  if (machines.some((machine) => machine.brandId === brand.id)) {
+    throw new Error("이미 보유한 장비입니다.");
+  }
+  if (!hangarAllowsBrand(brand.id, yard.hangarBuilt, yard.hangarLevel)) {
+    throw new Error(hangarNeedLabel(brand.id) || "격납고 레벨이 부족합니다.");
+  }
+  if (!missionBrandIds(yard).includes(brand.id)) {
+    throw new Error("해금 미션을 먼저 완료하세요.");
+  }
+  if (machines.length >= parkingSlots(yard.parkingLevel)) {
+    throw new Error("주차 칸이 부족합니다.");
+  }
+  await prisma.machine.create({
+    data: {
+      yardId: yard.id,
+      brandId: brand.id,
+      engine: 1,
+      hydraulics: 1,
+      attachment: 1,
+      drive: 1,
+    },
+  });
+  return getYardState(userId);
+}
+
+export async function claimPeriodMission(userId: string, missionId: string) {
+  const def = periodMissionOf(missionId);
+  if (!def) throw new Error("알 수 없는 미션입니다.");
+  const yard = await ensureYard(userId);
+  await withLockedYard(yard.id, async (tx, locked, board) => {
+    const bucket = def.tab === "daily" ? board.daily : board.weekly;
+    if (bucket.claimed.includes(def.id)) throw new Error("이미 수령한 미션입니다.");
+    if (bucket[def.counter] < def.target) throw new Error("아직 미션을 채우지 못했습니다.");
+    const nextBucket = { ...bucket, claimed: [...bucket.claimed, def.id] };
+    const nextBoard =
+      def.tab === "daily" ? { ...board, daily: nextBucket } : { ...board, weekly: nextBucket };
+    await tx.yard.update({
+      where: { id: locked.id },
+      data: {
+        missionBoard: missionBoardJson(nextBoard),
+        gold: locked.gold + def.gold,
+        diamonds: locked.diamonds + def.diamonds,
+      },
+    });
+  });
   return getYardState(userId);
 }
 
@@ -2921,26 +3337,35 @@ export async function claimRepeatGoal(userId: string, goalIdRaw: string) {
     where: { yardId: yard.id, finishedAt: { not: null } },
     select: { wavesCleared: true },
   });
-  const goals = buildRepeatGoals({
-    collectCount: yard.collectCount,
-    jobClearCount: yard.jobClearCount,
-    defenseWaves: runs.reduce((sum, run) => sum + run.wavesCleared, 0),
-    collectClaimed: yard.repeatCollectClaimed,
-    jobClaimed: yard.repeatJobClaimed,
-    waveClaimed: yard.repeatWaveClaimed,
+  const waveSum = runs.reduce((sum, run) => sum + run.wavesCleared, 0);
+  let boxes = 0;
+  await withLockedYard(yard.id, async (tx, locked) => {
+    if (!repeatGoalsOpen(locked.completedMissions ?? [], MISSIONS.length)) {
+      throw new Error("기지 미션을 모두 마친 뒤에 반복 목표가 열립니다.");
+    }
+    const goals = buildRepeatGoals({
+      collectCount: locked.collectCount,
+      jobClearCount: locked.jobClearCount,
+      defenseWaves: waveSum,
+      collectClaimed: locked.repeatCollectClaimed,
+      jobClaimed: locked.repeatJobClaimed,
+      waveClaimed: locked.repeatWaveClaimed,
+    });
+    const goal = goals.find((item) => item.id === goalIdRaw);
+    if (!goal) throw new Error("반복 목표를 찾을 수 없습니다.");
+    if (!goal.ready) throw new Error("아직 반복 목표를 채우지 못했습니다.");
+    boxes = goal.boxes;
+    const field = claimedField(goal.id);
+    await tx.yard.update({
+      where: { id: locked.id },
+      data: {
+        gold: locked.gold + goal.gold,
+        [field]: (locked[field] ?? 0) + 1,
+      },
+    });
   });
-  const goal = goals.find((item) => item.id === goalIdRaw);
-  if (!goal) throw new Error("반복 목표를 찾을 수 없습니다.");
-  if (!goal.ready) throw new Error("아직 반복 목표를 채우지 못했습니다.");
-  await prisma.yard.update({
-    where: { id: yard.id },
-    data: {
-      gold: yard.gold + goal.gold,
-      [claimedField(goal.id)]: (yard[claimedField(goal.id)] ?? 0) + 1,
-    },
-  });
-  if (goal.boxes > 0) {
-    await addGearBoxes(yard.id, goal.boxes, "standard");
+  if (boxes > 0) {
+    await addGearBoxes(yard.id, boxes, "standard");
   }
   return getYardState(userId);
 }

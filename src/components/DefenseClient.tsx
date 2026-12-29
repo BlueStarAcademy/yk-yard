@@ -16,8 +16,13 @@ import {
   DEFENSE_SHOT_MS,
   callBossRewardLabel,
   FIELD_BUFFS,
+  fieldBuffCurrentText,
+  fieldBuffGradeLabel,
+  formatGradeChance,
+  gradeUpPreview,
   LEVEL_NAMES,
   MATCH_LEVEL_MAX,
+  transcendAbilityOf,
   defenseGradeClass,
   REPLACE_COST,
   STRENGTHEN_MAX,
@@ -45,6 +50,13 @@ import {
   type FieldBuffId,
   defenseFailGuide,
 } from "@/src/lib/defense";
+import {
+  DEFENSE_SESSION_KEY,
+  clearDefenseEntry,
+  preloadDefenseMapImage,
+  readDefenseEntry,
+  writeDefenseEntry,
+} from "@/src/lib/defense-entry";
 
 const SLOT_HINT = "빈 칸은 소환, 배치된 중장비는 강화·판매·교체하세요";
 
@@ -266,6 +278,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
   const [upgradeFx, setUpgradeFx] = useState<{ slot: number; nonce: number } | null>(null);
   const [lobby, setLobby] = useState<DefenseLobby | null>(null);
   const [starting, setStarting] = useState(false);
+  const [mapReady, setMapReady] = useState(false);
   const speedRef = useRef(1);
   const battleRef = useRef<DefenseBattle | null>(null);
   const fieldRef = useRef<HTMLDivElement | null>(null);
@@ -285,6 +298,29 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
       if (upgradeFxTimer.current != null) window.clearTimeout(upgradeFxTimer.current);
     };
   }, []);
+
+  useLayoutEffect(() => {
+    const stash = readDefenseEntry();
+    if (!stash?.loadout) return;
+    const stashDifficulty =
+      stash.loadout.difficulty && isDefenseDifficulty(stash.loadout.difficulty)
+        ? stash.loadout.difficulty
+        : difficulty;
+    if (stashDifficulty !== difficulty) return;
+    sessionId.current = stash.sessionId;
+    if (!battleRef.current) {
+      const next = createDefenseBattle(stash.loadout);
+      workSeen.current.clear();
+      workFx.current = [];
+      battleRef.current = next;
+      setLoadout(stash.loadout);
+      setBattle(snapshot(next));
+      setSelectedBrandId(stash.loadout.machines[0]?.brandId ?? null);
+      setHint(SLOT_HINT);
+    }
+    const src = defenseBackgroundOf(stash.loadout.backgroundId).src;
+    void preloadDefenseMapImage(src).then(() => setMapReady(true));
+  }, [difficulty]);
 
   useEffect(() => {
     if (started.current) return;
@@ -307,7 +343,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
         return;
       }
       const resumeId =
-        typeof window !== "undefined" ? window.sessionStorage.getItem("yk-defense-session") : null;
+        typeof window !== "undefined" ? window.sessionStorage.getItem(DEFENSE_SESSION_KEY) : null;
       if (data.tickets <= 0 && !resumeId) {
         setError("출동 티켓이 부족합니다");
         return;
@@ -317,7 +353,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
   }, [difficulty, router]);
 
   async function startBattle(difficulty: DefenseDifficulty, resumeSessionId?: string | null) {
-    if (startingRef.current || sessionId.current) return;
+    if (startingRef.current) return;
     startingRef.current = true;
     setStarting(true);
     setError("");
@@ -342,16 +378,23 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
       setError(data.error ?? "최후의 현장을 시작할 수 없습니다.");
       return;
     }
+    writeDefenseEntry({ sessionId: data.sessionId, loadout: data.loadout });
+    await preloadDefenseMapImage(defenseBackgroundOf(data.loadout.backgroundId).src);
+    const sameSession = sessionId.current === data.sessionId && battleRef.current;
     sessionId.current = data.sessionId;
-    window.sessionStorage.setItem("yk-defense-session", data.sessionId);
-    const next = createDefenseBattle(data.loadout);
-    workSeen.current.clear();
-    workFx.current = [];
-    battleRef.current = next;
-    setLoadout(data.loadout);
-    setBattle(snapshot(next));
-    setSelectedBrandId(data.loadout.machines[0]?.brandId ?? null);
-    setHint(SLOT_HINT);
+    if (!sameSession) {
+      const next = createDefenseBattle(data.loadout);
+      workSeen.current.clear();
+      workFx.current = [];
+      battleRef.current = next;
+      setLoadout(data.loadout);
+      setBattle(snapshot(next));
+      setSelectedBrandId(data.loadout.machines[0]?.brandId ?? null);
+      setHint(SLOT_HINT);
+    } else {
+      setLoadout(data.loadout);
+    }
+    setMapReady(true);
     setStarting(false);
   }
 
@@ -375,7 +418,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
       }),
     });
     const data = (await res.json()) as FinishResult;
-    window.sessionStorage.removeItem("yk-defense-session");
+    clearDefenseEntry();
     setResult(data);
     if (navigate && data.error) {
       router.replace("/yard");
@@ -508,18 +551,24 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
       return;
     }
     const price = upgradeCost(unit.brandId, unit.level);
+    const preview = gradeUpPreview(current, unit.level);
     if (!commit({ atMs: current.timeMs, type: "upgrade", slot: selectedSlot })) {
       setHint(current.gold < price ? `중장비코인이 부족합니다 · ${price}코인` : "강화할 수 없습니다");
       setBattle(snapshot(current));
       return;
     }
+    const resultUpgrade = battleRef.current?.lastUpgrade;
     const next = battleRef.current?.units.find((item) => item.slot === selectedSlot);
+    const chanceText = formatGradeChance(resultUpgrade?.chance ?? preview?.chance ?? 0);
+    if (resultUpgrade?.success && next) {
+      const ability = next.level >= MATCH_LEVEL_MAX ? ` · ${transcendAbilityOf(next.brandId).name}` : "";
+      setHint(`${next.brandKo} ${LEVEL_NAMES[next.level]} 강화 성공 · 성공률 ${chanceText} · ${price} 중장비코인${ability}`);
+      flashUpgrade(selectedSlot);
+      return;
+    }
     setHint(
-      next
-        ? `${next.brandKo} ${LEVEL_NAMES[next.level]} 강화 · ${price} 중장비코인`
-        : `${unit.brandKo} 강화`,
+      `${unit.brandKo} ${preview?.nextName ?? "다음"} 강화 실패 · 성공률 ${chanceText} · 등급 ${LEVEL_NAMES[unit.level]} 유지 · ${price} 중장비코인 소모`,
     );
-    flashUpgrade(selectedSlot);
   }
 
   function flashUpgrade(slot: number) {
@@ -568,7 +617,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
       return;
     }
     const next = battleRef.current?.buffs[buffId] ?? level + 1;
-    setHint(`${buff?.name ?? "버프"} Lv.${next} · ${buff?.summary ?? "필드 강화"}`);
+    setHint(`${buff?.name ?? "버프"} ${fieldBuffGradeLabel(next)} · ${buff?.summary ?? "필드 강화"}`);
   }
 
   function callBoss() {
@@ -599,12 +648,12 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
     );
   }
 
-  const roadId = battle?.roadId ?? loadout?.roadId ?? "normal-zigzag";
-  const backgroundId = battle?.backgroundId ?? loadout?.backgroundId ?? "normal-01";
-  const mapBackground = defenseBackgroundOf(backgroundId);
-  const mapRoad = defenseRoadOf(roadId);
+  const roadId = battle?.roadId ?? loadout?.roadId ?? "";
+  const backgroundId = battle?.backgroundId ?? loadout?.backgroundId ?? "";
+  const mapBackground = backgroundId ? defenseBackgroundOf(backgroundId) : null;
+  const mapRoad = roadId ? defenseRoadOf(roadId) : null;
   const mapSlots = defenseSlotsOf(roadId);
-  const roadPoints = defenseRoadPolyline(roadId);
+  const roadPoints = mapReady && roadId ? defenseRoadPolyline(roadId) : "";
   const catalog = battle?.catalog ?? loadout?.machines ?? [];
   const selectedUnit = battle?.units.find((unit) => unit.slot === selectedSlot) ?? null;
   const selectedCatalog = selectedUnit
@@ -624,6 +673,13 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
   const nextStats =
     selectedUnit && selectedCatalog && selectedUnit.level < MATCH_LEVEL_MAX
       ? unitLevelStats(selectedCatalog, selectedUnit.level + 1)
+      : null;
+  const selectedUpgrade = selectedUnit && battle ? gradeUpPreview(battle, selectedUnit.level) : null;
+  const selectedTranscend =
+    selectedUnit && selectedUnit.level >= MATCH_LEVEL_MAX ? transcendAbilityOf(selectedUnit.brandId) : null;
+  const nextTranscend =
+    selectedUnit && selectedUnit.level + 1 >= MATCH_LEVEL_MAX && selectedUnit.level < MATCH_LEVEL_MAX
+      ? transcendAbilityOf(selectedUnit.brandId)
       : null;
 
   useLayoutEffect(() => {
@@ -702,7 +758,10 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
       className="yk-defense-screen"
       data-hint={hint}
       style={{
-        backgroundImage: `linear-gradient(180deg, rgba(46, 150, 220, 0.2), rgba(70, 140, 60, 0.08)), url("${mapBackground.src}")`,
+        backgroundImage:
+          mapReady && mapBackground
+            ? `linear-gradient(180deg, rgba(46, 150, 220, 0.2), rgba(70, 140, 60, 0.08)), url("${mapBackground.src}")`
+            : undefined,
       }}
     >
       <div className="yk-defense-top">
@@ -727,6 +786,15 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
               <span>
                 배치 {battle?.units.length ?? 0}/{SLOT_COUNT}
               </span>
+              {(battle?.lastWaveParts ?? 0) > 0 && battle?.wavePhase === "countdown" && !result ? (
+                <span>강화부품 +{battle.lastWaveParts}</span>
+              ) : null}
+              {battle?.lastUpgrade && !result ? (
+                <span>
+                  {battle.lastUpgrade.success ? "강화 성공" : "강화 실패"} ·{" "}
+                  {formatGradeChance(battle.lastUpgrade.chance)}
+                </span>
+              ) : null}
             </div>
             <div
               className="yk-defense-wavebar-marks"
@@ -796,12 +864,12 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
       </div>
 
       <div
-        className={`yk-defense-field is-${mapRoad.difficulty}`}
+        className={`yk-defense-field${mapRoad ? ` is-${mapRoad.difficulty}` : ""}`}
         ref={fieldRef}
-        data-bg={backgroundId}
-        data-road={roadId}
+        data-bg={mapReady ? backgroundId : ""}
+        data-road={mapReady ? roadId : ""}
         style={{
-          backgroundImage: `url("${mapBackground.src}")`,
+          backgroundImage: mapReady && mapBackground ? `url("${mapBackground.src}")` : "none",
           backgroundSize: "100% 100%",
           backgroundRepeat: "no-repeat",
         }}
@@ -905,7 +973,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
             </span>
           );
         })}
-        {!result && battle
+        {!result && battle && mapReady
           ? mapSlots.map((slot) => {
               const occupant = battle?.units.find((unit) => unit.slot === slot.id);
               return (
@@ -1062,6 +1130,28 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
                       ? `${LEVEL_NAMES[selectedUnit.level + 1]} 강화 시 능력치`
                       : "최대 강화"}
                   </p>
+                  {selectedUpgrade ? (
+                    <p className="yk-defense-stat-note">
+                      {selectedUpgrade.nextName} 성공률 {formatGradeChance(selectedUpgrade.chance)} · 기본{" "}
+                      {formatGradeChance(selectedUpgrade.base)}
+                      {selectedUpgrade.gearAdd > 0
+                        ? ` · 붐 +${formatGradeChance(selectedUpgrade.gearAdd)}`
+                        : ""}
+                      {selectedUpgrade.buffAdd > 0
+                        ? ` · 정밀시공 +${formatGradeChance(selectedUpgrade.buffAdd)}`
+                        : ""}
+                      {" · 실패해도 등급 유지, 비용 소모"}
+                    </p>
+                  ) : null}
+                  {selectedTranscend ? (
+                    <p className="yk-defense-stat-note">
+                      초월 {selectedTranscend.name} · {selectedTranscend.detail}
+                    </p>
+                  ) : nextTranscend ? (
+                    <p className="yk-defense-stat-note">
+                      초월 성공 시 {nextTranscend.name} · {nextTranscend.detail}
+                    </p>
+                  ) : null}
                 </>
               ) : inventoryFocus ? (
                 <>
@@ -1127,6 +1217,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
                     {selectedUnit.level < MATCH_LEVEL_MAX ? (
                       <>
                         {" "}
+                        {selectedUpgrade ? `${formatGradeChance(selectedUpgrade.chance)} ` : ""}
                         <GameIcon id="heavyCoin" size={14} /> {upgradeCost(selectedUnit.brandId, selectedUnit.level)}
                       </>
                     ) : (
@@ -1362,11 +1453,12 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
                   >
                     <span className="yk-defense-buff-name">
                       {buff.name}
-                      <span className="yk-defense-buff-lv">
-                        Lv.{level}/{STRENGTHEN_MAX}
+                      <span className={`yk-defense-buff-lv is-buff-grade-${Math.max(0, Math.ceil(level / 5) || 0)}`}>
+                        {fieldBuffGradeLabel(level)}
                       </span>
                     </span>
                     <span className="yk-defense-buff-summary">{buff.summary}</span>
+                    <span className="yk-defense-buff-summary">{fieldBuffCurrentText(buff.id, level)}</span>
                     <span className="yk-defense-buff-meta">
                       {buff.effect}
                       {" · "}
@@ -1386,14 +1478,16 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
         </div>
       ) : null}
 
-      {lobby && !battle && !result && !error ? (
+      {(!mapReady || (lobby && !battle)) && !result && !error ? (
         <div className="yk-defense-start">
           <div className="yk-panel yk-defense-start-panel">
             <p className="text-xs font-black text-[var(--yk-red)]">
               {difficultyMeta(difficulty).name} · {DEFENSE_WAVES}웨이브
             </p>
             <p className="yk-defense-start-note">
-              {starting ? "출동 중 · 티켓 1장 사용" : "입장하면 출동 티켓 1장을 사용합니다"}
+              {starting || !mapReady
+                ? "맵을 준비한 뒤 현장에 들어갑니다"
+                : `입장하면 출동 티켓 1장을 사용합니다 · 사무소 체력 0이면 종료`}
             </p>
           </div>
         </div>

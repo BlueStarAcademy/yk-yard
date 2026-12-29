@@ -10,6 +10,7 @@ import {
 } from "@/src/lib/layout";
 import {
   SeasonGroundMat,
+  SiteGroundMat,
   YardSprite,
   yardTreeKindsForMonth,
   yardTreeLook,
@@ -213,6 +214,19 @@ export function YardWorld({
       >
         <planeGeometry args={[YARD_RIM.maxX - YARD_RIM.minX, YARD_RIM.maxZ - YARD_RIM.minZ]} />
         <SeasonGroundMat />
+      </mesh>
+      <mesh
+        rotation={[-Math.PI / 2, 0, 0]}
+        position={[
+          (YARD_RIM.minX + YARD_RIM.maxX) / 2,
+          0.012,
+          (YARD_RIM.minZ + YARD_RIM.maxZ) / 2,
+        ]}
+        receiveShadow
+        raycast={() => null}
+      >
+        <planeGeometry args={[YARD_RIM.maxX - YARD_RIM.minX, YARD_RIM.maxZ - YARD_RIM.minZ]} />
+        <SiteGroundMat />
       </mesh>
       <YardFence unlockedRegions={unlockedRegions} />
       {ACTIVE_REGION_IDS.map((id) => (

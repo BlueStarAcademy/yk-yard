@@ -24,9 +24,10 @@ import type { ConstructionStage } from "@/src/lib/construction";
 import { Builder, BUILDING_YAW, C, CHAR, GRANITE, SILVER, WOOD, finishModel } from "./buildingKit";
 import { getFacilityModel } from "./facilityModels";
 import { getOfficeModel, OFFICE_YARD_SCALE } from "./officeModel";
+import { FACILITY_YARD_SCALE } from "@/src/lib/layout";
 
 function yardBuildingScale(id: BuildingId) {
-  return id === "office" ? OFFICE_YARD_SCALE : 1;
+  return id === "office" ? OFFICE_YARD_SCALE : FACILITY_YARD_SCALE;
 }
 
 function buildingModel(id: BuildingId, level: number) {

@@ -66,6 +66,7 @@ model Yard {
   diamondPlantLevel  Int        @default(1)
   exchangeLevel      Int        @default(1)
   cafeLevel          Int        @default(1)
+  parkingLevel       Int        @default(1)
   excavatorLevel     Int        @default(1)
   officeUpgradeAt    DateTime?
   hangarUpgradeAt    DateTime?
@@ -77,6 +78,7 @@ model Yard {
   diamondPlantUpgradeAt DateTime?
   exchangeUpgradeAt  DateTime?
   cafeUpgradeAt      DateTime?
+  parkingUpgradeAt   DateTime?
   excavatorUpgradeAt DateTime?
   officeBuilt        Boolean    @default(true)
   hangarBuilt        Boolean    @default(false)
@@ -88,6 +90,9 @@ model Yard {
   diamondPlantBuilt  Boolean    @default(false)
   exchangeBuilt      Boolean    @default(false)
   cafeBuilt          Boolean    @default(false)
+  parkingBuilt       Boolean    @default(true)
+  /// 추가 창고·일터. { built, level, upgradeAt } 묶음.
+  siteWorks          Json       @default("{}")
   layoutMigrated     Boolean    @default(false)
   warehousesMigrated Boolean    @default(false)
   resourcesMigrated  Boolean    @default(false)
@@ -96,6 +101,8 @@ model Yard {
   gearBoxes          Int        @default(0)
   premiumGearBoxes   Int        @default(0)
   completedMissions  String[]   @default([])
+  /// 일일·주간 미션 진행. Asia/Seoul 날짜 키가 바뀌면 해당 칸만 비운다.
+  missionBoard       Json       @default("{}")
   collectCount       Int        @default(0)
   jobClearCount      Int        @default(0)
   repeatCollectClaimed Int      @default(0)

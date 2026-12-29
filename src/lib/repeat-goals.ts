@@ -71,7 +71,7 @@ export function buildRepeatGoals(progress: RepeatGoalProgress): RepeatGoalRow[] 
     return {
       id: row.id,
       title: row.title,
-      summary: `${row.title} ${target}회를 채우면 받습니다. 날짜가 바뀌어도 그대로 기다립니다.`,
+      summary: `${target}회 · 날짜와 무관`,
       current: Math.min(row.current, target),
       target,
       ready: row.current >= target,

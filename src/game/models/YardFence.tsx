@@ -17,15 +17,9 @@ import {
   Vector3,
   type InstancedMesh,
 } from "three";
-import {
-  ACTIVE_REGION_IDS,
-  REGION_META,
-  regionIsOpen,
-  type RegionId,
-} from "@/src/lib/layout";
+import { YARD_SITE_FENCE, YARD_SITE_WORLD } from "../look/yardSite";
 
 const TITLE_SRC = "/images/brand/yk-excavator-mark.webp";
-const JOIN_GAP = 0.5;
 const PANEL_W = 2.35;
 const PANEL_H = 1.72;
 const PANEL_Y = 1.02;
@@ -44,7 +38,6 @@ function faceQuaternion(outX: number, outZ: number, flip = false) {
   return QUAT.setFromRotationMatrix(BASIS);
 }
 
-type Rect = { minX: number; maxX: number; minZ: number; maxZ: number };
 type FenceRun = {
   x: number;
   z: number;
@@ -54,99 +47,60 @@ type FenceRun = {
   outZ: number;
 };
 
-function expand(bounds: Rect): Rect {
-  const pad = JOIN_GAP / 2;
-  return {
-    minX: bounds.minX - pad,
-    maxX: bounds.maxX + pad,
-    minZ: bounds.minZ - pad,
-    maxZ: bounds.maxZ + pad,
+function pushPoint(pts: { x: number; z: number }[], x: number, z: number) {
+  const last = pts[pts.length - 1];
+  if (last && Math.hypot(last.x - x, last.z - z) < 0.04) return;
+  pts.push({ x, z });
+}
+
+function siteOutline(): { x: number; z: number }[] {
+  const inset = YARD_SITE_FENCE.inset;
+  const radius = YARD_SITE_FENCE.radius;
+  const minX = YARD_SITE_WORLD.minX + inset;
+  const maxX = YARD_SITE_WORLD.maxX - inset;
+  const minZ = YARD_SITE_WORLD.minZ + inset;
+  const maxZ = YARD_SITE_WORLD.maxZ - inset;
+  const pts: { x: number; z: number }[] = [];
+  const arc = (cx: number, cz: number, a0: number, a1: number) => {
+    const steps = Math.max(3, Math.ceil((Math.abs(a1 - a0) * radius) / 0.85));
+    for (let i = 0; i <= steps; i += 1) {
+      const a = a0 + ((a1 - a0) * i) / steps;
+      pushPoint(pts, cx + Math.cos(a) * radius, cz + Math.sin(a) * radius);
+    }
   };
+  pushPoint(pts, minX + radius, minZ);
+  pushPoint(pts, maxX - radius, minZ);
+  arc(maxX - radius, minZ + radius, -Math.PI / 2, 0);
+  pushPoint(pts, maxX, maxZ - radius);
+  arc(maxX - radius, maxZ - radius, 0, Math.PI / 2);
+  pushPoint(pts, minX + radius, maxZ);
+  arc(minX + radius, maxZ - radius, Math.PI / 2, Math.PI);
+  pushPoint(pts, minX, minZ + radius);
+  arc(minX + radius, minZ + radius, Math.PI, (Math.PI * 3) / 2);
+  return pts;
 }
 
-function inside(x: number, z: number, rects: Rect[]) {
-  return rects.some((rect) => x >= rect.minX && x <= rect.maxX && z >= rect.minZ && z <= rect.maxZ);
-}
-
-function uniqueSorted(values: number[]) {
-  return [...new Set(values.map((value) => Math.round(value * 1000) / 1000))].sort((a, b) => a - b);
-}
-
-function mergeRuns(runs: FenceRun[]) {
-  const groups = new Map<string, FenceRun[]>();
-  for (const run of runs) {
-    const key = `${run.outX}:${run.outZ}:${run.outX !== 0 ? run.x.toFixed(3) : run.z.toFixed(3)}`;
-    const list = groups.get(key) ?? [];
-    list.push(run);
-    groups.set(key, list);
+/** 공사현장 맵의 흙 마당 윤곽을 따라 휀스를 친다. */
+export function yardOuterFence(_unlockedRegions: readonly string[] = []): FenceRun[] {
+  const pts = siteOutline();
+  const runs: FenceRun[] = [];
+  for (let i = 0; i < pts.length; i += 1) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const length = Math.hypot(dx, dz);
+    if (length < 0.18) continue;
+    runs.push({
+      x: a.x,
+      z: a.z,
+      length,
+      rot: Math.atan2(dx, dz),
+      outX: dz / length,
+      outZ: -dx / length,
+    });
   }
-  const merged: FenceRun[] = [];
-  for (const list of groups.values()) {
-    const horizontal = list[0].outZ !== 0;
-    list.sort((a, b) => (horizontal ? a.x - b.x : a.z - b.z));
-    let current = { ...list[0] };
-    for (let i = 1; i < list.length; i += 1) {
-      const next = list[i];
-      const currentEnd = horizontal ? current.x + current.length : current.z + current.length;
-      const nextStart = horizontal ? next.x : next.z;
-      if (Math.abs(nextStart - currentEnd) < 0.02) current.length += next.length;
-      else {
-        merged.push(current);
-        current = { ...next };
-      }
-    }
-    merged.push(current);
-  }
-  return merged;
-}
-
-function fitToLand(runs: FenceRun[]) {
-  const inset = JOIN_GAP / 2;
-  return runs
-    .map((run) =>
-      run.outZ !== 0
-        ? { ...run, x: run.x + inset, length: run.length - JOIN_GAP }
-        : { ...run, z: run.z + inset, length: run.length - JOIN_GAP },
-    )
-    .filter((run) => run.length > 0.4);
-}
-
-/** 열린 구역의 바깥 윤곽만 잇는다. 맞닿은 내부 경계는 막지 않는다. */
-export function yardOuterFence(unlockedRegions: readonly string[]): FenceRun[] {
-  const openIds = ACTIVE_REGION_IDS.filter((id) => regionIsOpen(unlockedRegions, id as RegionId));
-  const rects = openIds.map((id) => expand(REGION_META[id].bounds));
-  if (rects.length === 0) return [];
-  const xs = uniqueSorted(rects.flatMap((rect) => [rect.minX, rect.maxX]));
-  const zs = uniqueSorted(rects.flatMap((rect) => [rect.minZ, rect.maxZ]));
-  const raw: FenceRun[] = [];
-  const inset = JOIN_GAP / 2;
-
-  for (let ix = 0; ix < xs.length - 1; ix += 1) {
-    for (let iz = 0; iz < zs.length - 1; iz += 1) {
-      const x0 = xs[ix];
-      const x1 = xs[ix + 1];
-      const z0 = zs[iz];
-      const z1 = zs[iz + 1];
-      const cx = (x0 + x1) / 2;
-      const cz = (z0 + z1) / 2;
-      if (!inside(cx, cz, rects)) continue;
-      const width = x1 - x0;
-      const depth = z1 - z0;
-      if (!inside(cx, z0 - 0.01, rects)) {
-        raw.push({ x: x0, z: z0 + inset, length: width, rot: Math.PI, outX: 0, outZ: -1 });
-      }
-      if (!inside(cx, z1 + 0.01, rects)) {
-        raw.push({ x: x0, z: z1 - inset, length: width, rot: 0, outX: 0, outZ: 1 });
-      }
-      if (!inside(x0 - 0.01, cz, rects)) {
-        raw.push({ x: x0 + inset, z: z0, length: depth, rot: -Math.PI / 2, outX: -1, outZ: 0 });
-      }
-      if (!inside(x1 + 0.01, cz, rects)) {
-        raw.push({ x: x1 - inset, z: z0, length: depth, rot: Math.PI / 2, outX: 1, outZ: 0 });
-      }
-    }
-  }
-  return fitToLand(mergeRuns(raw));
+  return runs;
 }
 
 function paintBanner(image: CanvasImageSource & { width: number; height: number }) {
@@ -214,22 +168,24 @@ function panelsFor(runs: FenceRun[]) {
     const width = run.length / count;
     for (let i = 0; i < count; i += 1) {
       const along = (i + 0.5) * width;
+      const ux = -run.outZ;
+      const uz = run.outX;
       panels.push({
-        x: run.outZ !== 0 ? run.x + along : run.x,
-        z: run.outX !== 0 ? run.z + along : run.z,
+        x: run.x + ux * along,
+        z: run.z + uz * along,
         rot: run.rot,
         width,
         outX: run.outX,
         outZ: run.outZ,
       });
       posts.push({
-        x: run.outZ !== 0 ? run.x + i * width : run.x,
-        z: run.outX !== 0 ? run.z + i * width : run.z,
+        x: run.x + ux * i * width,
+        z: run.z + uz * i * width,
       });
     }
     posts.push({
-      x: run.outZ !== 0 ? run.x + run.length : run.x,
-      z: run.outX !== 0 ? run.z + run.length : run.z,
+      x: run.x + (-run.outZ) * run.length,
+      z: run.z + run.outX * run.length,
     });
   }
   const uniquePosts = new Map<string, { x: number; z: number }>();

@@ -37,7 +37,7 @@ export const BRAND_LINEUP = [
     category: "롤러",
     highlight: "도로 다짐의 글로벌 브랜드",
     blurb: "포장 면을 고르게 다져 현장을 마무리합니다.",
-    unlockMission: "yanmar-engine",
+    unlockMission: "build-hangar",
   },
   {
     id: "manitou",
@@ -46,7 +46,7 @@ export const BRAND_LINEUP = [
     category: "텔레핸들러",
     highlight: "프랑스 MANITOU 공식",
     blurb: "높은 곳까지 자재를 올리는 현장 만능 장비.",
-    unlockMission: "hamm-ready",
+    unlockMission: "hangar-2",
   },
   {
     id: "johndeere",
@@ -55,7 +55,7 @@ export const BRAND_LINEUP = [
     category: "트랙터",
     highlight: "국내 공식 파트너",
     blurb: "토공과 부지 정리에 강한 대형 동력 장비.",
-    unlockMission: "manitou-gear",
+    unlockMission: "office-3-gravel",
   },
   {
     id: "wirtgen",
@@ -64,7 +64,7 @@ export const BRAND_LINEUP = [
     category: "도로 재생",
     highlight: "WIRTGEN GROUP",
     blurb: "낡은 도로를 걷어 새 포장의 바탕을 만듭니다.",
-    unlockMission: "johndeere-parts",
+    unlockMission: "unlock-wirtgen",
   },
   {
     id: "voegle",
@@ -73,7 +73,7 @@ export const BRAND_LINEUP = [
     category: "아스팔트 포장",
     highlight: "포설기 글로벌 리더",
     blurb: "균일한 포장으로 신도시 도로를 완성합니다.",
-    unlockMission: "wirtgen-job",
+    unlockMission: "office-4-steel",
   },
   {
     id: "gehl",
@@ -82,7 +82,7 @@ export const BRAND_LINEUP = [
     category: "스키드 로더",
     highlight: "다목적 소형 장비",
     blurb: "좁은 기지 안에서도 자재를 빠르게 옮깁니다.",
-    unlockMission: "voegle-hangar",
+    unlockMission: "stage-haul-1",
   },
   {
     id: "kleemann",
@@ -91,7 +91,7 @@ export const BRAND_LINEUP = [
     category: "크러셔",
     highlight: "골재·채석 솔루션",
     blurb: "암석을 부수고 골라 현장 골재를 만듭니다.",
-    unlockMission: "gehl-equip",
+    unlockMission: "stage-rock-1",
   },
 ] as const;
 

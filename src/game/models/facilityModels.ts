@@ -31,6 +31,21 @@ const LABELS: Record<FacilityId, string> = {
   diamondPlant: "다이아 생산소",
   exchange: "YK 교환소",
   cafe: "YK갤러리 Cafe",
+  parking: "주차장",
+  dirtWarehouse2: "흙 창고 2",
+  dirtWarehouse3: "흙 창고 3",
+  gravelWarehouse2: "골재 창고 2",
+  gravelWarehouse3: "골재 창고 3",
+  steelWarehouse2: "철근 창고 2",
+  steelWarehouse3: "철근 창고 3",
+  yanmarYard: "얀마 일터",
+  hammYard: "햄 일터",
+  manitouYard: "마니또 일터",
+  johndeereYard: "존디어 일터",
+  wirtgenYard: "빌트겐 일터",
+  voegleYard: "보겔 일터",
+  gehlYard: "겔 일터",
+  kleemannYard: "클래만 일터",
 };
 
 const ACCENTS: Record<FacilityId, string> = {
@@ -43,6 +58,21 @@ const ACCENTS: Record<FacilityId, string> = {
   diamondPlant: "#3D9FC2",
   exchange: "#D97745",
   cafe: "#A8754C",
+  parking: "#4A5560",
+  dirtWarehouse2: "#C95B40",
+  dirtWarehouse3: "#C95B40",
+  gravelWarehouse2: "#4D8B78",
+  gravelWarehouse3: "#4D8B78",
+  steelWarehouse2: "#365F86",
+  steelWarehouse3: "#365F86",
+  yanmarYard: "#C95B40",
+  hammYard: "#4D8B78",
+  manitouYard: "#365F86",
+  johndeereYard: "#3E7A3A",
+  wirtgenYard: "#C47A2A",
+  voegleYard: "#C9A227",
+  gehlYard: "#C45A32",
+  kleemannYard: "#6B7280",
 };
 
 const DESCRIPTIONS: Record<FacilityId, string[]> = {
@@ -103,6 +133,63 @@ const DESCRIPTIONS: Record<FacilityId, string[]> = {
     "3층 카페와 옥상 정원을 갖췄습니다.",
     "4층 유리 갤러리와 옥상 정원, 넓은 테라스를 갖춘 YK갤러리 Cafe입니다.",
   ],
+  parking: [
+    "시작 장비 한 대가 서는 작은 주차 칸입니다.",
+    "주차 칸이 늘어 중장비를 더 들일 수 있습니다.",
+    "여러 대의 중장비가 서는 넓은 주차장입니다.",
+    "대형 주차 구역과 관제 부스를 갖췄습니다.",
+    "여덟 칸을 모두 갖춘 기지 주차 센터입니다.",
+  ],
+  dirtWarehouse2: [
+    "흙을 나눠 담는 두 번째 창고입니다.",
+    "보관함이 늘고 반출 공간이 넓어집니다.",
+    "컨베이어와 보관함이 있는 흙 창고입니다.",
+    "대형 흙 창고와 이송 설비를 갖췄습니다.",
+    "흙 저장 센터로 커진 두 번째 창고입니다.",
+  ],
+  dirtWarehouse3: [
+    "후반 현장을 위한 세 번째 흙 창고입니다.",
+    "보관 공간이 넓어집니다.",
+    "여러 보관함이 있는 흙 창고입니다.",
+    "대형 흙 창고를 갖췄습니다.",
+    "흙 저장 센터로 커진 세 번째 창고입니다.",
+  ],
+  gravelWarehouse2: [
+    "골재를 나눠 담는 두 번째 창고입니다.",
+    "사일로가 생기고 보관이 늘어납니다.",
+    "여러 사일로가 있는 골재 창고입니다.",
+    "높은 사일로와 대형 창고를 갖췄습니다.",
+    "골재 저장 센터로 커진 두 번째 창고입니다.",
+  ],
+  gravelWarehouse3: [
+    "후반 현장을 위한 세 번째 골재 창고입니다.",
+    "보관 공간이 넓어집니다.",
+    "여러 사일로가 있는 골재 창고입니다.",
+    "대형 사일로를 갖췄습니다.",
+    "골재 저장 센터로 커진 세 번째 창고입니다.",
+  ],
+  steelWarehouse2: [
+    "철근을 나눠 두는 두 번째 창고입니다.",
+    "적치 공간이 넓어집니다.",
+    "갠트리와 적치장이 있는 철근 창고입니다.",
+    "대형 크레인을 갖췄습니다.",
+    "철근 물류 센터로 커진 두 번째 창고입니다.",
+  ],
+  steelWarehouse3: [
+    "후반 현장을 위한 세 번째 철근 창고입니다.",
+    "적치 공간이 넓어집니다.",
+    "갠트리와 적치장이 있는 철근 창고입니다.",
+    "대형 크레인을 갖췄습니다.",
+    "철근 물류 센터로 커진 세 번째 창고입니다.",
+  ],
+  yanmarYard: ["얀마가 흙을 파는 작업 자리입니다.", "굴착 자리가 넓어집니다.", "흙 반출 동선이 생깁니다.", "굴착 작업대가 커집니다.", "얀마 굴착 현장입니다."],
+  hammYard: ["햄이 골재를 다지는 작업 자리입니다.", "다짐 면이 넓어집니다.", "골재 더미가 늘어납니다.", "다짐 작업대가 커집니다.", "햄 다짐 현장입니다."],
+  manitouYard: ["마니또가 철근을 다루는 작업 자리입니다.", "적재 자리가 넓어집니다.", "철근 거치대가 늘어납니다.", "적재 작업대가 커집니다.", "마니또 적재 현장입니다."],
+  johndeereYard: ["존디어가 부지를 고르는 작업 자리입니다.", "정지 면이 넓어집니다.", "정지 장비가 늘어납니다.", "부지 정리대가 커집니다.", "존디어 정지 현장입니다."],
+  wirtgenYard: ["빌트겐이 노면을 걷는 작업 자리입니다.", "절삭 면이 넓어집니다.", "절삭 잔재 칸이 생깁니다.", "절삭 작업대가 커집니다.", "빌트겐 절삭 현장입니다."],
+  voegleYard: ["보겔이 포장을 까는 작업 자리입니다.", "포설 면이 넓어집니다.", "아스팔트 칸이 생깁니다.", "포설 작업대가 커집니다.", "보겔 포설 현장입니다."],
+  gehlYard: ["겔이 잔해를 옮기는 작업 자리입니다.", "운반 자리가 넓어집니다.", "잔해 더미가 늘어납니다.", "운반 작업대가 커집니다.", "겔 운반 현장입니다."],
+  kleemannYard: ["클래만이 암석을 부수는 작업 자리입니다.", "파쇄 자리가 넓어집니다.", "골재 배출 칸이 생깁니다.", "파쇄 작업대가 커집니다.", "클래만 파쇄 현장입니다."],
 };
 
 function stageOf(id: FacilityId, level: number) {
@@ -574,8 +661,15 @@ function workshop(b: Builder, level: number, t: number, stage: number) {
   }
 }
 
-function warehouse(b: Builder, id: "warehouse" | "gravelWarehouse" | "steelWarehouse", t: number, stage: number) {
-  const accent = ACCENTS[id];
+function warehouseKind(id: FacilityId): "warehouse" | "gravelWarehouse" | "steelWarehouse" {
+  if (id === "gravelWarehouse" || id === "gravelWarehouse2" || id === "gravelWarehouse3") return "gravelWarehouse";
+  if (id === "steelWarehouse" || id === "steelWarehouse2" || id === "steelWarehouse3") return "steelWarehouse";
+  return "warehouse";
+}
+
+function warehouse(b: Builder, id: FacilityId, t: number, stage: number) {
+  const kind = warehouseKind(id);
+  const accent = ACCENTS[kind];
   const w = 1.40 + t * 0.85;
   const d = 1.05 + t * 0.40;
   const x = stage >= 2 ? -0.43 + (1 - t) * 0.1 : -0.35;
@@ -604,7 +698,7 @@ function warehouse(b: Builder, id: "warehouse" | "gravelWarehouse" | "steelWareh
   if (stage >= 2) hvac(b, x + w / 2 - 0.25, top, z - 0.35, 0.65);
 
   const yardZ = 0.78;
-  if (id === "steelWarehouse") {
+  if (kind === "steelWarehouse") {
     const racks = stage === 0 ? 1 : stage === 1 ? 2 : 3;
     for (let i = 0; i < racks; i++) {
       const px = racks === 1 ? -0.35 : -1.05 + i * (2.0 / (racks - 1));
@@ -614,17 +708,17 @@ function warehouse(b: Builder, id: "warehouse" | "gravelWarehouse" | "steelWareh
       crane(b, -0.05, yardZ, 2.75, 1.05 + t * 0.65);
     }
   } else {
-    const kind = id === "warehouse" ? "dirt" : "gravel";
+    const pileKind = kind === "warehouse" ? "dirt" : "gravel";
     const bins = stage === 0 ? 1 : stage === 1 ? 2 : 3;
     for (let i = 0; i < bins; i++) {
       const px = bins === 1 ? -0.35 : -1.02 + i * (1.95 / (bins - 1));
-      pile(b, px, Y, yardZ, bins === 1 ? 0.85 : 0.82, 0.72, kind, 0.25 + t * 0.22);
+      pile(b, px, Y, yardZ, bins === 1 ? 0.85 : 0.82, 0.72, pileKind, 0.25 + t * 0.22);
     }
   }
 
   if (stage >= 1) {
     const rx = 1.10;
-    if (id === "steelWarehouse") {
+    if (kind === "steelWarehouse") {
       // Covered steel storage beside the main warehouse.
       const rackH = 0.65 + t * 0.85;
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
@@ -637,7 +731,7 @@ function warehouse(b: Builder, id: "warehouse" | "gravelWarehouse" | "steelWareh
         steel(b, rx, sy + 0.05, -0.55, 0.58, 0.70, 1);
       }
       b.box(rx, Y + rackH + 0.04, -0.55, 0.82, 0.08, 1.12, WHITE);
-    } else if (id === "gravelWarehouse") {
+    } else if (kind === "gravelWarehouse") {
       const count = stage >= 3 ? 2 : 1;
       for (let i = 0; i < count; i++) {
         const sz = count === 1 ? -0.55 : -0.88 + i * 0.70;
@@ -922,6 +1016,66 @@ function cafe(b: Builder, t: number, stage: number) {
   }
 }
 
+function workplace(b: Builder, id: FacilityId, stage: number) {
+  const accent = ACCENTS[id];
+  b.box(0, Y + 0.02, 0.15, 2.55, 0.04, 1.85, stage >= 2 ? "#4A453C" : "#6A5A48");
+  b.box(0, Y + 0.55, -1.05, 2.7, 1.05, 0.12, "#EFEDE4");
+  b.box(0, Y + 1.12, -1.05, 2.78, 0.12, 0.16, accent);
+  sign(b, LABELS[id], 0, Y + 0.72, -0.96, 1.35);
+  if (id === "yanmarYard") {
+    pile(b, -0.7, Y, 0.55, 0.9, 0.7, "dirt", 0.35);
+    b.box(0.85, Y + 0.22, 0.7, 0.7, 0.4, 0.55, "#8A6238");
+  } else if (id === "hammYard") {
+    pile(b, -0.65, Y, 0.5, 0.85, 0.65, "gravel", 0.4);
+    b.box(0.9, Y + 0.08, 0.55, 1.1, 0.08, 0.7, "#5A5A52");
+  } else if (id === "manitouYard") {
+    steel(b, -0.55, Y, 0.55, 0.7, 0.5, 2);
+    b.box(0.9, Y + 0.55, 0.4, 0.12, 1.1, 0.12, accent);
+  } else if (id === "johndeereYard") {
+    b.box(-0.4, Y + 0.06, 0.45, 1.8, 0.08, 0.9, "#7A6A48");
+    barrel(b, 1.05, Y, 0.55, "#3E7A3A");
+  } else if (id === "wirtgenYard") {
+    b.box(0, Y + 0.05, 0.5, 2.1, 0.06, 0.55, "#3A3A38");
+    crate(b, 1.05, Y, -0.2, 0.28);
+  } else if (id === "voegleYard") {
+    b.box(0, Y + 0.05, 0.55, 2.2, 0.07, 0.7, "#2F2F2C");
+    b.box(0, Y + 0.09, 0.55, 2.0, 0.02, 0.5, "#C9A227");
+  } else if (id === "gehlYard") {
+    pile(b, -0.55, Y, 0.5, 0.7, 0.55, "dirt", 0.3);
+    pile(b, 0.45, Y, 0.55, 0.65, 0.5, "gravel", 0.3);
+  } else {
+    pile(b, -0.5, Y, 0.5, 0.75, 0.6, "gravel", 0.45);
+    b.box(0.85, Y + 0.35, 0.45, 0.7, 0.65, 0.55, "#6B7280");
+  }
+  if (stage >= 3) hvac(b, 1.15, Y + 1.18, -1.05, 0.4);
+}
+
+function parking(b: Builder, level: number, stage: number) {
+  const slots = Math.max(1, Math.min(8, level));
+  const cols = slots <= 2 ? slots : slots <= 4 ? 2 : 4;
+  const rows = Math.ceil(slots / cols);
+  const stallW = 0.62;
+  const stallD = 0.92;
+  const originX = -((cols - 1) * stallW) / 2;
+  const originZ = -((rows - 1) * stallD) / 2 + 0.08;
+  b.box(0, Y + 0.012, 0, 3.02, 0.02, 2.52, stage >= 2 ? "#3E454C" : "#4A5258");
+  for (let i = 0; i < slots; i++) {
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    const x = originX + col * stallW;
+    const z = originZ + row * stallD;
+    b.box(x, Y + 0.024, z, stallW - 0.08, 0.008, stallD - 0.1, "#5A636C");
+    b.box(x - stallW * 0.42, Y + 0.028, z, 0.03, 0.01, stallD - 0.16, WHITE);
+    b.box(x + stallW * 0.42, Y + 0.028, z, 0.03, 0.01, stallD - 0.16, WHITE);
+  }
+  b.box(1.22, Y + 0.22, -1.02, 0.42, 0.44, 0.38, stage >= 3 ? "#D8DAD4" : "#C9C8B9");
+  b.box(1.22, Y + 0.46, -1.02, 0.48, 0.06, 0.44, ACCENTS.parking);
+  sign(b, LABELS.parking, 0, Y + 0.42, 1.18, 1.15);
+  if (stage >= 1) car(b, originX, Y + 0.03, originZ, "#E8B640");
+  if (stage >= 2) planter(b, -1.28, Y, -1.05, 0.28, 0.42, true);
+  if (stage >= 3) hvac(b, 1.22, Y + 0.49, -1.02, 0.28);
+}
+
 const cache = new Map<string, Group>();
 
 export function getFacilityModel(id: FacilityId, input: number): Group {
@@ -948,11 +1102,26 @@ export function getFacilityModel(id: FacilityId, input: number): Group {
     case "workshop": workshop(b, level, t, stage); break;
     case "warehouse":
     case "gravelWarehouse":
-    case "steelWarehouse": warehouse(b, id, t, stage); break;
+    case "steelWarehouse":
+    case "dirtWarehouse2":
+    case "dirtWarehouse3":
+    case "gravelWarehouse2":
+    case "gravelWarehouse3":
+    case "steelWarehouse2":
+    case "steelWarehouse3": warehouse(b, id, t, stage); break;
+    case "yanmarYard":
+    case "hammYard":
+    case "manitouYard":
+    case "johndeereYard":
+    case "wirtgenYard":
+    case "voegleYard":
+    case "gehlYard":
+    case "kleemannYard": workplace(b, id, stage); break;
     case "goldPlant": goldPlant(b, t, stage); break;
     case "diamondPlant": diamondPlant(b, t, stage); break;
     case "exchange": exchange(b); break;
     case "cafe": cafe(b, t, stage); break;
+    case "parking": parking(b, level, stage); break;
   }
 
   if (stage >= 2) {

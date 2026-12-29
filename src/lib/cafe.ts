@@ -34,6 +34,24 @@ export type CafeGiftGrant = CafeGiftDrop & {
   leftoverStamina: number;
 };
 
+export type CafeGiftCaps = {
+  dirt: number;
+  gravel: number;
+  steel: number;
+};
+
+export type CafeGiftStorage = {
+  caps: CafeGiftCaps;
+  unlocked?: {
+    dirt?: boolean;
+    gravel?: boolean;
+    steel?: boolean;
+  };
+};
+
+const CAFE_MATERIAL_IDS = ["dirt", "gravel", "steel"] as const;
+type CafeMaterialId = (typeof CAFE_MATERIAL_IDS)[number];
+
 function clampLevel(level: number) {
   return Math.max(1, Math.min(10, Math.floor(level) || 1));
 }
@@ -52,13 +70,37 @@ function scaledAmount(base: number, level: number, random: () => number) {
   return Math.max(1, base + extra + jitter);
 }
 
+/** 카페 1레벨은 창고 한도의 30%, 10레벨은 80%. 사이 레벨은 선형 보간한다. */
+export function cafeMaterialStorageShare(level: number) {
+  const lv = clampLevel(level);
+  return 0.3 + ((lv - 1) * 0.5) / 9;
+}
+
+export function cafeMaterialGiftAmount(cap: number, level: number) {
+  const max = Math.max(0, Math.floor(cap));
+  if (max <= 0) return 0;
+  return Math.max(1, Math.round(max * cafeMaterialStorageShare(level)));
+}
+
+function cafeGiftMaterials(storage: CafeGiftStorage): CafeMaterialId[] {
+  const unlocked = storage.unlocked ?? {};
+  return CAFE_MATERIAL_IDS.filter((id) => {
+    const cap = Math.max(0, Math.floor(storage.caps[id] ?? 0));
+    if (cap <= 0) return false;
+    if (id === "gravel") return unlocked.gravel !== false;
+    if (id === "steel") return unlocked.steel !== false;
+    return unlocked.dirt !== false;
+  });
+}
+
 export function cafeGiftOdds(level: number) {
   const lv = clampLevel(level);
   return {
+    materials: Math.min(0.64, 0.36 + lv * 0.026),
     extraResource: Math.min(0.78, 0.28 + lv * 0.045),
     thirdResource: Math.min(0.55, lv >= 3 ? 0.12 + lv * 0.04 : 0),
-    gold: Math.min(0.86, 0.34 + lv * 0.048),
-    diamond: Math.min(0.46, 0.07 + lv * 0.032),
+    gold: Math.min(0.9, 0.52 + lv * 0.036),
+    diamond: Math.min(0.5, 0.12 + lv * 0.034),
     stamina: Math.min(0.74, 0.26 + lv * 0.04),
     gear: Math.min(0.78, 0.2 + lv * 0.05),
   };
@@ -93,7 +135,11 @@ function rollGearGrade(level: number, random: () => number): GearGrade {
 }
 
 /** 서버에서만 호출한다. 클라이언트가 결과를 만들지 않는다. */
-export function rollCafeGift(level: number, random = Math.random): CafeGiftDrop {
+export function rollCafeGift(
+  level: number,
+  random = Math.random,
+  storage: CafeGiftStorage = { caps: { dirt: 0, gravel: 0, steel: 0 } },
+): CafeGiftDrop {
   const lv = clampLevel(level);
   const odds = cafeGiftOdds(lv);
   const drop: CafeGiftDrop = {
@@ -106,17 +152,21 @@ export function rollCafeGift(level: number, random = Math.random): CafeGiftDrop 
     gear: null,
   };
 
-  const materials = ["dirt", "gravel", "steel"] as const;
-  const first = pick(materials, random);
-  drop[first] = scaledAmount(first === "dirt" ? 6 : 4, lv, random);
+  const materials = cafeGiftMaterials(storage);
+  if (materials.length > 0 && chance(odds.materials, random)) {
+    const first = pick(materials, random);
+    drop[first] = cafeMaterialGiftAmount(storage.caps[first], lv);
 
-  if (chance(odds.extraResource, random)) {
-    const rest = materials.filter((id) => id !== first);
-    const second = pick(rest, random);
-    drop[second] = scaledAmount(second === "dirt" ? 4 : 3, lv, random);
-    if (chance(odds.thirdResource, random)) {
-      const third = rest.find((id) => id !== second);
-      if (third) drop[third] = scaledAmount(3, lv, random);
+    if (chance(odds.extraResource, random)) {
+      const rest = materials.filter((id) => id !== first);
+      if (rest.length > 0) {
+        const second = pick(rest, random);
+        drop[second] = cafeMaterialGiftAmount(storage.caps[second], lv);
+        if (chance(odds.thirdResource, random)) {
+          const third = rest.find((id) => id !== second);
+          if (third) drop[third] = cafeMaterialGiftAmount(storage.caps[third], lv);
+        }
+      }
     }
   }
 
@@ -134,7 +184,7 @@ export function rollCafeGift(level: number, random = Math.random): CafeGiftDrop 
     };
   }
 
-  const kinds =
+  const giftKinds = () =>
     Number(drop.dirt > 0) +
     Number(drop.gravel > 0) +
     Number(drop.steel > 0) +
@@ -142,10 +192,11 @@ export function rollCafeGift(level: number, random = Math.random): CafeGiftDrop 
     Number(drop.diamonds > 0) +
     Number(drop.stamina > 0) +
     Number(Boolean(drop.gear));
-  if (kinds < 2) {
+  if (giftKinds() < 2) {
     if (drop.gold <= 0) drop.gold = scaledAmount(2, lv, random);
     else if (drop.stamina <= 0) drop.stamina = 1;
   }
+  if (giftKinds() < 2 && drop.stamina <= 0) drop.stamina = 1;
 
   return drop;
 }
@@ -155,7 +206,8 @@ export function cafeGiftHint(level: number) {
   const odds = cafeGiftOdds(lv);
   const top = cafeGearWeights(lv).at(-1);
   const topName = top ? GEAR_GRADE_META[top.grade].name : "일반";
-  return `레벨이 오를수록 보상이 커지고, ${topName} 등급 부품이 섞일 확률이 올라갑니다. 골드 ${Math.round(odds.gold * 100)}% · 부품 ${Math.round(odds.gear * 100)}%.`;
+  const materialShare = Math.round(cafeMaterialStorageShare(lv) * 100);
+  return `레벨이 오를수록 보상이 커지고, ${topName} 등급 부품이 섞일 확률이 올라갑니다. 재료가 나오면 현재 창고 한도의 ${materialShare}%를 줍니다. 골드 ${Math.round(odds.gold * 100)}% · 재료 ${Math.round(odds.materials * 100)}% · 부품 ${Math.round(odds.gear * 100)}%.`;
 }
 
 export function decorateCafeGrant(

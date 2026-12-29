@@ -4,13 +4,23 @@ import { Suspense, memo, useEffect, useMemo, useRef, useState, type MutableRefOb
 import { Canvas, useFrame } from "@react-three/fiber";
 import { Box3, type Group } from "three";
 import { getFacilityModel } from "../models/facilityModels";
-import { BUILDING_IDS, BUILDING_META, excavatorScale, isWarehouseId, type BuildingId } from "@/src/lib/balance";
+import { BUILDING_IDS, BUILDING_META, excavatorScale, isWarehouseId, warehouseMaterial, type BuildingId } from "@/src/lib/balance";
+import {
+  extraWarehouseOpen,
+  isExtraWarehouseId,
+  isWorkplaceId,
+  siteWorkOf,
+  workplaceOpen,
+  type SiteWorks,
+} from "@/src/lib/site-buildings";
 import type { CollectKind } from "@/src/lib/materials";
 import {
   EXCAVATOR_PAD,
+  FACILITY_YARD_SCALE,
   LOTS,
   OUTER_DISPLAY,
   REGION_META,
+  regionIsOpen,
   type RegionId,
 } from "@/src/lib/layout";
 import { preloadYardMaps } from "../look/yardMaps";
@@ -20,9 +30,11 @@ import {
   CafeBuilding,
   ExchangeBuilding,
   HangarBuilding,
+  ParkingBuilding,
   OfficeBuilding,
   PlantBuilding,
   WarehouseBuilding,
+  WorkplaceBuilding,
   WorkshopBuilding,
   BUILDING_YAW,
 } from "../models/Buildings";
@@ -31,7 +43,7 @@ import { useBuildingYardPreview } from "../models/OfficeBuilding";
 import { OFFICE_YARD_SCALE } from "../models/officeModel";
 import { CommissionOfficeYard, type TruckMaterials } from "./CommissionOfficeYard";
 import { CuteMachine } from "../models/CuteMachines";
-import { EmptyLot } from "../models/Props";
+import { EmptyLot, FoundationPad } from "../models/Props";
 import { BuildingCompletionEffect, ConstructionSite, constructionHeight } from "../models/ConstructionSite";
 import { constructionState } from "@/src/lib/construction";
 import { Workstation } from "../models/Workstation";
@@ -75,6 +87,7 @@ export type YardView = {
   diamondPlantLevel: number;
   exchangeLevel: number;
   cafeLevel: number;
+  parkingLevel: number;
   excavatorLevel: number;
   officeBuilt: boolean;
   hangarBuilt: boolean;
@@ -86,6 +99,8 @@ export type YardView = {
   diamondPlantBuilt: boolean;
   exchangeBuilt: boolean;
   cafeBuilt: boolean;
+  parkingBuilt: boolean;
+  siteWorks?: SiteWorks;
   unlockedRegions: string[];
   upgrades: {
     office: string | null;
@@ -98,7 +113,22 @@ export type YardView = {
     diamondPlant: string | null;
     exchange: string | null;
     cafe: string | null;
+    parking: string | null;
     excavator: string | null;
+    dirtWarehouse2?: string | null;
+    dirtWarehouse3?: string | null;
+    gravelWarehouse2?: string | null;
+    gravelWarehouse3?: string | null;
+    steelWarehouse2?: string | null;
+    steelWarehouse3?: string | null;
+    yanmarYard?: string | null;
+    hammYard?: string | null;
+    manitouYard?: string | null;
+    johndeereYard?: string | null;
+    wirtgenYard?: string | null;
+    voegleYard?: string | null;
+    gehlYard?: string | null;
+    kleemannYard?: string | null;
   };
 };
 
@@ -366,18 +396,42 @@ function TruckCueButton({
   );
 }
 
+const MARK_S = FACILITY_YARD_SCALE;
 const UPGRADE_MARK: Record<BuildingId, { x: number; y: number; z: number }> = {
   office: { x: 0.16 * OFFICE_YARD_SCALE, y: 0.04, z: 2.46 * OFFICE_YARD_SCALE },
-  warehouse: { x: 0.04, y: 0.08, z: 2.18 },
-  gravelWarehouse: { x: 0.04, y: 0.08, z: 2.18 },
-  steelWarehouse: { x: 0.04, y: 0.08, z: 2.18 },
-  goldPlant: { x: 0.04, y: 0.08, z: 2.05 },
-  diamondPlant: { x: 0.04, y: 0.08, z: 2.05 },
-  workshop: { x: 0.04, y: 0.08, z: 2.08 },
-  hangar: { x: 0.04, y: 0.08, z: 2.28 },
-  exchange: { x: 0.04, y: 0.08, z: 1.9 },
-  cafe: { x: 0.04, y: 0.08, z: 1.95 },
+  warehouse: { x: 0.04, y: 0.08, z: 2.18 * MARK_S },
+  gravelWarehouse: { x: 0.04, y: 0.08, z: 2.18 * MARK_S },
+  steelWarehouse: { x: 0.04, y: 0.08, z: 2.18 * MARK_S },
+  goldPlant: { x: 0.04, y: 0.08, z: 2.05 * MARK_S },
+  diamondPlant: { x: 0.04, y: 0.08, z: 2.05 * MARK_S },
+  workshop: { x: 0.04, y: 0.08, z: 2.08 * MARK_S },
+  hangar: { x: 0.04, y: 0.08, z: 2.28 * MARK_S },
+  exchange: { x: 0.04, y: 0.08, z: 1.9 * MARK_S },
+  cafe: { x: 0.04, y: 0.08, z: 1.95 * MARK_S },
+  parking: { x: 0.04, y: 0.08, z: 1.7 * MARK_S },
+  dirtWarehouse2: { x: 0.04, y: 0.08, z: 2.18 * MARK_S },
+  dirtWarehouse3: { x: 0.04, y: 0.08, z: 2.18 * MARK_S },
+  gravelWarehouse2: { x: 0.04, y: 0.08, z: 2.18 * MARK_S },
+  gravelWarehouse3: { x: 0.04, y: 0.08, z: 2.18 * MARK_S },
+  steelWarehouse2: { x: 0.04, y: 0.08, z: 2.18 * MARK_S },
+  steelWarehouse3: { x: 0.04, y: 0.08, z: 2.18 * MARK_S },
+  yanmarYard: { x: 0.04, y: 0.08, z: 2.05 * MARK_S },
+  hammYard: { x: 0.04, y: 0.08, z: 2.05 * MARK_S },
+  manitouYard: { x: 0.04, y: 0.08, z: 2.05 * MARK_S },
+  johndeereYard: { x: 0.04, y: 0.08, z: 2.05 * MARK_S },
+  wirtgenYard: { x: 0.04, y: 0.08, z: 2.05 * MARK_S },
+  voegleYard: { x: 0.04, y: 0.08, z: 2.05 * MARK_S },
+  gehlYard: { x: 0.04, y: 0.08, z: 2.05 * MARK_S },
+  kleemannYard: { x: 0.04, y: 0.08, z: 2.05 * MARK_S },
 };
+
+function lotPadSize(id: BuildingId) {
+  if (id === "office") return { w: 6.6, d: 5.7 };
+  if (id === "hangar") return { w: 6.3, d: 5.5 };
+  if (id === "parking") return { w: 5.9, d: 5.1 };
+  if (id === "cafe") return { w: 5.7, d: 5.1 };
+  return { w: 5.5, d: 4.9 };
+}
 
 function UpgradeMark({
   buildingId,
@@ -415,9 +469,11 @@ function UpgradeMark({
 
 function buildRemainLabel(ms: number) {
   const sec = Math.max(0, Math.ceil(ms / 1000));
-  const hours = Math.floor(sec / 3600);
+  const days = Math.floor(sec / 86400);
+  const hours = Math.floor((sec % 86400) / 3600);
   const min = Math.floor((sec % 3600) / 60);
   const rest = sec % 60;
+  if (days > 0) return hours > 0 ? `${days}일 ${hours}시간` : `${days}일`;
   if (hours > 0) return min > 0 ? `${hours}시간 ${min}분` : `${hours}시간`;
   return min > 0 ? `${min}분 ${rest}초` : `${rest}초`;
 }
@@ -439,6 +495,9 @@ function useConstruction(id: BuildingId, built: boolean, level: number, until: s
 }
 
 function buildingBuilt(view: YardView, id: BuildingId) {
+  if (isExtraWarehouseId(id) || isWorkplaceId(id)) {
+    return siteWorkOf(view.siteWorks ?? {}, id).built;
+  }
   if (id === "office") return view.officeBuilt;
   if (id === "hangar") return view.hangarBuilt;
   if (id === "workshop") return view.workshopBuilt;
@@ -448,10 +507,14 @@ function buildingBuilt(view: YardView, id: BuildingId) {
   if (id === "goldPlant") return view.goldPlantBuilt;
   if (id === "diamondPlant") return view.diamondPlantBuilt;
   if (id === "cafe") return view.cafeBuilt;
+  if (id === "parking") return view.parkingBuilt;
   return view.warehouseBuilt;
 }
 
 function buildingLevel(view: YardView, id: BuildingId) {
+  if (isExtraWarehouseId(id) || isWorkplaceId(id)) {
+    return siteWorkOf(view.siteWorks ?? {}, id).level;
+  }
   if (id === "office") return view.officeLevel;
   if (id === "hangar") return view.hangarLevel;
   if (id === "workshop") return view.workshopLevel;
@@ -461,6 +524,7 @@ function buildingLevel(view: YardView, id: BuildingId) {
   if (id === "goldPlant") return view.goldPlantLevel;
   if (id === "diamondPlant") return view.diamondPlantLevel;
   if (id === "cafe") return view.cafeLevel;
+  if (id === "parking") return view.parkingLevel;
   return view.warehouseLevel;
 }
 
@@ -823,6 +887,7 @@ function LotBuilding({
   onComplete,
   worldUiHidden = false,
   draggedRef,
+  ownedBrandIds = ["yanmar"],
 }: {
   id: BuildingId;
   view: YardView;
@@ -836,11 +901,12 @@ function LotBuilding({
   onComplete?: (id: BuildingId) => Promise<boolean>;
   worldUiHidden?: boolean;
   draggedRef: MutableRefObject<boolean>;
+  ownedBrandIds?: string[];
 }) {
   const lot = LOTS[id];
-  const unlocked = view.unlockedRegions.includes(lot.region);
+  const unlocked = regionIsOpen(view.unlockedRegions, lot.region);
   const built = buildingBuilt(view, id);
-  const until = view.upgrades[id];
+  const until = view.upgrades[id as keyof typeof view.upgrades] ?? null;
   const constructing = Boolean(until) && !built;
   const upgrading = Boolean(until) && built;
   const present = built || constructing;
@@ -849,10 +915,10 @@ function LotBuilding({
   const previewing = buildingPreview?.id === id;
   const shown = present || previewing;
   const shownLevel = previewing && buildingPreview ? buildingPreview.level : level;
-  const construction = useConstruction(id, built, level, until);
+  const construction = useConstruction(id, built, level, until ?? null);
   const cafeHeight = useMemo(() => {
     if (id !== "cafe" || !built) return 0;
-    return new Box3().setFromObject(getFacilityModel(id, shownLevel)).max.y;
+    return new Box3().setFromObject(getFacilityModel(id, shownLevel)).max.y * FACILITY_YARD_SCALE;
   }, [id, built, shownLevel]);
   const [completing, setCompleting] = useState(false);
   const completePressRef = useRef<{ id: number; x: number; y: number } | null>(null);
@@ -885,6 +951,8 @@ function LotBuilding({
     if (id === "cafe" && !view.unlockedRegions.includes("diamondYard") && !view.unlockedRegions.includes("outer")) {
       return null;
     }
+    if (isExtraWarehouseId(id) && !extraWarehouseOpen(id, view)) return null;
+    if (isWorkplaceId(id) && !workplaceOpen(id, ownedBrandIds, view.unlockedRegions)) return null;
   }
 
   return (
@@ -896,6 +964,7 @@ function LotBuilding({
         onSelect(id);
       }}
     >
+      <FoundationPad w={lotPadSize(id).w} d={lotPadSize(id).d} />
       {!present && !previewing ? (
         <EmptyLot highlight={nextBuild === id || highlightLot === id} />
       ) : null}
@@ -978,20 +1047,23 @@ function LotBuilding({
         />
       ) : (
         <BuildingCompletionEffect id={id} level={level} active={completionEffect}>
-          <group rotation={[0, BUILDING_YAW, 0]}>
+          <group rotation={[0, BUILDING_YAW, 0]} scale={id === "office" ? 1 : FACILITY_YARD_SCALE}>
             {id === "office" ? <OfficeBuilding level={level} present={present} /> : null}
             {shown && id === "hangar" ? <HangarBuilding level={shownLevel} /> : null}
             {shown && id === "workshop" ? <WorkshopBuilding level={shownLevel} /> : null}
             {shown && isWarehouseId(id) ? (
               <WarehouseBuilding
+                id={id}
                 level={shownLevel}
-                kind={id === "gravelWarehouse" ? "gravel" : id === "steelWarehouse" ? "steel" : "dirt"}
+                kind={warehouseMaterial(id)}
               />
             ) : null}
             {shown && id === "goldPlant" ? <PlantBuilding level={shownLevel} kind="gold" /> : null}
             {shown && id === "diamondPlant" ? <PlantBuilding level={shownLevel} kind="diamond" /> : null}
             {shown && id === "exchange" ? <ExchangeBuilding /> : null}
             {shown && id === "cafe" ? <CafeBuilding level={shownLevel} /> : null}
+            {shown && id === "parking" ? <ParkingBuilding level={shownLevel} /> : null}
+            {shown && isWorkplaceId(id) ? <WorkplaceBuilding id={id} level={shownLevel} /> : null}
           </group>
         </BuildingCompletionEffect>
       )}
@@ -1127,6 +1199,7 @@ export const YardCanvas = memo(function YardCanvas({
           onComplete={onCompleteConstruction}
           worldUiHidden={worldUiHidden}
           draggedRef={draggedRef}
+          ownedBrandIds={ownedBrandIds}
         />
       ))}
       {BUILDING_IDS.map((id) => {
@@ -1179,7 +1252,7 @@ export const YardCanvas = memo(function YardCanvas({
           onSelect("collector");
         }}
       >
-        <group rotation={[0, WORKSTATION_YAW, 0]}>
+        <group rotation={[0, WORKSTATION_YAW, 0]} scale={0.01} visible={false}>
           <Workstation kind="dirt" fill={idleFill} attached={places.dirt.attached} workingRef={dirtWorking} />
         </group>
         {!worldUiHidden && harvest && onHarvest ? (
@@ -1230,7 +1303,7 @@ export const YardCanvas = memo(function YardCanvas({
             onSelect("gravel");
           }}
         >
-          <group rotation={[0, WORKSTATION_YAW, 0]}>
+          <group rotation={[0, WORKSTATION_YAW, 0]} scale={0.01} visible={false}>
             <Workstation kind="gravel" fill={gravelFill} attached={places.gravel.attached} workingRef={gravelWorking} />
           </group>
           {!worldUiHidden && !workstationUnlocked("gravel", ownedBrandIds) ? (
@@ -1261,7 +1334,7 @@ export const YardCanvas = memo(function YardCanvas({
             onSelect("steel");
           }}
         >
-          <group rotation={[0, WORKSTATION_YAW, 0]}>
+          <group rotation={[0, WORKSTATION_YAW, 0]} scale={0.01} visible={false}>
             <Workstation kind="steel" fill={steelFill} attached={places.steel.attached} workingRef={steelWorking} />
           </group>
           {!worldUiHidden && !workstationUnlocked("steel", ownedBrandIds) ? (

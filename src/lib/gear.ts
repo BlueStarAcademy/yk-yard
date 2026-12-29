@@ -1,8 +1,11 @@
 import { jobForBrand } from "./balance";
 import { cost, type Cost } from "./materials";
 
-/** 해당 장비 계열 현장 경험치. 스케일 레벨 1당 5%. */
+/** 해당 장비 계열 현장 경험치. 스케일 1당 5%. */
 export const GEAR_JOB_XP_PCT_PER_LEVEL = 5;
+
+/** 강화 1레벨마다 더해지는 비율. 1레벨 효과 대비 꾸준히 조금씩 오른다. */
+export const GEAR_UPGRADE_STEP = 0.3;
 
 export const GEAR_IDS = [
   "boom",
@@ -66,11 +69,11 @@ export const GEAR_GRADE_META: Record<
   }
 > = {
   normal: { id: "normal", name: "일반", prefix: "일반", color: "#9ca3af", bonusMul: 1 },
-  advanced: { id: "advanced", name: "고급", prefix: "고급", color: "#16a34a", bonusMul: 1.25 },
-  rare: { id: "rare", name: "희귀", prefix: "희귀", color: "#60a5fa", bonusMul: 1.5 },
-  epic: { id: "epic", name: "에픽", prefix: "에픽", color: "#7c3aed", bonusMul: 1.8 },
-  legendary: { id: "legendary", name: "전설", prefix: "전설", color: "#f87171", bonusMul: 2.15 },
-  transcendent: { id: "transcendent", name: "초월", prefix: "초월", color: "#67e8f9", bonusMul: 2.5 },
+  advanced: { id: "advanced", name: "고급", prefix: "고급", color: "#16a34a", bonusMul: 1.18 },
+  rare: { id: "rare", name: "희귀", prefix: "희귀", color: "#60a5fa", bonusMul: 1.42 },
+  epic: { id: "epic", name: "에픽", prefix: "에픽", color: "#7c3aed", bonusMul: 1.72 },
+  legendary: { id: "legendary", name: "전설", prefix: "전설", color: "#f87171", bonusMul: 2.12 },
+  transcendent: { id: "transcendent", name: "초월", prefix: "초월", color: "#67e8f9", bonusMul: 2.7 },
 };
 
 /** 기존 4등급 파일명을 그대로 쓰고, 고급·에픽만 새 파일을 쓴다. */
@@ -156,6 +159,8 @@ export type GearDefenseBonus = {
   reachAdd: number;
   bossMul: number;
   slowAdd: number;
+  /** 붐 스케일에서 나온 최후의 현장 등급상승 성공률 가산. 기존 세이브는 레벨에서 다시 계산한다. */
+  upgradeChanceAdd: number;
 };
 
 export type GearStockRow = {
@@ -194,7 +199,16 @@ export const EMPTY_GEAR_DEFENSE: GearDefenseBonus = {
   reachAdd: 0,
   bossMul: 1,
   slowAdd: 0,
+  upgradeChanceAdd: 0,
 };
+
+/** 붐 1스케일당 등급상승 성공률. 상한 7%로 초월이 흔해지지 않게 막는다. */
+export const BOOM_UPGRADE_CHANCE_PER_SCALE = 0.0055;
+export const BOOM_UPGRADE_CHANCE_CAP = 0.07;
+
+export function boomUpgradeChanceAdd(scaledBoom: number) {
+  return Math.min(BOOM_UPGRADE_CHANCE_CAP, Math.max(0, scaledBoom) * BOOM_UPGRADE_CHANCE_PER_SCALE);
+}
 
 export const GEAR_CATALOG: Record<
   GearId,
@@ -213,7 +227,7 @@ export const GEAR_CATALOG: Record<
     id: "boom",
     name: "붐",
     effect: "퍼펙트 로드 성공 범위 증가",
-    defenseEffect: "전 중장비 작업능력 증가",
+    defenseEffect: "전 중장비 작업능력 증가 · 등급상승 성공률 증가",
     image: "/images/gear/boom-normal.webp",
     price: cost(14),
     bonus: { window: 1, slow: 0, load: 0, harvest: 0, collect: 0, idle: 0, speed: 0, storage: 0 },
@@ -381,6 +395,26 @@ export function gearGradeRank(grade: GearGrade) {
   return GEAR_GRADES.indexOf(grade);
 }
 
+/** 레벨 곡선. 1레벨은 1, 이후 강화마다 GEAR_UPGRADE_STEP만 더한다. */
+export function gearLevelFactor(level: number) {
+  const lv = Math.max(0, level);
+  if (lv <= 0) return 0;
+  return 1 + (lv - 1) * GEAR_UPGRADE_STEP;
+}
+
+/** 등급 배수와 레벨 곡선을 곱한 부품 효과 스케일. */
+export function gearScale(grade: GearGrade, level: number) {
+  if (level <= 0) return 0;
+  return gearLevelFactor(level) * GEAR_GRADE_META[grade].bonusMul;
+}
+
+/** 표시·적용 옵션 상한. 기존 세이브도 이 공식으로 다시 계산한다. */
+export function gearOptionCap(grade: GearGrade) {
+  const rank = gearGradeRank(grade);
+  if (rank >= gearGradeRank("legendary")) return 6;
+  return 5;
+}
+
 export function gearFamilyJobName(gearId: GearId) {
   const family = GEAR_FAMILIES.find((row) => row.gearIds.includes(gearId));
   return (family ? jobForBrand(family.id)?.name : null) ?? "자원수집";
@@ -388,7 +422,7 @@ export function gearFamilyJobName(gearId: GearId) {
 
 export function gearJobXpPct(gearId: GearId, grade: GearGrade, level: number) {
   if (!isGearId(gearId) || level <= 0) return 0;
-  return Math.max(0, level) * GEAR_GRADE_META[grade].bonusMul * GEAR_JOB_XP_PCT_PER_LEVEL;
+  return gearScale(grade, level) * GEAR_JOB_XP_PCT_PER_LEVEL;
 }
 
 export function jobXpBonusPct(stocks: GearStockRow[], brandId: string) {
@@ -470,12 +504,23 @@ export function gearEffectMarkers(gearId: GearId, grade: GearGrade, level: numbe
   pushMarker(markers, "reach", "사거리", nowDefense.reachAdd, nextDefense ? nextDefense.reachAdd : null, 2);
   pushMarker(markers, "boss", "보스피해", (nowDefense.bossMul - 1) * 100, nextDefense ? (nextDefense.bossMul - 1) * 100 : null, 1, "%");
   pushMarker(markers, "fieldSlow", "둔화", nowDefense.slowAdd * 100, nextDefense ? nextDefense.slowAdd * 100 : null, 1, "%");
-  return markers;
+  if (gearId === "boom") {
+    pushMarker(
+      markers,
+      "upgradeChance",
+      "강화확률",
+      boomUpgradeChanceAdd(gearScale(grade, shown)) * 100,
+      upcoming ? boomUpgradeChanceAdd(gearScale(grade, upcoming)) * 100 : null,
+      1,
+      "%",
+    );
+  }
+  return markers.slice(0, gearOptionCap(grade));
 }
 
 export function gearEffectSummary(gearId: GearId, grade: GearGrade, level: number) {
   const item = GEAR_CATALOG[gearId];
-  const scaled = Math.max(0, level) * GEAR_GRADE_META[grade].bonusMul;
+  const scaled = gearScale(grade, Math.max(0, level));
   const jobName = gearFamilyJobName(gearId);
   const bits = [item.effect];
   bits.push(
@@ -483,9 +528,12 @@ export function gearEffectSummary(gearId: GearId, grade: GearGrade, level: numbe
       ? `${jobName} 경험치 +${gearJobXpPct(gearId, grade, level).toFixed(0)}%`
       : `${jobName} 경험치 증가`,
   );
-  if (gearGradeRank(grade) >= gearGradeRank("rare")) bits.push("자원수집 보너스");
+  if (gearGradeRank(grade) >= gearGradeRank("rare")) bits.push("기본 옵션 강화");
   if (gearGradeRank(grade) >= gearGradeRank("epic")) bits.push(item.defenseEffect);
-  if (gearGradeRank(grade) >= gearGradeRank("legendary")) bits.push("창고·생산 강화");
+  if (gearId === "boom" && level > 0) {
+    bits.push(`등급상승 성공률 +${(boomUpgradeChanceAdd(gearScale(grade, level)) * 100).toFixed(1)}%`);
+  }
+  if (gearGradeRank(grade) >= gearGradeRank("legendary")) bits.push("핵심 옵션 추가 강화");
   if (grade === "transcendent") bits.push(item.special);
   if (level > 0) bits.push(`현재 효과 ${scaled.toFixed(1)}`);
   return bits.join(" · ");
@@ -510,7 +558,7 @@ export function findGearStock(stocks: GearStockRow[], gearId: GearId, grade: Gea
 export function gearLevelOf(stocks: GearStockRow[], gearId: GearId) {
   return stocks
     .filter((item) => item.gearId === gearId)
-    .reduce((sum, item) => sum + Math.max(0, item.level) * GEAR_GRADE_META[stockGrade(item)].bonusMul, 0);
+    .reduce((sum, item) => sum + gearScale(stockGrade(item), item.level), 0);
 }
 
 export function gearCopiesOf(stocks: GearStockRow[], gearId: GearId, grade?: GearGrade) {
@@ -550,25 +598,107 @@ export function gearUpgradeDiamonds(_level?: number) {
   return 0;
 }
 
+function addGradeIdentity(total: GearBonus, gearId: GearId, grade: GearGrade, scaled: number): GearBonus {
+  const native = GEAR_CATALOG[gearId].bonus;
+  const rank = gearGradeRank(grade);
+  const next = { ...total };
+
+  // 희귀·에픽은 기본 옵션 수치만 등급 배수로 올린다. 관계없는 옵션을 새로 붙이지 않는다.
+  if (rank >= gearGradeRank("rare")) {
+    next.window += native.window * scaled * 0.08;
+    next.slow += native.slow * scaled * 0.08;
+    next.load += native.load * scaled * 0.08;
+    next.harvest += native.harvest * scaled * 0.08;
+    next.collect += native.collect * scaled * 0.08;
+    next.idle += native.idle * scaled * 0.08;
+    next.speed += native.speed * scaled * 0.08;
+    next.storage += native.storage * scaled * 0.64;
+  }
+
+  // 전설은 그 부품이 원래 가진 창고·생산 축만 조금 더 키운다.
+  if (rank >= gearGradeRank("legendary")) {
+    next.storage += native.storage > 0 ? 2.2 * scaled : 0;
+    next.idle += native.idle > 0 ? 0.22 * scaled : 0;
+    next.collect += native.collect > 0 ? 0.12 * scaled : 0;
+    next.harvest += native.harvest > 0 ? 0.12 * scaled : 0;
+    next.window += native.window > 0 ? 0.1 * scaled : 0;
+    next.slow += native.slow > 0 ? 0.1 * scaled : 0;
+    next.load += native.load > 0 ? 0.1 * scaled : 0;
+    next.speed += native.speed > 0 ? 0.1 * scaled : 0;
+  }
+
+  if (grade !== "transcendent") return next;
+
+  next.window += native.window * scaled * 0.28;
+  next.slow += native.slow * scaled * 0.28;
+  next.load += native.load * scaled * 0.24;
+  next.harvest += native.harvest * scaled * 0.24;
+  next.collect += native.collect * scaled * 0.24;
+  next.idle += native.idle * scaled * 0.28;
+  next.speed += native.speed * scaled * 0.28;
+  next.storage += native.storage * scaled * 2.8;
+
+  switch (gearId) {
+    case "arm":
+      next.speed += 0.28 * scaled;
+      break;
+    case "fork":
+      next.idle += 0.26 * scaled;
+      break;
+    case "blade":
+      next.idle += 0.24 * scaled;
+      break;
+    case "screed":
+      next.storage += 3.2 * scaled;
+      break;
+    case "jaw":
+      next.idle += 0.26 * scaled;
+      break;
+    case "cutter":
+      next.slow += 0.18 * scaled;
+      break;
+    case "drum":
+      next.window += 0.22 * scaled;
+      break;
+    case "boom":
+      next.window += 0.18 * scaled;
+      break;
+    case "bucket":
+      next.load += 0.22 * scaled;
+      break;
+    case "breaker":
+      next.harvest += 0.28 * scaled;
+      break;
+    case "grapple":
+      next.collect += 0.22 * scaled;
+      break;
+    case "track":
+      next.idle += 0.2 * scaled;
+      next.speed += 0.12 * scaled;
+      break;
+    case "loader":
+      next.load += 0.16 * scaled;
+      next.storage += 2.4 * scaled;
+      break;
+  }
+  return next;
+}
+
 export function addGearBonus(total: GearBonus, gearId: string, level = 1, grade: GearGrade = "normal"): GearBonus {
   if (!isGearId(gearId) || level <= 0) return total;
   const bonus = GEAR_CATALOG[gearId].bonus;
-  const scaled = level * GEAR_GRADE_META[grade].bonusMul;
-  const rank = gearGradeRank(grade);
-  const rare = rank >= gearGradeRank("rare") ? scaled * 0.35 : 0;
-  const epic = rank >= gearGradeRank("epic") ? scaled * 0.25 : 0;
-  const legendary = rank >= gearGradeRank("legendary") ? scaled * 0.45 : 0;
-  const transcendent = grade === "transcendent" ? scaled * 0.8 : 0;
-  return {
-    window: total.window + bonus.window * scaled + rare * 0.4,
-    slow: total.slow + bonus.slow * scaled + rare * 0.3,
-    load: total.load + bonus.load * scaled + transcendent * 0.5,
-    harvest: total.harvest + bonus.harvest * scaled + rare * 0.5 + transcendent * 0.6,
-    collect: total.collect + bonus.collect * scaled + legendary * 0.4,
-    idle: total.idle + bonus.idle * scaled + legendary * 0.5 + transcendent * 0.8,
-    speed: total.speed + bonus.speed * scaled + epic * 0.4 + transcendent * 0.6,
-    storage: total.storage + bonus.storage * scaled * 8 + legendary * 6 + transcendent * 10,
+  const scaled = gearScale(grade, level);
+  const next: GearBonus = {
+    window: total.window + bonus.window * scaled,
+    slow: total.slow + bonus.slow * scaled,
+    load: total.load + bonus.load * scaled,
+    harvest: total.harvest + bonus.harvest * scaled,
+    collect: total.collect + bonus.collect * scaled,
+    idle: total.idle + bonus.idle * scaled,
+    speed: total.speed + bonus.speed * scaled,
+    storage: total.storage + bonus.storage * scaled * 8,
   };
+  return addGradeIdentity(next, gearId, grade, scaled);
 }
 
 export function bonusFromCollection(stocks: GearStockRow[]): GearBonus {
@@ -578,8 +708,7 @@ export function bonusFromCollection(stocks: GearStockRow[]): GearBonus {
   );
 }
 
-export function defenseBonusFromCollection(stocks: GearStockRow[]): GearDefenseBonus {
-  const level = (gearId: GearId) => gearLevelOf(stocks, gearId);
+function defenseBonusFromScaledLevel(level: (gearId: GearId) => number): GearDefenseBonus {
   return {
     powerMul: 1 + level("boom") * 0.03 + level("blade") * 0.02,
     intervalMul: Math.max(
@@ -589,7 +718,17 @@ export function defenseBonusFromCollection(stocks: GearStockRow[]): GearDefenseB
     reachAdd: level("bucket") * 0.35 + level("fork") * 0.2 + level("screed") * 0.18,
     bossMul: 1 + level("breaker") * 0.05 + level("jaw") * 0.04,
     slowAdd: Math.min(0.34, level("grapple") * 0.02),
+    upgradeChanceAdd: boomUpgradeChanceAdd(level("boom")),
   };
+}
+
+export function defenseBonusFromCollection(stocks: GearStockRow[]): GearDefenseBonus {
+  return defenseBonusFromScaledLevel((gearId) => gearLevelOf(stocks, gearId));
+}
+
+/** 방어 출격 데이터는 이미 합산된 스케일 값을 넘긴다. 레벨 곡선을 다시 적용하지 않는다. */
+export function defenseBonusFromScaledLevels(levels: Partial<Record<GearId, number>> | undefined): GearDefenseBonus {
+  return defenseBonusFromScaledLevel((gearId) => Math.max(0, levels?.[gearId] ?? 0));
 }
 
 export function gearLevelsOf(stocks: GearStockRow[]): Record<GearId, number> {

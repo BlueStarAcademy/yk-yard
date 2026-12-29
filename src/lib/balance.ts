@@ -8,12 +8,37 @@ export const BUILDING_IDS = [
   "warehouse",
   "gravelWarehouse",
   "steelWarehouse",
+  "dirtWarehouse2",
+  "dirtWarehouse3",
+  "gravelWarehouse2",
+  "gravelWarehouse3",
+  "steelWarehouse2",
+  "steelWarehouse3",
   "goldPlant",
   "diamondPlant",
   "exchange",
   "cafe",
+  "parking",
+  "yanmarYard",
+  "hammYard",
+  "manitouYard",
+  "johndeereYard",
+  "wirtgenYard",
+  "voegleYard",
+  "gehlYard",
+  "kleemannYard",
 ] as const;
-export const WAREHOUSE_IDS = ["warehouse", "gravelWarehouse", "steelWarehouse"] as const;
+export const WAREHOUSE_IDS = [
+  "warehouse",
+  "gravelWarehouse",
+  "steelWarehouse",
+  "dirtWarehouse2",
+  "dirtWarehouse3",
+  "gravelWarehouse2",
+  "gravelWarehouse3",
+  "steelWarehouse2",
+  "steelWarehouse3",
+] as const;
 export type WarehouseId = (typeof WAREHOUSE_IDS)[number];
 
 export const EXCHANGE_UNLOCK_OFFICE_LEVEL = 5;
@@ -79,6 +104,81 @@ export const BUILDING_META: Record<
     role: "시간마다 선물상자",
     promo: "한 시간에 한 번 선물상자를 열어 자원·재화·행동력·부품을 받습니다.",
   },
+  parking: {
+    name: "주차장",
+    role: "중장비 주차 칸",
+    promo: "칸이 늘수록 기지에 들이는 중장비가 늘어납니다.",
+  },
+  dirtWarehouse2: {
+    name: "흙 창고 2",
+    role: "흙 보관 한도",
+    promo: "흙 창고를 하나 더 두면 보관과 반출이 조금 늘어납니다.",
+  },
+  dirtWarehouse3: {
+    name: "흙 창고 3",
+    role: "흙 보관 한도",
+    promo: "후반 현장에 맞춰 흙 보관 창고를 더 둡니다.",
+  },
+  gravelWarehouse2: {
+    name: "골재 창고 2",
+    role: "골재 보관 한도",
+    promo: "골재 창고를 하나 더 두면 보관과 반출이 조금 늘어납니다.",
+  },
+  gravelWarehouse3: {
+    name: "골재 창고 3",
+    role: "골재 보관 한도",
+    promo: "후반 현장에 맞춰 골재 보관 창고를 더 둡니다.",
+  },
+  steelWarehouse2: {
+    name: "철근 창고 2",
+    role: "철근 보관 한도",
+    promo: "철근 창고를 하나 더 두면 보관과 반출이 조금 늘어납니다.",
+  },
+  steelWarehouse3: {
+    name: "철근 창고 3",
+    role: "철근 보관 한도",
+    promo: "후반 현장에 맞춰 철근 보관 창고를 더 둡니다.",
+  },
+  yanmarYard: {
+    name: "얀마 굴착 일터",
+    role: "얀마 굴착 작업",
+    promo: "얀마 굴착기가 흙을 파는 작업 자리입니다.",
+  },
+  hammYard: {
+    name: "햄 다짐 일터",
+    role: "햄 다짐 작업",
+    promo: "햄 롤러가 골재를 다지는 작업 자리입니다.",
+  },
+  manitouYard: {
+    name: "마니또 적재 일터",
+    role: "마니또 적재 작업",
+    promo: "마니또가 철근을 올리고 옮기는 작업 자리입니다.",
+  },
+  johndeereYard: {
+    name: "존디어 정지 일터",
+    role: "존디어 부지 정리",
+    promo: "존디어 트랙터가 부지를 고르는 작업 자리입니다.",
+  },
+  wirtgenYard: {
+    name: "빌트겐 절삭 일터",
+    role: "빌트겐 노면 절삭",
+    promo: "빌트겐이 낡은 노면을 걷어 내는 작업 자리입니다.",
+  },
+  voegleYard: {
+    name: "보겔 포설 일터",
+    role: "보겔 아스팔트 포설",
+    promo: "보겔이 포장을 까는 작업 자리입니다.",
+  },
+  gehlYard: {
+    name: "겔 운반 일터",
+    role: "겔 잔해 운반",
+    promo: "겔 스키드 로더가 잔해를 옮기는 작업 자리입니다.",
+  },
+  kleemannYard: {
+    name: "클래만 파쇄 일터",
+    role: "클래만 암석 파쇄",
+    promo: "클래만 크러셔가 암석을 부수는 작업 자리입니다.",
+  },
 };
 
 export const BUILDING_MARKS: Record<BuildingId, string[]> = {
@@ -92,6 +192,21 @@ export const BUILDING_MARKS: Record<BuildingId, string[]> = {
   diamondPlant: ["다이아 생산"],
   exchange: ["자원 교환"],
   cafe: ["선물상자", "1시간 수령"],
+  parking: ["주차 칸", "중장비 해금"],
+  dirtWarehouse2: ["흙 보관 한도"],
+  dirtWarehouse3: ["흙 보관 한도"],
+  gravelWarehouse2: ["골재 보관 한도"],
+  gravelWarehouse3: ["골재 보관 한도"],
+  steelWarehouse2: ["철근 보관 한도"],
+  steelWarehouse3: ["철근 보관 한도"],
+  yanmarYard: ["얀마 작업"],
+  hammYard: ["햄 작업"],
+  manitouYard: ["마니또 작업"],
+  johndeereYard: ["존디어 작업"],
+  wirtgenYard: ["빌트겐 작업"],
+  voegleYard: ["보겔 작업"],
+  gehlYard: ["겔 작업"],
+  kleemannYard: ["클래만 작업"],
 };
 
 export const JOB_LEVEL_MAX = 5;
@@ -108,6 +223,7 @@ export const JOBS = {
     action: "흙 담기",
     rewards: cost(1, 0, 0),
     materialLabel: "흙",
+    payout: "materials",
     mode: "scoop",
     hint: "화면을 꾹 누르고 타이밍에 맞춰 손을 떼세요. 스테이지마다 정해진 삽 수의 합계를 1,000kg에 가깝게 맞추면 흙을 더 많이 모읍니다.",
     minClearMs: 2500,
@@ -123,6 +239,7 @@ export const JOBS = {
     action: "다짐",
     rewards: cost(0, 1, 0),
     materialLabel: "골재",
+    payout: "materials",
     mode: "compact",
     hint: "햄 롤러가 아래에서 위로 올라갑니다. 빛나는 구간을 지날 때 다짐을 누르세요.",
     minClearMs: 8000,
@@ -138,6 +255,7 @@ export const JOBS = {
     action: "출동",
     rewards: cost(0, 0, 1),
     materialLabel: "철근",
+    payout: "materials",
     mode: "puzzle",
     hint: "장비를 제 방향으로만 밀어 텔레핸들러를 오른쪽 출구로 빼세요.",
     minClearMs: 800,
@@ -153,6 +271,7 @@ export const JOBS = {
     action: "출발",
     rewards: cost(0, 1, 0),
     materialLabel: "골재",
+    payout: "materials",
     mode: "runner",
     hint: "트랙터를 좌우로 밀어 건초를 모으고 바위와 차단기를 피하세요.",
     minClearMs: 40000,
@@ -168,6 +287,7 @@ export const JOBS = {
     action: "절삭",
     rewards: cost(0.55, 0.45, 0),
     materialLabel: "흙·골재",
+    payout: "materials",
     mode: "mill",
     hint: "누르고 있는 동안 절삭 깊이가 올라갑니다. 목표 깊이에서 손을 떼세요.",
     minClearMs: 5000,
@@ -183,6 +303,7 @@ export const JOBS = {
     action: "포설",
     rewards: cost(0, 0.7, 0.3),
     materialLabel: "골재·철근",
+    payout: "materials",
     mode: "pave",
     hint: "스크리드가 한쪽으로 기울면 반대로 밀어 곧게 포설하세요.",
     minClearMs: 12000,
@@ -198,6 +319,7 @@ export const JOBS = {
     action: "운반",
     rewards: cost(0.34, 0.33, 0.33),
     materialLabel: "혼합",
+    payout: "materials",
     mode: "haul",
     hint: "빛나는 더미를 순서대로 눌러 스키드 로더가 잔해를 옮기게 하세요.",
     minClearMs: 6000,
@@ -213,11 +335,47 @@ export const JOBS = {
     action: "파쇄",
     rewards: cost(0.15, 0.85, 0),
     materialLabel: "골재",
+    payout: "materials",
     mode: "crush",
     hint: "들어온 암석 크기에 맞는 죠를 눌러 크러셔가 막히지 않게 하세요.",
     minClearMs: 8000,
   },
+  "gold-vein": {
+    id: "gold-vein",
+    name: "금맥 고르기",
+    region: "starter",
+    brandId: "kleemann",
+    rivalName: "금맥 한기사",
+    rivalMs: 28000,
+    targetLoads: 4,
+    action: "고르기",
+    rewards: cost(0, 0, 0),
+    materialLabel: "골드",
+    payout: "gold",
+    mode: "mill",
+    hint: "누르고 있는 동안 깊이가 올라갑니다. 목표 깊이에서 손을 떼 금맥을 고르세요.",
+    minClearMs: 5000,
+  },
+  "diamond-cut": {
+    id: "diamond-cut",
+    name: "원석 고르기",
+    region: "starter",
+    brandId: "voegle",
+    rivalName: "원석 윤주임",
+    rivalMs: 24000,
+    targetLoads: 16,
+    action: "고르기",
+    rewards: cost(0, 0, 0),
+    materialLabel: "다이아",
+    payout: "diamond",
+    mode: "pave",
+    hint: "한쪽으로 기울면 반대로 밀어 원석 줄을 곧게 고르세요.",
+    minClearMs: 12000,
+  },
 } as const;
+
+/** 재료 현장 지급 배율. 예전 지급 대비 약 40%만 준다. */
+export const JOB_MATERIAL_PAYOUT_MUL = 0.4;
 
 export type JobId = keyof typeof JOBS;
 export type JobMode = (typeof JOBS)[JobId]["mode"];
@@ -230,14 +388,16 @@ export const JOB_XP_PERFECT_TARGET = 16;
 
 /** 현장마다 정해진 시도 횟수. 하지 않은 시도는 경험치 0. */
 export const JOB_ATTEMPTS: Record<JobId, number> = {
-  "load-dirt": 3,
-  "roll-grade": 8,
+  "load-dirt": 6,
+  "roll-grade": 22,
   "stack-steel": 16,
   "crush-gravel": 47,
-  "mill-road": 4,
-  "pave-asphalt": 20,
-  "haul-rubble": 10,
-  "crush-rock": 12,
+  "mill-road": 8,
+  "pave-asphalt": 38,
+  "haul-rubble": 26,
+  "crush-rock": 22,
+  "gold-vein": 8,
+  "diamond-cut": 38,
 };
 
 export const STACK_SLOTS = ["왼쪽", "가운데", "오른쪽"] as const;
@@ -249,7 +409,11 @@ export function isJobId(value: string): value is JobId {
 }
 
 export function jobForBrand(brandId: string) {
-  return JOB_IDS.map((id) => JOBS[id]).find((job) => job.brandId === brandId) ?? null;
+  return (
+    JOB_IDS.map((id) => JOBS[id]).find(
+      (job) => job.brandId === brandId && job.payout === "materials",
+    ) ?? null
+  );
 }
 
 /** 현장 구역이 열렸는지. 실제 출동은 앞 게임 클리어까지 본다. 필요 브랜드가 없으면 렌탈로 나간다. */
@@ -382,6 +546,9 @@ export type YardPowerInput = {
   dirtStage?: number;
   gravelStage?: number;
   steelStage?: number;
+  dirtExtraWarehouses?: { built: boolean; level: number }[];
+  gravelExtraWarehouses?: { built: boolean; level: number }[];
+  steelExtraWarehouses?: { built: boolean; level: number }[];
 };
 
 export function warehouseCap(level: number, built = true, storageBonus = 0) {
@@ -389,14 +556,44 @@ export function warehouseCap(level: number, built = true, storageBonus = 0) {
   return base + Math.max(0, Math.round(storageBonus));
 }
 
+/** 추가 창고 한 동의 보관. 1호 창고보다 작게 잡아 기존 한도를 유지한다. */
+export function extraWarehouseCap(level: number, built = true) {
+  if (!built) return 0;
+  return 36 + Math.max(1, Math.floor(level) || 1) * 20;
+}
+
+export function extraWarehouseBoost(extras: { built: boolean; level: number }[] | undefined) {
+  const count = (extras ?? []).filter((row) => row.built).length;
+  return 1 + Math.min(2, count) * 0.04;
+}
+
+function extraLevel(extras: { built: boolean; level: number }[] | undefined, index: number) {
+  const row = extras?.[index];
+  return row?.built ? row.level : 1;
+}
+
+function bumpExtra(extras: { built: boolean; level: number }[] | undefined, index: number) {
+  const next = [...(extras ?? [{ built: false, level: 1 }, { built: false, level: 1 }])];
+  while (next.length <= index) next.push({ built: false, level: 1 });
+  const row = next[index] ?? { built: false, level: 1 };
+  next[index] = { built: true, level: row.level + (row.built ? 1 : 0) || 1 };
+  if (!row.built) next[index] = { built: true, level: 1 };
+  else next[index] = { built: true, level: row.level + 1 };
+  return next;
+}
+
 export function isWarehouseId(value: string): value is WarehouseId {
   return (WAREHOUSE_IDS as readonly string[]).includes(value);
 }
 
 export function warehouseMaterial(id: WarehouseId): MaterialId {
-  if (id === "gravelWarehouse") return "gravel";
-  if (id === "steelWarehouse") return "steel";
+  if (id === "gravelWarehouse" || id === "gravelWarehouse2" || id === "gravelWarehouse3") return "gravel";
+  if (id === "steelWarehouse" || id === "steelWarehouse2" || id === "steelWarehouse3") return "steel";
   return "dirt";
+}
+
+function extraCapSum(extras: { built: boolean; level: number }[] | undefined) {
+  return (extras ?? []).reduce((sum, row) => sum + extraWarehouseCap(row.level, row.built), 0);
 }
 
 export function materialWarehouseCap(
@@ -409,17 +606,20 @@ export function materialWarehouseCap(
     | "steelWarehouseLevel"
     | "steelWarehouseBuilt"
     | "gearStorage"
+    | "dirtExtraWarehouses"
+    | "gravelExtraWarehouses"
+    | "steelExtraWarehouses"
   >,
   material: MaterialId,
 ) {
   const bonus = yard.gearStorage ?? 0;
   if (material === "gravel") {
-    return warehouseCap(yard.gravelWarehouseLevel, yard.gravelWarehouseBuilt, bonus);
+    return warehouseCap(yard.gravelWarehouseLevel, yard.gravelWarehouseBuilt, bonus) + extraCapSum(yard.gravelExtraWarehouses);
   }
   if (material === "steel") {
-    return warehouseCap(yard.steelWarehouseLevel, yard.steelWarehouseBuilt, bonus);
+    return warehouseCap(yard.steelWarehouseLevel, yard.steelWarehouseBuilt, bonus) + extraCapSum(yard.steelExtraWarehouses);
   }
-  return warehouseCap(yard.warehouseLevel, yard.warehouseBuilt, bonus);
+  return warehouseCap(yard.warehouseLevel, yard.warehouseBuilt, bonus) + extraCapSum(yard.dirtExtraWarehouses);
 }
 
 export function materialWarehouseCaps(
@@ -469,6 +669,13 @@ export function buildCost(buildingId: BuildingId): Cost {
   if (buildingId === "workshop") return cost(16);
   if (buildingId === "exchange") return cost(24, 16, 10);
   if (buildingId === "cafe") return cost(26, 14, 10);
+  if (buildingId === "parking") return cost(14);
+  if (buildingId === "dirtWarehouse2") return cost(20, 6);
+  if (buildingId === "dirtWarehouse3") return cost(24, 10, 6);
+  if (buildingId === "gravelWarehouse2") return cost(18, 14);
+  if (buildingId === "gravelWarehouse3") return cost(22, 16, 8);
+  if (buildingId === "steelWarehouse2") return cost(18, 10, 12);
+  if (buildingId === "steelWarehouse3") return cost(22, 12, 14);
   return cost(18, 8, 8);
 }
 
@@ -478,6 +685,12 @@ export function buildDurationMs(buildingId: BuildingId) {
     buildingId === "warehouse" ||
     buildingId === "gravelWarehouse" ||
     buildingId === "steelWarehouse" ||
+    buildingId === "dirtWarehouse2" ||
+    buildingId === "dirtWarehouse3" ||
+    buildingId === "gravelWarehouse2" ||
+    buildingId === "gravelWarehouse3" ||
+    buildingId === "steelWarehouse2" ||
+    buildingId === "steelWarehouse3" ||
     buildingId === "goldPlant" ||
     buildingId === "diamondPlant"
   ) {
@@ -486,6 +699,7 @@ export function buildDurationMs(buildingId: BuildingId) {
   if (buildingId === "workshop") return 16000;
   if (buildingId === "exchange") return 20000;
   if (buildingId === "cafe") return 20000;
+  if (buildingId === "parking") return 10000;
   return 18000;
 }
 
@@ -496,13 +710,13 @@ export function upgradeCost(buildingId: BuildingId, level: number): Cost {
   if (buildingId === "office") {
     return level >= 2 ? cost(dirt, Math.round(6 * level ** 1.25)) : cost(dirt);
   }
-  if (buildingId === "warehouse") {
+  if (buildingId === "warehouse" || buildingId === "dirtWarehouse2" || buildingId === "dirtWarehouse3") {
     return level >= 2 ? cost(dirt, Math.round(4 * level ** 1.1)) : cost(dirt);
   }
-  if (buildingId === "gravelWarehouse") {
+  if (buildingId === "gravelWarehouse" || buildingId === "gravelWarehouse2" || buildingId === "gravelWarehouse3") {
     return cost(dirt, Math.round(5 * level ** 1.15));
   }
-  if (buildingId === "steelWarehouse") {
+  if (buildingId === "steelWarehouse" || buildingId === "steelWarehouse2" || buildingId === "steelWarehouse3") {
     return cost(dirt, Math.round(3 * level), Math.round(4 * level ** 1.12));
   }
   if (buildingId === "goldPlant") {
@@ -517,12 +731,15 @@ export function upgradeCost(buildingId: BuildingId, level: number): Cost {
   if (buildingId === "cafe") {
     return cost(dirt, Math.round(5 * level ** 1.15), Math.round(4 * level ** 1.1));
   }
+  if (buildingId === "parking") {
+    return level >= 2 ? cost(dirt, Math.round(4 * level ** 1.1)) : cost(dirt);
+  }
   return cost(dirt, Math.round(4 * level), Math.round(6 * level ** 1.22));
 }
 
-/** 현재 레벨에서 다음 레벨. 1→2는 첫 세션용으로 짧게, 이후는 클래시처럼 길어진다. */
-const OFFICE_UPGRADE_SEC = [0, 25, 90, 240, 720, 1800, 3600, 7200, 14400, 28800] as const;
-const SUPPORT_UPGRADE_SEC = [0, 18, 70, 180, 480, 1200, 2700, 5400, 10800, 21600] as const;
+/** 현재 레벨에서 다음 레벨. 초반은 분 단위, 이후 시간·일 단위로 길어진다. */
+const OFFICE_UPGRADE_SEC = [0, 180, 900, 2700, 7200, 21600, 43200, 86400, 172800, 259200] as const;
+const SUPPORT_UPGRADE_SEC = [0, 120, 600, 1800, 5400, 14400, 28800, 64800, 129600, 216000] as const;
 
 export function upgradeDurationMs(buildingId: BuildingId, level: number) {
   const table = buildingId === "office" || buildingId === "diamondPlant" ? OFFICE_UPGRADE_SEC : SUPPORT_UPGRADE_SEC;
@@ -551,7 +768,7 @@ export type BuildingLevelSnapshot = Record<BuildingId, { built: boolean; level: 
  * 사무소 자신은 HARD_MAX까지, 창고·정비·격납고는 사무소를 넘을 수 없음.
  */
 export function buildingMaxLevel(buildingId: BuildingId, officeLevel: number) {
-  if (buildingId === "office") return BUILDING_LEVEL_HARD_MAX;
+  if (buildingId === "office" || buildingId === "parking") return BUILDING_LEVEL_HARD_MAX;
   if (buildingId === "exchange") return 1;
   if (buildingId === "diamondPlant") return Math.min(DIAMOND_PLANT_MAX_LEVEL, Math.max(1, officeLevel));
   return Math.min(BUILDING_LEVEL_HARD_MAX, Math.max(1, officeLevel));
@@ -572,13 +789,37 @@ export function upgradeLevelReqs(buildingId: BuildingId, level: number): Buildin
     if (next >= 5) reqs.push({ buildingId: "steelWarehouse", minLevel: Math.max(1, next - 4) });
     return reqs;
   }
-  if (buildingId === "warehouse" || buildingId === "gravelWarehouse" || buildingId === "steelWarehouse") {
+  if (
+    buildingId === "warehouse" ||
+    buildingId === "gravelWarehouse" ||
+    buildingId === "steelWarehouse" ||
+    buildingId === "dirtWarehouse2" ||
+    buildingId === "dirtWarehouse3" ||
+    buildingId === "gravelWarehouse2" ||
+    buildingId === "gravelWarehouse3" ||
+    buildingId === "steelWarehouse2" ||
+    buildingId === "steelWarehouse3" ||
+    buildingId === "yanmarYard" ||
+    buildingId === "hammYard" ||
+    buildingId === "manitouYard" ||
+    buildingId === "johndeereYard" ||
+    buildingId === "wirtgenYard" ||
+    buildingId === "voegleYard" ||
+    buildingId === "gehlYard" ||
+    buildingId === "kleemannYard"
+  ) {
     return [];
   }
   if (buildingId === "workshop") {
     return [{ buildingId: "warehouse", minLevel: Math.max(1, next - 1) }];
   }
-  if (buildingId === "exchange" || buildingId === "goldPlant" || buildingId === "diamondPlant" || buildingId === "cafe") {
+  if (
+    buildingId === "exchange" ||
+    buildingId === "goldPlant" ||
+    buildingId === "diamondPlant" ||
+    buildingId === "cafe" ||
+    buildingId === "parking"
+  ) {
     return [];
   }
   if (buildingId === "hangar") {
@@ -632,7 +873,9 @@ export function formatUnmetUpgradeReqs(
   const officeLevel = snapshot.office.built ? snapshot.office.level : 0;
   const maxLevel = buildingMaxLevel(buildingId, officeLevel);
   if (level >= maxLevel) {
-    if (buildingId === "office" || buildingId === "diamondPlant") return `최대 레벨 Lv${maxLevel}`;
+    if (buildingId === "office" || buildingId === "diamondPlant" || buildingId === "parking") {
+      return `최대 레벨 Lv${maxLevel}`;
+    }
     return `사무소 Lv${officeLevel} 한도 (최대 Lv${maxLevel})`;
   }
   const unmet = evaluateUpgradeReqs(buildingId, level, snapshot).filter((req) => !req.met);
@@ -657,8 +900,13 @@ export function excavatorUpgradeDurationMs(level: number) {
   return EXCAVATOR_UPGRADE_SEC[index] * 1000;
 }
 
-/** 기본 자동 생산 속도. 초반 더미가 너무 빨리 차지 않게 늦춘다. */
-const IDLE_PACE = 0.32;
+/** 기본 자동 생산 속도. 더미와 창고가 너무 빨리 차지 않게 늦춘다. */
+const IDLE_PACE = 0.16;
+
+function previewRatePerMin(rate: number) {
+  const value = rate * 60;
+  return value >= 10 ? Math.round(value) : Math.round(value * 10) / 10;
+}
 
 /** 자동 굴착: 자원수집을 끝내기 전에는 0. 작업 단계가 오를수록 생산량이 조금씩 커진다. */
 export function idleRatePerSec(yard: YardPowerInput) {
@@ -674,7 +922,7 @@ export function idleRatePerSec(yard: YardPowerInput) {
     shop * 0.012 +
     Math.max(0, office - 1) * 0.006 +
     (yard.gearIdle ?? 0) * 0.014;
-  return base * collectStageMul(stage) * speedMul(yard) * IDLE_PACE;
+  return base * collectStageMul(stage) * speedMul(yard) * IDLE_PACE * extraWarehouseBoost(yard.dirtExtraWarehouses);
 }
 
 /** 골재 작업 단계를 올린 뒤에만 골재 더미가 쌓인다. */
@@ -683,7 +931,7 @@ export function gravelRatePerSec(yard: YardPowerInput, workshopOpen: boolean) {
   if (!workshopOpen || stage <= 0) return 0;
   const shop = yard.workshopBuilt ? yard.workshopLevel : 0;
   const base = 0.018 + shop * 0.016 + yard.engineLevel * 0.006 + (yard.gearIdle ?? 0) * 0.01;
-  return base * collectStageMul(stage) * speedMul(yard) * IDLE_PACE;
+  return base * collectStageMul(stage) * speedMul(yard) * IDLE_PACE * extraWarehouseBoost(yard.gravelExtraWarehouses);
 }
 
 /** 철근 작업 단계를 올린 뒤에만 철근 야적이 쌓인다. */
@@ -692,7 +940,7 @@ export function steelRatePerSec(yard: YardPowerInput, hangarOpen: boolean) {
   if (!hangarOpen || stage <= 0) return 0;
   const hangar = yard.hangarBuilt ? yard.hangarLevel : 0;
   const base = 0.014 + hangar * 0.014 + yard.engineLevel * 0.005 + (yard.gearIdle ?? 0) * 0.008;
-  return base * collectStageMul(stage) * speedMul(yard) * IDLE_PACE;
+  return base * collectStageMul(stage) * speedMul(yard) * IDLE_PACE * extraWarehouseBoost(yard.steelExtraWarehouses);
 }
 
 export function goldPlantPerDay(level: number) {
@@ -769,11 +1017,17 @@ export function jobRewardBounds(
   level: number,
 ) {
   const job = JOBS[jobId];
+  if (job.payout !== "materials") {
+    return {
+      min: jobRewardAmounts(jobId, 0),
+      max: jobRewardAmounts(jobId, 0),
+    };
+  }
   const base = rewardBase * loadSize;
   const fastestMs = Math.max(1000, job.minClearMs);
   const timeBonus = Math.max(0, 8 - Math.floor(fastestMs / 10000));
   const skillBonus = Math.max(jobLoadCap(jobId), 1) * 2;
-  const mul = jobLevelRewardMul(level);
+  const mul = jobLevelRewardMul(level) * JOB_MATERIAL_PAYOUT_MUL;
   if (job.mode === "scoop") {
     const maxReward = Math.max(1, Math.round((base + timeBonus) * mul));
     return {
@@ -841,8 +1095,7 @@ export function upgradePreview(
   };
   const nowRate = rateOf(yard);
   const nowPower = jobPower(yard);
-  const previewMaterial =
-    target === "gravelWarehouse" ? "gravel" : target === "steelWarehouse" ? "steel" : "dirt";
+  const previewMaterial = isWarehouseId(target) ? warehouseMaterial(target) : "dirt";
   const nowCap = materialWarehouseCap(yard, previewMaterial);
   const next = { ...yard };
   if (target === "excavator") {
@@ -858,6 +1111,13 @@ export function upgradePreview(
   else if (target === "warehouse") next.warehouseLevel += 1;
   else if (target === "gravelWarehouse") next.gravelWarehouseLevel += 1;
   else if (target === "steelWarehouse") next.steelWarehouseLevel += 1;
+  else if (target === "dirtWarehouse2" || target === "dirtWarehouse3") {
+    next.dirtExtraWarehouses = bumpExtra(next.dirtExtraWarehouses, target === "dirtWarehouse2" ? 0 : 1);
+  } else if (target === "gravelWarehouse2" || target === "gravelWarehouse3") {
+    next.gravelExtraWarehouses = bumpExtra(next.gravelExtraWarehouses, target === "gravelWarehouse2" ? 0 : 1);
+  } else if (target === "steelWarehouse2" || target === "steelWarehouse3") {
+    next.steelExtraWarehouses = bumpExtra(next.steelExtraWarehouses, target === "steelWarehouse2" ? 0 : 1);
+  }
 
   const lookOf = (input: YardPowerInput) =>
     visualTier(
@@ -875,18 +1135,30 @@ export function upgradePreview(
                   ? input.gravelWarehouseLevel
                   : target === "steelWarehouse"
                     ? input.steelWarehouseLevel
-                    : 1,
+                    : target === "dirtWarehouse2"
+                      ? extraLevel(input.dirtExtraWarehouses, 0)
+                      : target === "dirtWarehouse3"
+                        ? extraLevel(input.dirtExtraWarehouses, 1)
+                        : target === "gravelWarehouse2"
+                          ? extraLevel(input.gravelExtraWarehouses, 0)
+                          : target === "gravelWarehouse3"
+                            ? extraLevel(input.gravelExtraWarehouses, 1)
+                            : target === "steelWarehouse2"
+                              ? extraLevel(input.steelExtraWarehouses, 0)
+                              : target === "steelWarehouse3"
+                                ? extraLevel(input.steelExtraWarehouses, 1)
+                                : 1,
     );
 
   return {
     now: {
-      ratePerMin: Math.round(nowRate * 60),
+      ratePerMin: previewRatePerMin(nowRate),
       cap: nowCap,
       perfectPct: Math.round(nowPower.perfectWindow * 100),
       look: lookOf(yard),
     },
     next: {
-      ratePerMin: Math.round(rateOf(next) * 60),
+      ratePerMin: previewRatePerMin(rateOf(next)),
       cap: materialWarehouseCap(next, previewMaterial),
       perfectPct: Math.round(jobPower(next).perfectWindow * 100),
       look: lookOf(next),

@@ -23,6 +23,7 @@ const SPOTS: Record<string, { x: number; y: number }> = {
   gravel: { x: 62, y: 24 },
   steel: { x: 70, y: 38 },
   cafe: { x: 16, y: 50 },
+  parking: { x: 22, y: 62 },
   excavator: { x: 42, y: 52 },
 };
 
@@ -200,7 +201,7 @@ export function YardStage2D({
         style={{ left: `${spot.x}%`, top: `${spot.y}%` }}
         onClick={() => onSelect(id)}
       >
-        <img src={`/images/play/${id}.webp?v=${YARD_ART}`} alt="" />
+        <img src={`/images/play/${id === "parking" ? "warehouse" : id}.webp?v=${YARD_ART}`} alt="" />
         <span>{built ? BUILDING_META[id].name : "빈 기초"}</span>
         {upgradeReady?.[id] && !worldUiHidden ? (
           <i className="yk-upgrade-mark" aria-hidden>
@@ -306,6 +307,7 @@ export function YardStage2D({
         <img className="yk-yard-2d-map" src={`/images/play/yard.webp?v=${YARD_ART}`} alt="" />
         {building("office", yard.officeBuilt)}
         {building("warehouse", yard.warehouseBuilt)}
+        {building("parking", true)}
         {yard.unlockedRegions.includes("workshop") ? building("workshop", yard.workshopBuilt) : null}
         {yard.unlockedRegions.includes("hangar") ? building("hangar", yard.hangarBuilt) : null}
         <button type="button" className="yk-yard-unit is-patrol" style={{ left: "42%", top: "52%" }} onClick={() => onSelect("excavator")}>

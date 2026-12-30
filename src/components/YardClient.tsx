@@ -13,10 +13,11 @@ import { signOut } from "next-auth/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BUILDING_MARKS, BUILDING_META, isWarehouseId, warehouseMaterial, type BuildingId, type JobId } from "@/src/lib/balance";
 import { cafeGiftHint, type CafeGiftGrant } from "@/src/lib/cafe";
-import { GEAR_GRADES } from "@/src/lib/gear";
+import { GEAR_BOXES, GEAR_GRADES } from "@/src/lib/gear";
+import { truckDurationLabel } from "@/src/lib/truck";
 import { BRAND_LINEUP, COMPANY } from "@/src/lib/company";
 import { LOTS, REGION_META, type RegionId, type RegionStatus } from "@/src/lib/layout";
-import { MATERIAL_META, canAfford, type CollectKind, type Cost } from "@/src/lib/materials";
+import { MATERIAL_META, canAfford, isMaterialId, type CollectKind, type Cost } from "@/src/lib/materials";
 import { clearPlayHistoryBlock } from "@/src/lib/play-history";
 import type { CameraCue } from "@/src/game/yard/YardCamera";
 import type { SelectTarget } from "@/src/game/yard/YardCanvas";
@@ -28,6 +29,12 @@ import { RankingBoard } from "./RankingBoard";
 import { DefenseDifficultyModal } from "./DefenseDifficultyModal";
 import { CostIcons, GameIcon, IconCount } from "./GameIcon";
 import CafeGiftModal from "./CafeGiftModal";
+import { CafeGiftConfirmModal } from "./CafeGiftConfirmModal";
+import shortage from "./CostShortage.module.css";
+import upgradeStyles from "./MachineUpgrade.module.css";
+import { RewardModal, resourceRewards, useRewardModal, type RewardItem } from "./RewardModal";
+import { WorkSlotPanel, type WorkSlotItem } from "./WorkSlotPanel";
+import orderStyles from "./CommissionOrder.module.css";
 import BuildingLevelUp, { BuildingLevelUpButton } from "./BuildingLevelUp";
 import { PartUpgradeBadge, PartUpgradeDot } from "./PartUpgradeBadge";
 import { canUpgradeGear, getPartUpgradeAvailability } from "@/src/lib/partUpgradeAvailability";
@@ -187,6 +194,7 @@ type YardState = {
     gradeName: string;
     gradeColor: string;
     durationMs: number;
+    note?: string;
     refreshCount: number;
     refreshCost: number;
     want: Cost;
@@ -202,6 +210,7 @@ type YardState = {
     nextAt: string | null;
     lastAt: string | null;
     cooldownMs: number;
+    overflowRisk?: boolean;
   };
   buildings: Array<{
     id: BuildingId;
@@ -245,6 +254,7 @@ type YardState = {
     category: string;
     blurb: string;
     level: number;
+    attackRole?: { advantage: string; trait: string; detail: string };
     summary: Array<{ key: string; label: string; value: string; group?: "defense" | "yard" }>;
     parts: Array<{
       id: string;
@@ -393,8 +403,11 @@ type YardState = {
     hint: string;
     rewardMin: Cost;
     rewardMax: Cost;
+    goldMin?: number;
     goldMax?: number;
+    diamondMin?: number;
     diamondMax?: number;
+    diamondChance?: number;
   }>;
   parking: {
     level: number;
@@ -539,7 +552,8 @@ function BuildingCostRow({
         return (
           <span
             key={id}
-            className={`yk-build-cost-item${short ? " is-short" : ""}`}
+            className={`yk-build-cost-item${short ? ` is-short ${shortage.chip}` : ""}`}
+            data-short={short || undefined}
             aria-label={`${MATERIAL_META[id].name} ${stock[id]} / ${cost[id]}`}
           >
             <img src={materialIcon(id)} alt="" />
@@ -602,16 +616,26 @@ const PART_LABEL: Record<string, string> = {
   drive: "주행부",
 };
 
+function rangeLabel(low: number, high: number) {
+  return low === high ? String(low) : `${low}~${high}`;
+}
+
 function JobRewardRange({
   min,
   max,
+  goldMin = 0,
   goldMax = 0,
+  diamondMin = 0,
   diamondMax = 0,
+  diamondChance = 0,
 }: {
   min: Cost;
   max: Cost;
+  goldMin?: number;
   goldMax?: number;
+  diamondMin?: number;
   diamondMax?: number;
+  diamondChance?: number;
 }) {
   const rows = (
     [
@@ -625,19 +649,22 @@ function JobRewardRange({
       {rows.map(([id, low, high]) => (
         <span key={id}>
           <GameIcon id={id} size={16} />
-          <b>{low === high ? low : `${low}~${high}`}</b>
+          <b>{rangeLabel(low, high)}</b>
         </span>
       ))}
       {goldMax > 0 ? (
         <span>
           <GameIcon id="gold" size={16} />
-          <b>1</b>
+          <b>{rangeLabel(goldMin, goldMax)}</b>
         </span>
       ) : null}
       {diamondMax > 0 ? (
         <span>
           <GameIcon id="diamond" size={16} />
-          <b>0~1</b>
+          <b>
+            {rangeLabel(diamondMin, diamondMax)}
+            {diamondChance > 0 && diamondChance < 1 ? ` (${Math.round(diamondChance * 100)}%)` : ""}
+          </b>
         </span>
       ) : null}
     </span>
@@ -667,7 +694,9 @@ export function YardClient({
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
   const [now, setNow] = useState(Date.now());
-  const completionBusyRef = useRef(false);
+  const completionBusyRef = useRef(new Set<BuildingId>());
+  const mutationRef = useRef(0);
+  const { rewards, showRewards, closeRewards } = useRewardModal();
   const [celebrate, setCelebrate] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [shopOpen, setShopOpen] = useState(false);
@@ -683,6 +712,7 @@ export function YardClient({
     reward: CafeGiftGrant | null;
     error: string | null;
   } | null>(null);
+  const [cafeConfirm, setCafeConfirm] = useState(false);
   const cafeBusyRef = useRef(false);
   const [marketOpen, setMarketOpen] = useState(false);
   const [buyConfirm, setBuyConfirm] = useState<{ boxId: "standard" | "premium"; pack: "one" | "ten" } | null>(null);
@@ -705,22 +735,9 @@ export function YardClient({
   const prevRef = useRef<YardState | null>(null);
   const timers = useRef<number[]>([]);
   const collectingRef = useRef(false);
-  const harvestPopId = useRef(0);
-  const [harvestPops, setHarvestPops] = useState<Array<{ id: number; kind: CollectKind; amount: number }>>([]);
-
-  const showHarvestPop = useCallback((kind: CollectKind, amount: number) => {
-    if (amount <= 0) {
-      setHarvestPops((current) => current.filter((pop) => pop.kind !== kind));
-      return 0;
-    }
-    const id = ++harvestPopId.current;
-    setHarvestPops((current) => [...current.filter((pop) => pop.kind !== kind), { id, kind, amount }]);
-    window.setTimeout(() => {
-      setHarvestPops((current) => current.filter((pop) => pop.id !== id));
-    }, 1100);
-    return id;
-  }, []);
+  const [truckSwap, setTruckSwap] = useState<{ phase: "out" | "in"; token: number } | null>(null);
   const truckBusyRef = useRef(false);
+  const truckSwapRef = useRef(0);
   const truckDepartLoaded = useRef(false);
   const truckDepartToast = useRef("");
   const [truckDeparting, setTruckDeparting] = useState(false);
@@ -898,6 +915,7 @@ export function YardClient({
   );
 
   const load = useCallback(async () => {
+    const mutation = mutationRef.current;
     const res = await fetch("/api/yard");
     if (res.status === 401) {
       router.push("/login");
@@ -917,6 +935,8 @@ export function YardClient({
       setError(data?.error ?? "기지 상태를 불러오지 못했습니다.");
       return;
     }
+    // 요청 도중 플레이어 행동이 반영됐으면 늦게 도착한 이전 상태를 버린다.
+    if (mutation !== mutationRef.current) return;
     applyState(data);
   }, [applyState, router]);
 
@@ -1076,23 +1096,21 @@ export function YardClient({
   }, [state]);
 
   const activeWorks = useMemo(() => {
-    if (!state) return [];
     const items: Array<{
       key: string;
       title: string;
-      detail: string;
       until: string;
       durationMs: number;
       buildingId?: BuildingId;
       machineId?: string;
       excavator?: boolean;
     }> = [];
+    if (!state) return { buildings: items, machines: [] };
     for (const building of state.buildings) {
       if (!building.upgradingUntil) continue;
       items.push({
         key: `building-${building.id}`,
         title: BUILDING_META[building.id].name,
-        detail: building.constructing ? "건설 중" : "업그레이드 중",
         until: building.upgradingUntil,
         durationMs: building.durationMs,
         buildingId: building.id,
@@ -1103,7 +1121,6 @@ export function YardClient({
       machineWorks.push({
         key: "excavator",
         title: "얀마 굴착기",
-        detail: "업그레이드 중",
         until: state.yard.upgrades.excavator,
         durationMs: state.excavator.durationMs,
         excavator: true,
@@ -1115,17 +1132,15 @@ export function YardClient({
         machineWorks.push({
           key: `${machine.brandId}-${part.id}`,
           title: `${machine.brandKo} ${PART_LABEL[part.id] ?? part.id}`,
-          detail: "강화 중",
           until: part.upgradingUntil,
           durationMs: part.durationMs,
           machineId: machine.brandId,
         });
       }
     }
-    return [...items, ...machineWorks];
+    items.sort((a, b) => Date.parse(a.until) - Date.parse(b.until));
+    return { buildings: items, machines: machineWorks };
   }, [state]);
-
-  const workBusy = Boolean(state?.buildings.some((building) => building.upgradingUntil));
   const partUpgrades = useMemo(() => getPartUpgradeAvailability(state), [state]);
   const equipmentBusy = Boolean(
     state?.yard.upgrades.excavator ||
@@ -1248,6 +1263,7 @@ export function YardClient({
       setError(data?.error ?? "요청 실패");
       return null;
     }
+    mutationRef.current += 1;
     return data;
   }
 
@@ -1313,8 +1329,8 @@ export function YardClient({
   }
 
   async function completeBuild(id: BuildingId) {
-    if (completionBusyRef.current) return false;
-    completionBusyRef.current = true;
+    if (completionBusyRef.current.has(id)) return false;
+    completionBusyRef.current.add(id);
     try {
       const data = await post("/api/yard/complete", { buildingId: id });
       if (!data) {
@@ -1329,7 +1345,7 @@ export function YardClient({
       void load();
       return false;
     } finally {
-      completionBusyRef.current = false;
+      completionBusyRef.current.delete(id);
     }
   }
 
@@ -1354,36 +1370,35 @@ export function YardClient({
     }
   }
 
-  async function tradeMarket(side: "sell" | "buy", material: string, name: string, amount: number, gold: number) {
+  async function tradeMarket(side: "sell" | "buy", material: string, amount: number, gold: number) {
     const data = await post("/api/yard/trade", { side, material, amount });
     if (data) {
       applyState(data as YardState);
-      showToast(side === "sell" ? `${name} ${amount}개를 팔아 골드 ${gold}` : `${name} ${amount}개를 골드 ${gold}에 샀습니다`);
+      if (side === "sell") showRewards(resourceRewards({ gold }));
+      else if (isMaterialId(material)) showRewards(resourceRewards({ [material]: amount }));
     }
   }
 
-  async function exchangeMarket(
-    from: string,
-    to: string,
-    fromName: string,
-    toName: string,
-    give: number,
-    receive: number,
-  ) {
+  async function exchangeMarket(from: string, to: string, give: number, receive: number) {
     const data = await post("/api/yard/trade", { side: "exchange", from, to, amount: give });
     if (data) {
       applyState(data as YardState);
-      showToast(`${fromName} ${give}개를 ${toName} ${receive}개로 교환했습니다`);
+      if (isMaterialId(to)) showRewards(resourceRewards({ [to]: receive }));
     }
   }
 
   async function claimRepeat(goalId: string) {
+    const goal = state?.repeatGoals?.find((item) => item.id === goalId);
     const data = await post("/api/missions/repeat", { goalId });
     if (!data) return;
     applyState(data as YardState);
     setCelebrate(true);
     window.setTimeout(() => setCelebrate(false), 900);
-    showToast("반복 목표 보상을 받았습니다");
+    const gained = resourceRewards({ gold: goal?.gold ?? 0 });
+    if (goal?.boxes) {
+      gained.push({ key: "box:standard", name: GEAR_BOXES.standard.name, image: GEAR_BOXES.standard.image, amount: goal.boxes });
+    }
+    if (!showRewards(gained)) showToast("반복 목표 완료");
   }
 
   async function claimMission(missionId: string) {
@@ -1394,20 +1409,26 @@ export function YardClient({
     const mission = next.missions?.find((item) => item.id === missionId);
     const period =
       next.dailyMissions?.find((item) => item.id === missionId) ??
-      next.weeklyMissions?.find((item) => item.id === missionId);
+      next.weeklyMissions?.find((item) => item.id === missionId) ??
+      state?.dailyMissions?.find((item) => item.id === missionId) ??
+      state?.weeklyMissions?.find((item) => item.id === missionId);
     const unlock = mission?.unlockBrand;
     setCelebrate(true);
     window.setTimeout(() => setCelebrate(false), 900);
-    if (period) {
-      showToast(`미션 완료 · 골드 ${period.gold} · 다이아 ${period.diamonds}`);
-      return;
+    const gained: RewardItem[] = resourceRewards({
+      gold: (period ?? mission)?.gold ?? 0,
+      diamond: (period ?? mission)?.diamonds ?? 0,
+    });
+    if (unlock) {
+      gained.unshift({
+        key: `machine:${unlock.id}`,
+        name: `${unlock.brandKo} ${unlock.category}`,
+        image: `/images/play/${unlock.id}.webp`,
+        amount: 1,
+      });
+      setSelectedMachineId(unlock.id);
     }
-    showToast(
-      unlock
-        ? `미션 완료 · ${unlock.brandKo} ${unlock.category} 해제!`
-        : `미션 완료 · 골드 ${mission?.gold ?? 0}`,
-    );
-    if (unlock) setSelectedMachineId(unlock.id);
+    if (!showRewards(gained)) showToast("미션 완료");
   }
 
   async function collect(kind: CollectKind) {
@@ -1419,14 +1440,37 @@ export function YardClient({
       if (data.state) applyState(data.state);
       const gained = data.collected ?? 0;
       if (gained <= 0) showToast(data.label ?? "아직 쌓인 재료가 적습니다.");
+      else showRewards(resourceRewards({ [kind]: gained }));
       return gained;
     } finally {
       collectingRef.current = false;
     }
   }
 
-  async function claimCafeGift() {
+  function requestCafeGift() {
     if (cafeBusyRef.current) return;
+    const gift = state?.cafeGift;
+    const ready = gift?.open && (gift.ready || (gift.nextAt != null && Date.parse(gift.nextAt) <= now));
+    if (ready && gift?.overflowRisk) {
+      cafeBusyRef.current = true;
+      setCafeConfirm(true);
+      return;
+    }
+    void claimCafeGift(false);
+  }
+
+  function cancelCafeGift() {
+    setCafeConfirm(false);
+    cafeBusyRef.current = false;
+  }
+
+  function confirmCafeGift() {
+    setCafeConfirm(false);
+    void claimCafeGift(true);
+  }
+
+  async function claimCafeGift(confirmed: boolean) {
+    if (cafeBusyRef.current && !confirmed) return;
     cafeBusyRef.current = true;
     setError("");
     setCafeGiftModal({ reward: null, error: null });
@@ -1437,9 +1481,15 @@ export function YardClient({
     };
 
     try {
-      const res = await fetch("/api/yard/cafe-gift", { method: "POST" });
+      const res = await fetch("/api/yard/cafe-gift", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirmOverflow: confirmed }),
+      });
       const raw = await res.text();
-      let payload: (YardState & { error?: string; reward?: CafeGiftGrant; state?: YardState }) | null = null;
+      let payload:
+        | (YardState & { error?: string; needsConfirm?: boolean; reward?: CafeGiftGrant; state?: YardState })
+        | null = null;
       try {
         payload = raw ? JSON.parse(raw) : null;
       } catch {
@@ -1448,6 +1498,12 @@ export function YardClient({
       }
       if (!res.ok || !payload) {
         fail(payload?.error ?? "선물상자 수령에 실패했습니다.");
+        return;
+      }
+      if (payload.needsConfirm) {
+        if (payload.state) applyState(payload.state);
+        setCafeGiftModal(null);
+        setCafeConfirm(true);
         return;
       }
       if (!payload.reward) {
@@ -1479,9 +1535,17 @@ export function YardClient({
   async function actTruck(action: "fill" | "refresh" | "claim") {
     if (truckBusyRef.current) return;
     truckBusyRef.current = true;
+    const order = state?.truck;
     try {
-      const data = await post("/api/yard/truck", { action });
-      if (!data) return;
+      if (action === "refresh") setTruckSwap((current) => ({ phase: "out", token: current?.token ?? 0 }));
+      const [data] = await Promise.all([
+        post("/api/yard/truck", { action }),
+        action === "refresh" ? new Promise((resolve) => window.setTimeout(resolve, 240)) : null,
+      ]);
+      if (!data) {
+        if (action === "refresh") setTruckSwap(null);
+        return;
+      }
       applyState(data);
       if (action === "fill") {
         truckDepartLoaded.current = true;
@@ -1490,15 +1554,18 @@ export function YardClient({
         setSelected(null);
       }
       if (action === "refresh") {
-        showToast("새 주문을 받았습니다");
+        const token = ++truckSwapRef.current;
+        setTruckSwap({ phase: "in", token });
+        window.setTimeout(() => {
+          setTruckSwap((current) => (current?.phase === "in" && current.token === token ? null : current));
+        }, 800);
       }
       if (action === "claim") {
-        const gold = data.yard.gold - (state?.yard.gold ?? 0);
-        const diamonds = data.yard.diamonds - (state?.yard.diamonds ?? 0);
-        showToast(
-          diamonds > 0 ? `골드 ${gold} · 다이아 ${diamonds} 수령` : `골드 ${gold} 수령`,
-        );
+        showRewards(resourceRewards({ gold: order?.rewardGold ?? 0, diamond: order?.rewardDiamonds ?? 0 }));
       }
+    } catch {
+      setTruckSwap(null);
+      setError("서버와 연결하지 못했습니다.");
     } finally {
       truckBusyRef.current = false;
     }
@@ -1732,12 +1799,10 @@ export function YardClient({
           cafeGiftOpen={state.cafeGift.open}
           cafeGiftReady={cafeReady}
           cafeGiftCountdown={cafeCountdownLabel(cafeWaitMs)}
-          onClaimCafeGift={() => void claimCafeGift()}
+          onClaimCafeGift={requestCafeGift}
           ownedBrandIds={ownedBrandIds}
           harvest={canvasHarvest}
           onHarvest={stableHarvest}
-          harvestPops={harvestPops}
-          onHarvestPop={showHarvestPop}
           upgradeReady={canvasUpgradeReady}
           onCompleteConstruction={completeBuild}
           nextBuild={state.nextBuild}
@@ -1749,6 +1814,8 @@ export function YardClient({
           highlightLot={highlightLot}
           worldUiHidden={Boolean(
             cafeGiftModal ||
+            cafeConfirm ||
+            rewards.length > 0 ||
             selected ||
               selectedMachineId ||
               shopOpen ||
@@ -1907,46 +1974,26 @@ export function YardClient({
 
         <div className="yk-yard-status">
           <div className="yk-work-rail" aria-label="작업 중">
-            <div className={`yk-work-panel${activeWorks.length ? " is-busy" : ""}`}>
-              <span className="yk-work-chip-kicker">작업 중</span>
-              {activeWorks.length ? (
-                activeWorks.map((work) => {
-                  const remain = Math.max(0, Date.parse(work.until) - now);
-                  const progress = work.durationMs > 0 ? Math.min(1, Math.max(0, 1 - remain / work.durationMs)) : 0;
-                  return (
-                    <button
-                      key={work.key}
-                      type="button"
-                      className={`yk-work-row${work.machineId || work.excavator ? " is-machine" : ""}`}
-                      onClick={() => {
-                        closeSheets();
-                        if (work.excavator) setSelected("excavator");
-                        else if (work.buildingId) setSelected(work.buildingId);
-                        else if (work.machineId) setSelectedMachineId(work.machineId);
-                      }}
-                    >
-                      <span className="yk-work-row-detail">
-                        {work.buildingId && remain <= 0 ? "공사 종료" : work.detail}
-                      </span>
-                      <span className="yk-work-row-line">
-                        <strong>{work.title}</strong>
-                        <span>{work.buildingId && remain <= 0 ? "완료 대기" : waitLabel(remain)}</span>
-                      </span>
-                      <span className="yk-work-progress" aria-hidden>
-                        <i style={{ width: `${Math.round(progress * 100)}%` }} />
-                      </span>
-                    </button>
-                  );
-                })
-              ) : (
-                <div className="yk-work-row is-idle">
-                  <strong>작업없음</strong>
-                  <span className="yk-work-progress" aria-hidden>
-                    <i style={{ width: "0%" }} />
-                  </span>
-                </div>
-              )}
-            </div>
+            <WorkSlotPanel
+              now={now}
+              timeLabel={waitLabel}
+              buildings={activeWorks.buildings.map((work): WorkSlotItem => ({
+                ...work,
+                awaitsConfirm: true,
+                onOpen: () => {
+                  closeSheets();
+                  if (work.buildingId) setSelected(work.buildingId);
+                },
+              }))}
+              machines={activeWorks.machines.map((work): WorkSlotItem => ({
+                ...work,
+                onOpen: () => {
+                  closeSheets();
+                  if (work.excavator) setSelected("excavator");
+                  else if (work.machineId) setSelectedMachineId(work.machineId);
+                },
+              }))}
+            />
           </div>
         </div>
       </div>
@@ -2026,6 +2073,7 @@ export function YardClient({
             key="yanmar"
             machine={state.machines.find((machine) => machine.brandId === "yanmar") ?? null}
             gold={state.yard.gold}
+            stock={stock}
             now={now}
             equipmentBusy={equipmentBusy}
             error={error}
@@ -2040,7 +2088,7 @@ export function YardClient({
         ) : null}
 
         {selected === "truck" && state.truck.open ? (
-          <div data-modal="truck" className="yk-panel yk-truck-panel mb-2 overflow-y-auto px-4 py-3">
+          <div data-modal="truck" data-swap={truckSwap?.phase} className="yk-panel yk-truck-panel mb-2 overflow-y-auto px-4 py-3">
             <header data-modal-header className="yk-truck-head">
               <div>
                 <h2>의뢰소</h2>
@@ -2050,11 +2098,12 @@ export function YardClient({
               </button>
             </header>
             <div className="yk-truck-load">
-              <div className="yk-truck-art">
+              <div className={`yk-truck-art ${orderStyles.art}`}>
                 <img src="/images/play/truck.webp?v=dump4" alt="" />
               </div>
               <div
-                className="yk-truck-side"
+                key={truckSwap?.token ?? 0}
+                className={`yk-truck-side ${orderStyles.side}`}
                 style={{
                   borderColor: state.truck.gradeColor,
                   ["--truck-grade" as string]: state.truck.gradeColor,
@@ -2066,8 +2115,11 @@ export function YardClient({
                 >
                   {state.truck.gradeName}
                 </span>
+                {state.truck.note && state.truck.trip !== "skip" ? (
+                  <p className={orderStyles.note}>{state.truck.note}</p>
+                ) : null}
                 {state.truck.phase === "order" ? (
-                  <div className="yk-truck-needs">
+                  <div className={`yk-truck-needs ${orderStyles.needs}`}>
                     {(["dirt", "gravel", "steel"] as const)
                       .filter((id) => state.truck.want[id] > 0)
                       .map((id) => {
@@ -2115,19 +2167,36 @@ export function YardClient({
               </div>
             </div>
             {state.truck.phase !== "away" || state.truck.trip === "deliver" ? (
-              <div className="yk-truck-reward">
-                <span>주문 보상</span>
-                <span className="inline-flex items-center gap-2">
-                  <IconCount id="gold" value={state.truck.rewardGold} size={18} label={`골드 ${state.truck.rewardGold}`} />
-                  {state.truck.rewardDiamonds > 0 ? (
-                    <IconCount
-                      id="diamond"
-                      value={state.truck.rewardDiamonds}
-                      size={18}
-                      label={`다이아 ${state.truck.rewardDiamonds}`}
-                    />
-                  ) : null}
-                </span>
+              <div
+                key={truckSwap?.token ?? 0}
+                className={`${orderStyles.meta}${state.truck.phase === "order" ? "" : ` ${orderStyles.single}`}`}
+              >
+                <div className={orderStyles.cell}>
+                  <small>주문 보상</small>
+                  <span className={orderStyles.value}>
+                    <IconCount id="gold" value={state.truck.rewardGold} size={18} label={`골드 ${state.truck.rewardGold}`} />
+                    {state.truck.rewardDiamonds > 0 ? (
+                      <IconCount
+                        id="diamond"
+                        value={state.truck.rewardDiamonds}
+                        size={18}
+                        label={`다이아 ${state.truck.rewardDiamonds}`}
+                      />
+                    ) : null}
+                  </span>
+                </div>
+                {state.truck.phase === "order" ? (
+                  <div className={orderStyles.cell}>
+                    <small>배달 소요시간</small>
+                    <strong className={`${orderStyles.value} ${orderStyles.time}`}>
+                      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2.6" aria-hidden="true">
+                        <circle cx="12" cy="12" r="9" />
+                        <path d="M12 7v5l3.5 2" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                      {truckDurationLabel(state.truck.durationMs)}
+                    </strong>
+                  </div>
+                ) : null}
               </div>
             ) : (
               <p className="yk-truck-note">돌아오면 새 주문과 보상이 표시됩니다</p>
@@ -2138,9 +2207,15 @@ export function YardClient({
                 <button
                   type="button"
                   className="yk-truck-refresh"
-                  disabled={!state}
+                  disabled={truckSwap?.phase === "out"}
                   onClick={() => void actTruck("refresh")}
                 >
+                  <span
+                    className={`${orderStyles.spin}${truckSwap?.phase === "out" ? ` ${orderStyles.spinning}` : ""}`}
+                    aria-hidden="true"
+                  >
+                    ↻
+                  </span>
                   <span>새로고침</span>
                   {state.truck.refreshCost <= 0 ? (
                     <em>무료</em>
@@ -2150,13 +2225,14 @@ export function YardClient({
                       value={state.truck.refreshCost}
                       size={16}
                       label={`골드 ${state.truck.refreshCost}`}
+                      short={state.yard.gold < state.truck.refreshCost}
                     />
                   )}
                 </button>
                 <button
                   type="button"
                   className="yk-truck-depart"
-                  disabled={!canAfford(stock, state.truck.want)}
+                  disabled={truckSwap?.phase === "out" || !canAfford(stock, state.truck.want)}
                   onClick={() => void actTruck("fill")}
                 >
                   트럭 출발
@@ -2225,7 +2301,6 @@ export function YardClient({
                 className="yk-build-go"
                 type="button"
                 disabled={
-                  workBusy ||
                   !selectedBuilding.affordable ||
                   (selectedBuilding.id === "exchange" && state.yard.officeLevel < 5) ||
                   (selectedBuilding.id === "goldPlant" && state.yard.officeLevel < 5) ||
@@ -2239,9 +2314,7 @@ export function YardClient({
                     ? "사무소 5레벨 필요"
                     : selectedBuilding.id === "diamondPlant" && state.yard.officeLevel < 6
                       ? "사무소 6레벨 필요"
-                      : workBusy
-                        ? "다른 작업 진행 중"
-                        : "건설"}
+                      : "건설"}
               </button>
             </div>
             {error ? <p data-modal-error className="yk-build-error">{error}</p> : null}
@@ -2560,7 +2633,7 @@ export function YardClient({
                   className="yk-hall-sub"
                   type="button"
                   disabled={!cafeReady}
-                  onClick={() => void claimCafeGift()}
+                  onClick={requestCafeGift}
                 >
                   {cafeReady ? "선물상자 열기" : cafeCountdownLabel(cafeWaitMs)}
                 </button>
@@ -2593,8 +2666,13 @@ export function YardClient({
                       disabled={!selectedBuilding.canRush}
                       onClick={() => void rushBuild()}
                     >
-                      <GameIcon id="diamond" size={16} />
-                      {selectedBuilding.rushDiamonds}
+                      <span
+                        className={`${shortage.part}${!selectedBuilding.canRush ? ` ${shortage.chip}` : ""}`}
+                        data-short={!selectedBuilding.canRush || undefined}
+                      >
+                        <GameIcon id="diamond" size={16} />
+                        <strong>{selectedBuilding.rushDiamonds}</strong>
+                      </span>
                     </BuildingLevelUpButton>
                   )}
                 </BuildingLevelUp>
@@ -2624,8 +2702,7 @@ export function YardClient({
                         disabled={
                           selectedBuilding.atMax ||
                           !selectedBuilding.reqsMet ||
-                          !selectedBuilding.affordable ||
-                          workBusy
+                          !selectedBuilding.affordable
                         }
                         onClick={() => void upgrade()}
                         label={
@@ -2635,9 +2712,7 @@ export function YardClient({
                               selectedBuilding.id === "parking"
                               ? `최대 레벨 Lv.${selectedBuilding.maxLevel}`
                               : `사무소 한도 · Lv.${selectedBuilding.maxLevel}`
-                            : workBusy
-                              ? "다른 작업 진행 중"
-                              : !selectedBuilding.reqsMet
+                            : !selectedBuilding.reqsMet
                                 ? "연계 조건 필요"
                                 : !selectedBuilding.affordable
                                   ? "재료 부족"
@@ -2947,8 +3022,11 @@ export function YardClient({
                         <JobRewardRange
                           min={job.rewardMin}
                           max={job.rewardMax}
+                          goldMin={job.goldMin}
                           goldMax={job.goldMax}
+                          diamondMin={job.diamondMin}
                           diamondMax={job.diamondMax}
+                          diamondChance={job.diamondChance}
                         />
                       </span>
                       <span className="yk-job-dispatch">
@@ -2982,6 +3060,7 @@ export function YardClient({
             key={selectedMachine.brandId}
             machine={selectedMachine}
             gold={state.yard.gold}
+            stock={stock}
             now={now}
             equipmentBusy={equipmentBusy}
             error={error}
@@ -3004,7 +3083,7 @@ export function YardClient({
               </button>
             </div>
             {fleetFocus ? (
-              <div className={`yk-fleet-info${fleetFocus.brandId === "yanmar" ? " is-yanmar" : ""}`}>
+              <div className="yk-fleet-info">
                 <img src={`/images/play/${fleetFocus.brandId}.webp`} alt="" />
                 <div className="yk-fleet-info-body">
                   <div className="yk-modal-detail-scroll" data-modal-scroll>
@@ -3044,9 +3123,7 @@ export function YardClient({
                   <button
                     key={machine.brandId}
                     type="button"
-                    className={`yk-fleet-inv-slot${active ? " is-on" : ""}${
-                      machine.brandId === "yanmar" ? " is-yanmar" : ""
-                    }`}
+                    className={`yk-fleet-inv-slot${active ? " is-on" : ""}`}
                     aria-label={`${machine.brandKo} ${machine.category} Lv.${machine.level}`}
                     aria-pressed={active}
                     onClick={() => setFleetFocusId(machine.brandId)}
@@ -3111,7 +3188,19 @@ export function YardClient({
                         <p className="yk-gear-detail-cost">
                           {!selected.locked && !selected.maxed ? (
                             <>
-                              중복 {selected.needCopies} · <GameIcon id="gold" size={14} /> {selected.needGold}
+                              <span
+                                className={`${shortage.part}${selected.copies < selected.needCopies ? ` ${shortage.short}` : ""}`}
+                                data-short={selected.copies < selected.needCopies || undefined}
+                              >
+                                중복 {selected.needCopies}
+                              </span>
+                              ·
+                              <span
+                                className={`${shortage.part}${state.yard.gold < selected.needGold ? ` ${shortage.short}` : ""}`}
+                                data-short={state.yard.gold < selected.needGold || undefined}
+                              >
+                                <GameIcon id="gold" size={14} /> {selected.needGold}
+                              </span>
                             </>
                           ) : (
                             <span aria-hidden>&nbsp;</span>
@@ -3246,7 +3335,8 @@ export function YardClient({
                     <div className="yk-market-box-actions">
                       <button
                         type="button"
-                        className="yk-market-buy"
+                        className={`yk-market-buy${box.canBuyOne ? "" : ` ${shortage.button}`}`}
+                        data-short={!box.canBuyOne || undefined}
                         disabled={!box.canBuyOne || shopBusy}
                         onClick={() => setBuyConfirm({ boxId: box.boxId, pack: "one" })}
                       >
@@ -3257,7 +3347,8 @@ export function YardClient({
                       </button>
                       <button
                         type="button"
-                        className="yk-market-buy is-bundle"
+                        className={`yk-market-buy is-bundle${box.canBuyTen ? "" : ` ${shortage.button}`}`}
+                        data-short={!box.canBuyTen || undefined}
                         disabled={!box.canBuyTen || shopBusy}
                         onClick={() => setBuyConfirm({ boxId: box.boxId, pack: "ten" })}
                       >
@@ -3296,11 +3387,11 @@ export function YardClient({
             <ExchangeShop
               items={state.market ?? []}
               gold={state.yard.gold}
-              onTrade={(side, material, name, amount, gold) => {
-                void tradeMarket(side, material, name, amount, gold);
+              onTrade={(side, material, _name, amount, gold) => {
+                void tradeMarket(side, material, amount, gold);
               }}
-              onExchange={(from, to, fromName, toName, give, receive) => {
-                void exchangeMarket(from, to, fromName, toName, give, receive);
+              onExchange={(from, to, _fromName, _toName, give, receive) => {
+                void exchangeMarket(from, to, give, receive);
               }}
             />
             {error ? <p data-modal-error className="mt-1 text-sm font-bold text-red-700">{error}</p> : null}
@@ -3486,7 +3577,7 @@ export function YardClient({
                   <h2>{buyConfirm.pack === "ten" ? "10+1개 구매" : "1개 구매"}</h2>
                   </div>
                   <div className="yk-modal-content" data-modal-scroll>
-                  <p className="yk-shop-confirm-cost">
+                  <p className={`yk-shop-confirm-cost${enough ? "" : ` ${shortage.short}`}`} data-short={!enough || undefined}>
                     <GameIcon id={box.payWith} size={28} />
                     <strong>{price}</strong>
                   </p>
@@ -3501,7 +3592,7 @@ export function YardClient({
                   <div className="yk-modal-footer">
                   <button
                     type="button"
-                    className={`yk-shop-pay ${box.payWith === "diamond" ? "is-diamond" : "is-gold"}`}
+                    className={`yk-shop-pay ${box.payWith === "diamond" ? "is-diamond" : "is-gold"}${enough ? "" : ` ${shortage.button}`}`}
                     disabled={!enough || shopBusy}
                     onClick={() => void buyGearBox(box.boxId, buyConfirm.pack)}
                   >
@@ -3726,6 +3817,7 @@ export function YardClient({
           </div>
         </div>
       ) : null}
+      {cafeConfirm ? <CafeGiftConfirmModal onConfirm={confirmCafeGift} onCancel={cancelCafeGift} /> : null}
       {cafeGiftModal ? (
         <CafeGiftModal
           reward={cafeGiftModal.reward}
@@ -3733,6 +3825,7 @@ export function YardClient({
           onClose={closeCafeGiftModal}
         />
       ) : null}
+      {rewards.length > 0 && !cafeGiftModal && !cafeConfirm ? <RewardModal items={rewards} onConfirm={closeRewards} /> : null}
     </main>
   );
 }
@@ -3740,6 +3833,7 @@ export function YardClient({
 function MachineUpgradePanel({
   machine,
   gold,
+  stock,
   now,
   equipmentBusy,
   error,
@@ -3749,6 +3843,7 @@ function MachineUpgradePanel({
 }: {
   machine: YardState["machines"][number] | null;
   gold: number;
+  stock: Cost;
   now: number;
   equipmentBusy: boolean;
   error: string;
@@ -3759,7 +3854,14 @@ function MachineUpgradePanel({
   const [pickedId, setPickedId] = useState<string | null>(null);
   if (!machine) return null;
 
-  const picked = machine.parts.find((part) => part.id === pickedId) ?? null;
+  const picked =
+    machine.parts.find((part) => part.id === pickedId) ??
+    machine.parts.find((part) => part.upgradingUntil) ??
+    machine.parts.find((part) => !part.max) ??
+    machine.parts[0] ??
+    null;
+  // 이미 치른 비용은 부족으로 표시하지 않는다.
+  const showShortage = Boolean(picked && !picked.upgradingUntil);
   const previewByLabel = new Map(
     picked && !picked.max ? picked.effects.map((effect) => [effect.label, effect.next]) : [],
   );
@@ -3794,14 +3896,23 @@ function MachineUpgradePanel({
       </div>
 
       <div className="yk-upgrade-hero">
-        <div className="yk-upgrade-art">
+        <div className={`yk-upgrade-art ${upgradeStyles.art}`}>
           <img src={`/images/play/${machine.brandId}.webp`} alt="" />
-        </div>
-        <section data-modal-scroll className="yk-upgrade-info" aria-label="중장비 능력 요약">
-          <h2>
+          <h2 className={upgradeStyles.name}>
             {machine.brandKo} {machine.category}
           </h2>
-          <p className="yk-upgrade-meta">장비 Lv.{machine.level}</p>
+          <span className={upgradeStyles.level} aria-label={`장비 레벨 ${machine.level}`}>
+            Lv.{machine.level}
+          </span>
+        </div>
+        <section data-modal-scroll className="yk-upgrade-info" aria-label="중장비 능력 요약">
+          {machine.attackRole ? (
+            <div className={upgradeStyles.role} title={machine.attackRole.detail}>
+              <small>최후의 현장</small>
+              <strong>{machine.attackRole.advantage}</strong>
+              <span>{machine.attackRole.trait}</span>
+            </div>
+          ) : null}
           <div className="yk-upgrade-summary-head">
             <p className="yk-upgrade-summary-kicker">능력 요약</p>
             <span>{picked ? "선택 항목 미리보기" : "현재 능력"}</span>
@@ -3828,7 +3939,7 @@ function MachineUpgradePanel({
       <section data-modal-scroll className="yk-upgrade-kind-panel" aria-label="업그레이드 종류">
         <div className="yk-upgrade-kinds" role="list">
           {machine.parts.map((part) => {
-            const selected = pickedId === part.id;
+            const selected = picked?.id === part.id;
             return (
               <button
                 key={part.id}
@@ -3876,8 +3987,14 @@ function MachineUpgradePanel({
               <em>재료</em>
               {picked && !picked.max ? (
                 <>
-                  <CostIcons cost={picked.cost} />
-                  <IconCount id="gold" value={picked.goldCost} size={16} label={`골드 ${picked.goldCost}`} />
+                  <CostIcons cost={picked.cost} stock={showShortage ? stock : undefined} />
+                  <IconCount
+                    id="gold"
+                    value={picked.goldCost}
+                    size={16}
+                    label={`골드 ${picked.goldCost}`}
+                    short={showShortage && gold < picked.goldCost}
+                  />
                 </>
               ) : (
                 <strong>{picked?.max ? "최대" : "—"}</strong>

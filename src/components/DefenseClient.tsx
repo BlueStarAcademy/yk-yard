@@ -44,16 +44,16 @@ import {
   stepDefense,
   type DefenseAction,
   type DefenseBattle,
-  type DefenseFailGuide,
   type DefenseLoadout,
   type DefenseMachine,
   type FieldBuffId,
-  defenseFailGuide,
+  defenseFailTips,
 } from "@/src/lib/defense";
 import {
   DEFENSE_SESSION_KEY,
   clearDefenseEntry,
   preloadDefenseMapImage,
+  prepareDefenseEntry,
   readDefenseEntry,
   writeDefenseEntry,
 } from "@/src/lib/defense-entry";
@@ -85,19 +85,8 @@ import { DefenseUnitSprite } from "@/src/components/DefenseUnitSprite";
 import { DefenseWorkSprite } from "@/src/components/DefenseWorkSprite";
 import { GameIcon, IconCount } from "@/src/components/GameIcon";
 
-type FinishResult = {
-  success: boolean;
-  officeHp: number;
-  officeMax?: number;
-  wavesCleared: number;
-  difficulty?: DefenseDifficulty;
-  unlockedNext?: DefenseDifficulty | null;
-  score?: number;
-  rewardLabel?: string;
-  gearNames?: string[];
-  refundedTicket?: boolean;
-  error?: string;
-};
+import { DefenseDifficultyModal } from "@/src/components/DefenseDifficultyModal";
+import { DefenseResultModal, type DefenseResult } from "@/src/components/DefenseResultModal";
 
 type DefenseLobby = {
   tickets: number;
@@ -265,8 +254,11 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
   const router = useRouter();
   const [loadout, setLoadout] = useState<DefenseLoadout | null>(null);
   const [battle, setBattle] = useState<DefenseBattle | null>(null);
-  const [result, setResult] = useState<FinishResult | null>(null);
-  const [failGuide, setFailGuide] = useState<DefenseFailGuide | null>(null);
+  const [result, setResult] = useState<DefenseResult | null>(null);
+  const [failTips, setFailTips] = useState<string[]>([]);
+  const [retrying, setRetrying] = useState(false);
+  const [retryError, setRetryError] = useState("");
+  const [picking, setPicking] = useState(false);
   const [leaveConfirm, setLeaveConfirm] = useState(false);
   const [error, setError] = useState("");
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
@@ -289,6 +281,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
   const finishing = useRef(false);
   const started = useRef(false);
   const startingRef = useRef(false);
+  const reenteringRef = useRef(false);
   const upgradeFxTimer = useRef<number | null>(null);
   const workSeen = useRef(new Map<number, { hp: number; progress: number; lane: number }>());
   const workFx = useRef<WorkFx[]>([]);
@@ -402,11 +395,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
     if (!sessionId.current || finishing.current) return;
     finishing.current = true;
     const ended = battleRef.current;
-    if (!abandon && ended && ended.done && !ended.success) {
-      setFailGuide(defenseFailGuide(ended));
-    } else {
-      setFailGuide(null);
-    }
+    setFailTips(ended && !ended.success ? defenseFailTips(ended) : []);
     const res = await fetch("/api/defense/finish", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -417,13 +406,67 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
         abandon,
       }),
     });
-    const data = (await res.json()) as FinishResult;
+    const data = (await res.json()) as DefenseResult;
     clearDefenseEntry();
     setResult(data);
     if (navigate && data.error) {
       router.replace("/yard");
     }
   }, [router]);
+
+  async function reenter(nextDifficulty: DefenseDifficulty) {
+    if (reenteringRef.current) return;
+    reenteringRef.current = true;
+    try {
+      const entry = await prepareDefenseEntry(nextDifficulty);
+      const entered =
+        entry.loadout.difficulty && isDefenseDifficulty(entry.loadout.difficulty)
+          ? entry.loadout.difficulty
+          : nextDifficulty;
+      window.history.replaceState(null, "", `/defense?difficulty=${entered}`);
+      const next = createDefenseBattle(entry.loadout);
+      if (upgradeFxTimer.current != null) window.clearTimeout(upgradeFxTimer.current);
+      upgradeFxTimer.current = null;
+      sessionId.current = entry.sessionId;
+      actions.current = [];
+      workSeen.current.clear();
+      workFx.current = [];
+      battleRef.current = next;
+      finishing.current = false;
+      startingRef.current = true;
+      speedRef.current = 1;
+      setSpeed(1);
+      setLoadout(entry.loadout);
+      setBattle(snapshot(next));
+      setSelectedBrandId(entry.loadout.machines[0]?.brandId ?? null);
+      setSelectedSlot(null);
+      setBuffMenuOpen(false);
+      setBossMenuOpen(false);
+      setLeaveConfirm(false);
+      setUpgradeFx(null);
+      setHint(SLOT_HINT);
+      setFailTips([]);
+      setError("");
+      setRetryError("");
+      setPicking(false);
+      setMapReady(true);
+      setResult(null);
+    } finally {
+      reenteringRef.current = false;
+    }
+  }
+
+  async function retry(nextDifficulty: DefenseDifficulty) {
+    setRetrying(true);
+    setRetryError("");
+    try {
+      await reenter(nextDifficulty);
+    } catch (err) {
+      setRetryError(err instanceof Error ? err.message : "최후의 현장을 시작할 수 없습니다.");
+    } finally {
+      setRetrying(false);
+    }
+  }
 
   useEffect(() => {
     if (!loadout) return;
@@ -648,6 +691,9 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
     );
   }
 
+  const playedDifficulty =
+    result?.difficulty ??
+    (loadout?.difficulty && isDefenseDifficulty(loadout.difficulty) ? loadout.difficulty : difficulty);
   const roadId = battle?.roadId ?? loadout?.roadId ?? "";
   const backgroundId = battle?.backgroundId ?? loadout?.backgroundId ?? "";
   const mapBackground = backgroundId ? defenseBackgroundOf(backgroundId) : null;
@@ -1538,67 +1584,28 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
         </div>
       ) : null}
 
-      {result ? (
-        <div className="yk-defense-modal">
-          <div data-modal="defense-result" role="dialog" aria-modal="true" aria-label="최후의 현장 결과" className="yk-panel w-full px-5 py-5">
-            <div className="yk-modal-title" data-modal-header>
-            <p className="text-xs font-black text-[var(--yk-red)]">YK건기 최후의 현장(TD)</p>
-            <h2 className="text-2xl font-black">{result.success ? "최후의 현장 성공" : "최후의 현장 종료"}</h2>
-            </div>
-            <div className="yk-modal-content yk-modal-stack" data-modal-scroll>
-            <p className="mt-2 text-sm">
-              {result.difficulty ? `${difficultyMeta(result.difficulty).name} · ` : ""}
-              {failGuide && !result.success
-                ? `클리어 ${result.wavesCleared}/${DEFENSE_WAVES} · ${failGuide.wave}웨이브에서 실패`
-                : `웨이브 ${result.wavesCleared}/${DEFENSE_WAVES}`}
-              {" · "}사무소 {result.officeHp}
-              {result.officeMax ? `/${result.officeMax}` : ""}
-            </p>
-            <p className="text-sm">보상 {result.rewardLabel ?? "없음"}</p>
-            {result.gearNames?.length ? (
-              <ul className="yk-defense-part-drops">
-                {result.gearNames.map((name, index) => (
-                  <li key={`${name}-${index}`}>{name}</li>
-                ))}
-              </ul>
-            ) : null}
-            <p className="text-sm font-black">점수 {(result.score ?? 0).toLocaleString("ko-KR")}</p>
-            {result.unlockedNext ? (
-              <p className="text-sm font-black text-[var(--yk-blue)]">
-                {difficultyMeta(result.unlockedNext).name} 난이도가 열렸습니다
-              </p>
-            ) : null}
-            {failGuide && !result.success ? (
-              <section className="yk-defense-fail-guide">
-                <p className="yk-defense-fail-kicker">{failGuide.wave}웨이브 · {failGuide.themeLabel}</p>
-                <h3>실패 지점</h3>
-                <p>{failGuide.cause}</p>
-                <h3>강해지는 방법</h3>
-                <ul>
-                  {failGuide.grow.map((line) => (
-                    <li key={line}>{line}</li>
-                  ))}
-                </ul>
-                <h3>이 웨이브 클리어 방법</h3>
-                <ul>
-                  {failGuide.clear.map((line) => (
-                    <li key={line}>{line}</li>
-                  ))}
-                </ul>
-              </section>
-            ) : null}
-            {result.error ? <p className="text-sm">{result.error}</p> : null}
-            </div>
-            <div className="yk-modal-footer yk-modal-result-actions">
-            <Link href="/ranking" className="yk-btn mt-3 flex items-center justify-center">
-              랭킹 보기
-            </Link>
-            <Link href="/yard" replace className="yk-btn mt-2 flex items-center justify-center">
-              기지로 돌아가기
-            </Link>
-            </div>
-          </div>
-        </div>
+      {result && !picking ? (
+        <DefenseResultModal
+          result={result}
+          difficulty={playedDifficulty}
+          tips={failTips}
+          retrying={retrying}
+          retryError={retryError}
+          onRetry={() => void retry(playedDifficulty)}
+          onChangeDifficulty={() => {
+            setRetryError("");
+            setPicking(true);
+          }}
+        />
+      ) : null}
+
+      {result && picking ? (
+        <DefenseDifficultyModal
+          initial={result.unlockedNext ?? playedDifficulty}
+          onClose={() => setPicking(false)}
+          onRanking={() => router.push("/ranking")}
+          onEnter={reenter}
+        />
       ) : null}
     </main>
   );

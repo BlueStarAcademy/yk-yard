@@ -114,8 +114,8 @@ export const GEAR_BOXES: Record<
     image: "/images/shop/gacha-standard.webp",
     dirtCost: cost(14),
     payWith: "gold",
-    priceOne: 100,
-    priceTen: 1000,
+    priceOne: 500,
+    priceTen: 5000,
     grades: [
       { grade: "normal", weight: 60 },
       { grade: "advanced", weight: 20 },

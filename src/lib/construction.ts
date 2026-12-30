@@ -2,6 +2,10 @@ import { buildDurationMs, upgradeDurationMs, type BuildingId } from "./balance";
 
 export type ConstructionStage = 1 | 2 | 3;
 
+/** 동시에 진행할 수 있는 건물 건설·업그레이드 수. 완료 대기 중인 건물도 한 칸을 차지한다. */
+export const CONSTRUCTION_SLOTS = 3;
+export const CONSTRUCTION_FULL_MESSAGE = `건물 작업은 동시에 ${CONSTRUCTION_SLOTS}개까지 가능합니다.`;
+
 export function constructionState(
   id: BuildingId,
   built: boolean,

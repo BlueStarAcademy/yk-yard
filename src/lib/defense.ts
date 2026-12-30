@@ -768,6 +768,21 @@ export function strongWorkName(brandId: string) {
   return WORK_META[best].name;
 }
 
+/** 업그레이드 창에 보여 줄 최후의 현장 공격 성향. 상성 배율이 높은 일거리를 앞에 둔다. */
+export function defenseAttackRole(brandId: string) {
+  const role = roleOf(brandId);
+  const strong = WORK_KINDS.filter((kind) => affinityOf(brandId, kind) >= 1.5).sort(
+    (a, b) => affinityOf(brandId, b) - affinityOf(brandId, a),
+  );
+  return {
+    advantage: strong.length
+      ? `${strong.map((kind) => WORK_META[kind].name).join("·")} 작업에 유리`
+      : `${role.strongJob}에 유리`,
+    trait: role.trait,
+    detail: role.detail,
+  };
+}
+
 export function waveKinds(wave: number): WorkKind[] {
   const theme = waveThemeOf(wave);
   if (theme === "dirt" || theme === "rock" || theme === "steel" || theme === "pave" || theme === "rubble") {
@@ -1591,76 +1606,30 @@ export function rollDefenseParts(
   return drops;
 }
 
-export type DefenseFailGuide = {
-  wave: number;
-  themeLabel: string;
-  cause: string;
-  grow: string[];
-  clear: string[];
-};
-
-/** 웨이브를 끝내지 못하고 사무소가 무너졌을 때의 강화·클리어 안내. */
-export function defenseFailGuide(battle: DefenseBattle): DefenseFailGuide {
+/** 실패한 판에서 다음에 챙길 것을 짧은 표식으로 돌려준다. */
+export function defenseFailTips(battle: DefenseBattle): string[] {
   const wave = Math.max(1, Math.floor(battle.wave) || 1);
   const theme = waveThemeOf(wave);
   const kinds = waveKinds(wave);
-  const themeLabel = waveThemeLabel(wave);
-  const kindNames = kinds.map((kind) => WORK_META[kind].name).join("·");
   const units = battle.units;
+  const has = (...ids: string[]) => units.some((unit) => ids.includes(unit.brandId));
   const avgLevel = units.length ? units.reduce((sum, unit) => sum + unit.level, 0) / units.length : 0;
   const specialists = BRAND_LINEUP.filter((brand) =>
     kinds.some((kind) => affinityOf(brand.id, kind) >= 1.6),
   );
-  const hasSpecialist = units.some((unit) => specialists.some((brand) => brand.id === unit.brandId));
-  const hasSlow = units.some((unit) => unit.brandId === "hamm" || unit.brandId === "voegle");
-  const hasSplash = units.some((unit) => unit.brandId === "johndeere" || unit.brandId === "wirtgen");
   const bossFight = isBossWave(wave) || battle.works.some((work) => work.boss);
-  const hasManitou = units.some((unit) => unit.brandId === "manitou");
 
-  let cause = `${wave}웨이브 ${themeLabel}에서 일거리가 사무소에 닿아 방어가 무너졌습니다.`;
-  if (units.length === 0) {
-    cause = `${wave}웨이브 ${themeLabel}에서 배치된 중장비가 없어 일거리가 사무소까지 들어왔습니다.`;
-  } else if (bossFight && !hasManitou) {
-    cause = `${wave}웨이브 보스를 마니또 없이 막아 사무소 체력이 먼저 바닥났습니다.`;
-  } else if (!hasSpecialist && specialists.length > 0) {
-    cause = `${wave}웨이브는 ${kindNames} 일거리인데, 유리한 중장비가 배치되지 않았습니다.`;
-  } else if ((theme === "swarm" || theme === "rush") && !hasSlow && !hasSplash) {
-    cause = `${wave}웨이브는 수가 많거나 빠른 일거리인데, 범위 타격과 둔화가 부족했습니다.`;
-  } else if (units.length < 4 && wave >= 6) {
-    cause = `${wave}웨이브에서 배치된 중장비가 ${units.length}대뿐이라 사무소를 지키지 못했습니다.`;
-  } else if (avgLevel < 2 && wave >= 8) {
-    cause = `${wave}웨이브의 일거리 체력이 올라갔는데, 배치 중장비 강화가 부족했습니다.`;
-  }
+  let tactic = "현장 버프 강화";
+  if (units.length < 4) tactic = "중장비 추가 배치";
+  else if (bossFight && !has("manitou")) tactic = "마니또 배치";
+  else if (specialists.length > 0 && !has(...specialists.map((brand) => brand.id))) {
+    tactic = `${specialists[0].brandKo} 배치`;
+  } else if ((theme === "swarm" || theme === "rush") && !has("hamm", "voegle", "johndeere", "wirtgen")) {
+    tactic = "범위·둔화 배치";
+  } else if (avgLevel < 2 && wave >= 8) tactic = "배치 중장비 강화";
 
-  const grow = [
-    "기지에서 중장비 부품을 강화하면 소환 작업능력·사거리·작업효율이 올라갑니다.",
-    "최후의 현장 부품과 부품상자로 더 높은 등급을 모으면 현장 능력치가 함께 오릅니다.",
-    "사무소 레벨을 올리면 버틸 수 있는 체력이 늘어납니다.",
-  ];
-  if (battle.difficulty !== "normal") {
-    grow.push(
-      `${difficultyMeta(battle.difficulty).name} 난이도는 일거리 체력과 속도가 더 높습니다. 이전 난이도를 안정적으로 막은 뒤 도전하세요.`,
-    );
-  }
-
-  const clear: string[] = [];
-  if (specialists.length) {
-    const names = specialists.map((brand) => brand.brandKo).join("·");
-    const last = names.charCodeAt(names.length - 1);
-    const particle = last >= 0xac00 && last <= 0xd7a3 && (last - 0xac00) % 28 === 0 ? "를" : "을";
-    clear.push(`이 웨이브는 ${names}${particle} 중심으로 배치하세요.`);
-  } else {
-    clear.push("여러 재료가 섞이므로 흙·석재·철재·포장 전문 중장비를 나눠 배치하세요.");
-  }
-  clear.push("웨이브 시작 전 준비 시간에 빈 칸을 채우고, 이미 있는 중장비는 강화하세요.");
-  if (theme === "swarm" || theme === "rush" || theme === "mixed") {
-    clear.push("존디어·빌트겐의 범위 타격과 햄·보겔의 둔화로 몰려오는 일거리를 늦추세요.");
-  }
-  if (bossFight) {
-    clear.push("보스 웨이브는 마니또를 배치하고, 하단 강화에서 준공만족으로 보스 피해를 올리세요.");
-  }
-  if (kinds.includes("rock")) clear.push("석재는 방어가 있어 클래만이 가장 잘 뚫습니다.");
-  if (kinds.includes("steel")) clear.push("철재는 방어가 있어 마니또가 가장 잘 뚫습니다.");
-
-  return { wave, themeLabel, cause, grow, clear };
+  const tips = ["중장비 강화", "상점 부품구매", "부품 강화"];
+  if (battle.officeMax < officeMaxHp(10)) tips.push("사무소 강화");
+  tips.push(tactic);
+  return tips;
 }

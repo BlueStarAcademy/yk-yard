@@ -12,6 +12,7 @@ import {
   type TradeSide,
 } from "@/src/lib/trade";
 import styles from "./ExchangeTradeCard.module.css";
+import shortage from "./CostShortage.module.css";
 
 export type ExchangeMarketItem = {
   material: "dirt" | "gravel" | "steel";
@@ -90,16 +91,18 @@ function DealSlot({
   icon,
   name,
   amount,
+  short = false,
 }: {
   icon?: string;
   name?: string;
   amount?: number | null;
+  short?: boolean;
 }) {
   const empty = !icon;
   return (
     <div className={`${styles.dealSlot}${empty ? ` ${styles.dealSlotEmpty}` : ""}`}>
       {icon ? <GameIcon id={icon} size={24} label={name} /> : <span className={styles.dealGhost} />}
-      <strong className={styles.dealAmount}>{empty || amount == null ? "—" : amount}</strong>
+      <strong className={short ? `${styles.dealAmount} ${shortage.short}` : styles.dealAmount} data-short={short || undefined}>{empty || amount == null ? "—" : amount}</strong>
     </div>
   );
 }
@@ -274,6 +277,8 @@ export function ExchangeShop({
   const giveQty = clampAmount(giveAmount, giveMax);
 
   const buyGold = buyOffer ? tradeGold("buy", buyOffer, buyQty) : 0;
+  const buyUnitGold = buyOffer ? tradeGold("buy", buyOffer, 1) : 0;
+  const buyShort = Boolean(buyItem?.open && buyItem.room > 0 && gold < buyUnitGold);
   const sellGold = sellOffer ? tradeGold("sell", sellOffer, sellQty) : 0;
   const sellMin = sellOffer ? minSellAmount(sellOffer) : 1;
   const receiveAmount =
@@ -489,12 +494,17 @@ export function ExchangeShop({
       <div className={styles.deal}>
         {tab === "buy" ? (
           <>
-            <DealSlot icon="gold" name="골드" amount={buyItem && buyQty > 0 ? buyGold : null} />
+            <DealSlot
+              icon="gold"
+              name="골드"
+              amount={buyShort ? buyUnitGold : buyItem && buyQty > 0 ? buyGold : null}
+              short={buyShort}
+            />
             <span className={styles.arrow}>→</span>
             <DealSlot
               icon={buyItem?.open ? buyItem.material : undefined}
               name={buyItem?.open ? buyItem.name : undefined}
-              amount={buyItem?.open && buyQty > 0 ? buyQty : null}
+              amount={buyShort ? 1 : buyItem?.open && buyQty > 0 ? buyQty : null}
             />
           </>
         ) : null}

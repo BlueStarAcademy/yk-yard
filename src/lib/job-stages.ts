@@ -288,19 +288,3 @@ export function jobStageCleared(
   if (mode === "mill" || mode === "crush") return successes >= goal.need;
   return loads >= goal.need;
 }
-
-export function jobPremiumPayout(
-  jobId: JobId,
-  success: boolean,
-  stage: number,
-  firstClear: boolean,
-) {
-  if (!success) return { gold: 0, diamonds: 0 };
-  if (jobId === "gold-vein") return { gold: 1, diamonds: 0 };
-  if (jobId === "diamond-cut") {
-    const mark = jobStageOf(stage);
-    const pays = firstClear && (mark === 10 || mark === 20 || mark === 30);
-    return { gold: 0, diamonds: pays ? 1 : 0 };
-  }
-  return { gold: 0, diamonds: 0 };
-}

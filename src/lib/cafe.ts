@@ -106,6 +106,20 @@ export function cafeGiftOdds(level: number) {
   };
 }
 
+/** 지금 선물에서 나올 수 있는 보상 중 한도가 가득 찬 것이 있는지. 골드·다이아·부품은 한도가 없다. */
+export function cafeGiftMayOverflow(
+  level: number,
+  storage: CafeGiftStorage,
+  held: CafeGiftCaps & { stamina: number; staminaMax: number },
+) {
+  const odds = cafeGiftOdds(level);
+  if (odds.materials > 0 && cafeGiftMaterials(storage).some((id) => held[id] >= Math.floor(storage.caps[id]))) {
+    return true;
+  }
+  // 행동력은 보상이 모자랄 때 채워 주는 몫으로도 항상 나올 수 있다.
+  return held.stamina >= held.staminaMax;
+}
+
 export function cafeGearWeights(level: number): Array<{ grade: GearGrade; weight: number }> {
   const lv = clampLevel(level);
   const rows: Array<{ grade: GearGrade; weight: number }> = [

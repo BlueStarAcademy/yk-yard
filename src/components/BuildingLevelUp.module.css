@@ -113,12 +113,13 @@
 }
 
 .short {
-  border-color: #f0a5a0;
-  background: #fff1f0;
+  border-color: #ef8f8a;
+  background: #ffeceb;
 }
 
-.short .amount strong {
-  color: #c62828;
+.short .amount strong,
+.short .amount em {
+  color: #c81e1e;
 }
 
 .empty {

@@ -374,7 +374,7 @@ export const JOBS = {
   },
 } as const;
 
-/** 재료 현장 지급 배율. 예전 지급 대비 약 40%만 준다. */
+/** 재료 현장 지급 기준 배율. 실제 지급은 job-rewards.ts에서 한 번 더 줄인다. */
 export const JOB_MATERIAL_PAYOUT_MUL = 0.4;
 
 export type JobId = keyof typeof JOBS;
@@ -998,48 +998,6 @@ export function jobRewardAmounts(jobId: JobId, reward: number): Cost {
     dirt: Math.round(reward * weights.dirt),
     gravel: Math.round(reward * weights.gravel),
     steel: Math.round(reward * weights.steel),
-  };
-}
-
-function jobLoadCap(jobId: JobId) {
-  const job = JOBS[jobId];
-  if (job.mode === "runner") return 47;
-  if (job.mode === "puzzle") return 16;
-  if (job.mode === "pave") return 40;
-  return job.targetLoads;
-}
-
-/** 성공 시 받을 수 있는 자원의 최소·최대. 느린 성공과 빠른 고득점을 기준으로 한다. */
-export function jobRewardBounds(
-  jobId: JobId,
-  rewardBase: number,
-  loadSize: number,
-  level: number,
-) {
-  const job = JOBS[jobId];
-  if (job.payout !== "materials") {
-    return {
-      min: jobRewardAmounts(jobId, 0),
-      max: jobRewardAmounts(jobId, 0),
-    };
-  }
-  const base = rewardBase * loadSize;
-  const fastestMs = Math.max(1000, job.minClearMs);
-  const timeBonus = Math.max(0, 8 - Math.floor(fastestMs / 10000));
-  const skillBonus = Math.max(jobLoadCap(jobId), 1) * 2;
-  const mul = jobLevelRewardMul(level) * JOB_MATERIAL_PAYOUT_MUL;
-  if (job.mode === "scoop") {
-    const maxReward = Math.max(1, Math.round((base + timeBonus) * mul));
-    return {
-      min: jobRewardAmounts(jobId, 0),
-      max: jobRewardAmounts(jobId, maxReward),
-    };
-  }
-  const minReward = Math.max(1, Math.round(base * mul));
-  const maxReward = Math.max(minReward, Math.round((base + timeBonus + skillBonus) * mul));
-  return {
-    min: jobRewardAmounts(jobId, minReward),
-    max: jobRewardAmounts(jobId, maxReward),
   };
 }
 

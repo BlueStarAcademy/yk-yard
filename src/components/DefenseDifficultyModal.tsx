@@ -51,7 +51,9 @@ export function DefenseDifficultyModal({
   onClose,
   onRanking,
   onEnter,
+  initial,
 }: {
+  initial?: DefenseDifficulty;
   onClose: () => void;
   onRanking: () => void;
   onEnter: (difficulty: DefenseDifficulty) => void | Promise<void>;
@@ -72,13 +74,15 @@ export function DefenseDifficultyModal({
         return;
       }
       setLobby(data);
-      const first = data.difficulties.find((item) => item.unlocked);
+      const first =
+        data.difficulties.find((item) => item.unlocked && item.id === initial) ??
+        data.difficulties.find((item) => item.unlocked);
       setSelected(first?.id ?? null);
     })();
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [initial]);
 
   const chosen = useMemo(
     () => lobby?.difficulties.find((item) => item.id === selected) ?? null,
@@ -92,7 +96,7 @@ export function DefenseDifficultyModal({
     : "보유 티켓";
 
   return (
-    <div className="yk-sheet-backdrop yk-diff-backdrop" role="presentation" onClick={onClose}>
+    <div className="yk-sheet-backdrop yk-diff-backdrop" role="presentation" onClick={entering ? undefined : onClose}>
       <div
         data-modal="difficulty"
         className="yk-sheet yk-diff-sheet"
@@ -119,7 +123,7 @@ export function DefenseDifficultyModal({
                 </strong>
               </p>
             ) : null}
-            <button type="button" className="yk-diff-close" aria-label="닫기" onClick={onClose}>
+            <button type="button" className="yk-diff-close" aria-label="닫기" disabled={entering} onClick={onClose}>
               ×
             </button>
           </div>
@@ -191,7 +195,7 @@ export function DefenseDifficultyModal({
         ) : null}
         </div>
         <div className="yk-diff-actions">
-          <button type="button" className="yk-diff-rank-btn" onClick={onRanking}>
+          <button type="button" className="yk-diff-rank-btn" disabled={entering} onClick={onRanking}>
             랭킹
           </button>
           <button

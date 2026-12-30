@@ -355,9 +355,104 @@ export function nextTruckOrderPatch(
 
 export function refreshTruckOrderPatch(
   yard: Pick<TruckSnapshot, "officeLevel" | "unlockedRegions" | "truckRefreshCount"> & { caps?: TruckCaps },
+  previousNote = "",
 ) {
+  let order = rollTruckOrder(yard);
+  for (let attempt = 0; attempt < 20 && previousNote && truckOrderNote(order) === previousNote; attempt += 1) {
+    order = rollTruckOrder(yard);
+  }
   return {
-    ...orderPatch(rollTruckOrder(yard)),
+    ...orderPatch(order),
     truckRefreshCount: truckRefreshCountOf(yard) + 1,
   };
+}
+
+export function truckDurationLabel(ms: number) {
+  const total = Math.max(0, Math.round(ms / 60000));
+  const hours = Math.floor(total / 60);
+  const minutes = total % 60;
+  if (hours <= 0) return `${minutes}분`;
+  return minutes > 0 ? `${hours}시간 ${minutes}분` : `${hours}시간`;
+}
+
+const TRUCK_ORDER_NOTES: Record<string, readonly string[]> = {
+  dirt: [
+    "해솔 아파트 공사현장에 흙이 필요합니다.",
+    "달무리 공원 꽃밭에 덮을 흙을 구합니다.",
+    "누리초 운동장을 고를 흙이 급합니다.",
+    "가람마을 제방에 쌓을 흙을 보내 주세요.",
+    "별빛 캠핑장 터 닦기에 흙이 모자랍니다.",
+    "솔내 주택단지 성토용 흙을 주문합니다.",
+    "미리내 농장 비닐하우스 터에 흙이 필요합니다.",
+    "여울 산책로 경사면을 메울 흙을 부탁합니다.",
+  ],
+  gravel: [
+    "온새미로 주차장에 깔 골재가 필요합니다.",
+    "한울 물류센터 진입로에 골재를 보내 주세요.",
+    "도담 공영주차장 바닥 골재가 급합니다.",
+    "푸른들 자전거길 노반용 골재를 구합니다.",
+    "새봄 시장 배수로에 채울 골재를 주문합니다.",
+    "마루 체육공원 산책로 골재가 모자랍니다.",
+    "나래 산업단지 도로 기초 골재를 부탁합니다.",
+    "해든 항구 야적장에 골재가 필요합니다.",
+  ],
+  steel: [
+    "라온 타워 기둥에 넣을 철근이 필요합니다.",
+    "가온대교 교각 보강용 철근을 보내 주세요.",
+    "별하 도서관 골조 공사에 철근이 급합니다.",
+    "이음 병원 증축 현장에 철근을 주문합니다.",
+    "소담 전망대 기초에 쓸 철근을 구합니다.",
+    "하랑 지하차도 벽체 철근이 모자랍니다.",
+    "윤슬 오피스텔 슬래브용 철근을 부탁합니다.",
+    "다온 터널 입구 보강에 철근이 필요합니다.",
+  ],
+  "dirt+gravel": [
+    "아라 신도시 택지 조성에 흙과 골재가 필요합니다.",
+    "미르 축구장 바닥을 다질 흙과 골재를 구합니다.",
+    "초롱 마을길 확장에 쓸 흙과 골재를 보내 주세요.",
+    "해랑 호수공원 산책로용 흙과 골재가 급합니다.",
+    "누비 농공단지 부지 조성 흙과 골재를 주문합니다.",
+    "단비 저수지 둑 보강에 흙과 골재를 부탁합니다.",
+  ],
+  "dirt+steel": [
+    "새솔 아파트 기초 공사에 흙과 철근이 필요합니다.",
+    "한빛 옹벽 현장에 흙과 철근을 보내 주세요.",
+    "여명 학교 체육관 터에 흙과 철근이 급합니다.",
+    "고운 전원주택 단지용 흙과 철근을 구합니다.",
+    "다솜 지하주차장 공사 흙과 철근을 주문합니다.",
+    "푸름 생태통로 공사에 흙과 철근을 부탁합니다.",
+  ],
+  "gravel+steel": [
+    "하늘재 교량 상판에 골재와 철근이 필요합니다.",
+    "청솔 물류창고 바닥에 골재와 철근을 보내 주세요.",
+    "바름 환승센터 공사에 골재와 철근이 급합니다.",
+    "새벽 방파제 보강용 골재와 철근을 구합니다.",
+    "오름 고가도로 현장 골재와 철근을 주문합니다.",
+    "이든 정수장 수조 공사에 골재와 철근을 부탁합니다.",
+  ],
+  "dirt+gravel+steel": [
+    "한결 복합단지 공사에 흙·골재·철근이 필요합니다.",
+    "누리온 경기장 현장에 흙·골재·철근을 보내 주세요.",
+    "은가람 댐 보수에 흙·골재·철근이 급합니다.",
+    "새누리 역세권 개발용 흙·골재·철근을 구합니다.",
+    "늘봄 대학병원 신축 흙·골재·철근을 주문합니다.",
+    "온누리 항만 확장에 흙·골재·철근을 부탁합니다.",
+  ],
+};
+
+/** 같은 주문이면 새로고침(리로드)·출발 뒤에도 같은 의뢰 내용을 고른다. */
+export function truckOrderNote(order: TruckOrder) {
+  const key = (["dirt", "gravel", "steel"] as const).filter((id) => order.want[id] > 0).join("+");
+  const notes = TRUCK_ORDER_NOTES[key];
+  if (!notes) return "";
+  const seed = `${order.grade}|${order.want.dirt}|${order.want.gravel}|${order.want.steel}|${order.rewardGold}|${order.rewardDiamonds}`;
+  let hash = 2166136261;
+  for (let index = 0; index < seed.length; index += 1) {
+    hash ^= seed.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  hash ^= hash >>> 13;
+  hash = Math.imul(hash, 0x5bd1e995);
+  hash ^= hash >>> 15;
+  return notes[(hash >>> 0) % notes.length];
 }

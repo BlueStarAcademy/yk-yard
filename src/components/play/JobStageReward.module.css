@@ -1,0 +1,49 @@
+html body .reward.reward {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 3px;
+  color: #2a1d08;
+  font-size: 12px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+html body .hint.hint .reward.reward {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(255, 248, 232, 0.9);
+}
+
+.reward em {
+  color: #7a5410;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 800;
+}
+
+html body .goal.goal {
+  flex-wrap: wrap;
+  align-content: center;
+  gap: 2px 8px;
+}
+
+html body .hint.hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  align-content: center;
+  gap: 2px 10px;
+}
+
+.pick {
+  position: relative;
+}
+
+.mark {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  pointer-events: none;
+}

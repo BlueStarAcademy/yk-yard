@@ -1,3 +1,5 @@
+import shortage from "./CostShortage.module.css";
+
 const ICON_SRC = {
   dirt: "/images/ui/icon-dirt.webp",
   gravel: "/images/ui/icon-gravel.webp",
@@ -37,9 +39,12 @@ export function GameIcon({
 
 export function CostIcons({
   cost,
+  stock,
   size = 16,
 }: {
   cost: { dirt?: number; gravel?: number; steel?: number };
+  /** 넘기면 모자란 재료만 붉게 표시한다. */
+  stock?: { dirt: number; gravel: number; steel: number };
   size?: number;
 }) {
   const rows = (
@@ -53,7 +58,7 @@ export function CostIcons({
   return (
     <span className="yk-cost-icons">
       {rows.map(([id, amount]) => (
-        <IconCount key={id} id={id} value={amount} size={size} />
+        <IconCount key={id} id={id} value={amount} size={size} short={stock ? stock[id] < amount : false} />
       ))}
     </span>
   );
@@ -65,15 +70,17 @@ export function IconCount({
   cap,
   size = 22,
   label,
+  short = false,
 }: {
   id: GameIconId | string;
   value: number | string;
   cap?: number | string;
   size?: number;
   label?: string;
+  short?: boolean;
 }) {
   return (
-    <span className="yk-icon-count" aria-label={label}>
+    <span className={short ? `yk-icon-count ${shortage.short}` : "yk-icon-count"} aria-label={label} data-short={short || undefined}>
       <GameIcon id={id} size={size} />
       <strong>
         {value}

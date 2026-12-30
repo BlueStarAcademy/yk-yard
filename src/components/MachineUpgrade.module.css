@@ -1,0 +1,97 @@
+html body .art.art {
+  position: relative;
+  display: block;
+  height: auto;
+  padding: 0;
+}
+
+html body .art.art img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 40px 6px 34px;
+  box-sizing: border-box;
+  object-fit: contain;
+}
+
+.name,
+.level {
+  position: absolute;
+  left: 50%;
+  z-index: 1;
+  box-sizing: border-box;
+  max-width: calc(100% - 12px);
+  margin: 0;
+  transform: translateX(-50%);
+  text-align: center;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+.name {
+  top: 8px;
+  width: max-content;
+  padding: 4px 10px;
+  border: 1px solid #c9a24d;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #fffaf0, #f6e2b0);
+  box-shadow: 0 2px 0 rgba(138, 106, 29, 0.35);
+  color: #2a1d08;
+  font-size: 13px;
+  letter-spacing: -0.03em;
+  word-break: keep-all;
+}
+
+.level {
+  bottom: 10px;
+  padding: 3px 12px;
+  border: 1px solid #f0d48a;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffe7a4, #d4a017);
+  box-shadow: 0 2px 0 #7a5410;
+  color: #2a1c08;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.role {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0 0 7px;
+  padding: 5px 8px;
+  border: 1px solid rgba(62, 104, 156, 0.45);
+  border-radius: 10px;
+  background: linear-gradient(90deg, #eef5ff, #d3e3f5);
+  color: #35557a;
+  line-height: 1.25;
+  word-break: keep-all;
+}
+
+.role small {
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.role strong {
+  color: #1e3a5f;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.role span {
+  font-size: 11px;
+  font-weight: 700;
+}
+
+@media (max-width: 360px) {
+  .name {
+    padding: 3px 7px;
+    font-size: 11px;
+  }
+
+  .role strong {
+    font-size: 12px;
+  }
+}

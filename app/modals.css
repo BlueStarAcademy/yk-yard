@@ -451,7 +451,7 @@ html body [data-modal] .yk-parking-slot span {
 
 /* Commission office */
 html body [data-modal="truck"][data-modal] {
-  --m-height: 380px;
+  --m-height: 410px;
 }
 
 html body [data-modal="truck"][data-modal] > .yk-truck-load {
@@ -897,7 +897,7 @@ html body [data-modal="exchange"][data-modal] > .yk-exchange-shop {
 
 /* Machine upgrades */
 html body [data-modal="upgrade"][data-modal] {
-  --m-height: 580px;
+  --m-height: 560px;
 }
 
 html body [data-modal="upgrade"][data-modal] > .yk-upgrade-hero {
@@ -924,8 +924,8 @@ html body [data-modal="upgrade"] .yk-upgrade-info {
 }
 
 html body [data-modal="upgrade"][data-modal] > .yk-upgrade-kind-panel {
-  flex: 0 0 132px;
-  height: 132px;
+  flex: 0 0 auto;
+  height: auto;
 }
 
 html body [data-modal="upgrade"] .yk-upgrade-kinds {
@@ -1249,11 +1249,6 @@ html body .yk-yard-shell .yk-modal-menu-content > * {
     height: 0;
   }
 
-  html body [data-modal="upgrade"][data-modal] > .yk-upgrade-kind-panel {
-    flex-basis: 88px;
-    height: 88px;
-  }
-
   html body [data-modal="upgrade"][data-modal] > .yk-upgrade-confirm {
     flex-basis: 76px;
     height: 76px;
@@ -1398,7 +1393,39 @@ html body [data-modal] :is(h1, h2, p) {
 }
 
 html body [data-modal="defense-result"][data-modal] {
-  --m-height: 560px;
+  --m-height: 520px;
+  --m-available: calc(100dvh - 24px);
+}
+
+html body [data-modal="defense-result"][data-modal] > [data-modal-scroll],
+html body [data-modal="reward"][data-modal] > [data-modal-scroll] {
+  flex: 1 1 0;
+  height: 0;
+}
+
+html body [data-modal="reward"][data-modal] {
+  --m-height: 290px;
+  --m-available: calc(100dvh - 32px);
+  gap: 10px;
+}
+
+html body [data-modal="reward"][data-modal] > [data-modal-header] {
+  min-height: 36px;
+}
+
+html body [data-modal="cafe-confirm"][data-modal] {
+  --m-height: 290px;
+  --m-available: calc(100dvh - 32px);
+  gap: 10px;
+}
+
+html body [data-modal="cafe-confirm"][data-modal] > [data-modal-header] {
+  min-height: 36px;
+}
+
+html body [data-modal="cafe-confirm"][data-modal] > [data-modal-scroll] {
+  flex: 1 1 0;
+  height: 0;
 }
 
 html body [data-modal] .yk-modal-stack {
@@ -1417,10 +1444,7 @@ html body [data-modal] .yk-modal-center {
   text-align: center;
 }
 
-html body [data-modal="defense-result"] .yk-modal-result-actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
+
 
 /* Jobs */
 html body [data-modal="job-stages"][data-modal] {
@@ -1519,6 +1543,13 @@ html body [data-modal="job-result"] .yk-modal-job-result-head {
 
 html body [data-modal="job-result"] .yk-job-result-actions .yk-lux-cta {
   width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+html body [data-modal="job-result"] .yk-job-result-actions .yk-lux-cta:first-child {
+  grid-column: 1 / -1;
 }
 
 /* Exhibition */

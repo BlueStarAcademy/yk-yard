@@ -12,6 +12,7 @@ import {
   jobStageUnlocked,
   nextJobStage,
 } from "@/src/lib/job-stages";
+import { diamondFirstClear, diamondJobBounds } from "@/src/lib/job-rewards";
 import { STAMINA_JOB_COST, STAMINA_MAX } from "@/src/lib/energy";
 import type { Cost } from "@/src/lib/materials";
 import { JOB_MAIN_ART, MODE_PLAY_ART } from "@/src/game/play/plan";
@@ -25,6 +26,7 @@ import type { PlayDonePayload } from "@/src/game/play/result";
 import { SCOOP_TARGET_KG } from "@/src/game/play/scoop";
 import { GameIcon } from "./GameIcon";
 import { JobLootChips } from "./play/JobLootChips";
+import rewardStyles from "./play/JobStageReward.module.css";
 import { PlanStage } from "./play/PlanChrome";
 import { PlayStageChip } from "./play/PlayStageChip";
 import { JobGuideDeck, type JobGuideSlide } from "./play/JobGuideDeck";
@@ -33,6 +35,14 @@ import { BrandJobGame } from "./play/BrandJobGame";
 import { PuzzleGame } from "./play/PuzzleGame";
 import { RunnerGame } from "./play/RunnerGame";
 import { ScoopGame } from "./play/ScoopGame";
+
+type GoldRange = { min: number; max: number };
+
+type StageState = {
+  yard?: { officeLevel?: number };
+  jobs?: Array<{ id: JobId; clearedStage?: number; nextStage?: number; stageCap?: number; goldByStage?: GoldRange[] }>;
+  energy?: { stamina?: number; staminaMax?: number; jobCost?: number };
+};
 
 type FinishResult = {
   success: boolean;
@@ -53,13 +63,7 @@ type FinishResult = {
   jobXp?: number;
   jobXpNeed?: number;
   leveledUp?: boolean;
-  state?: {
-    energy?: {
-      stamina: number;
-      staminaMax: number;
-      jobCost: number;
-    };
-  };
+  state?: StageState;
 };
 
 type StartPayload = {
@@ -70,6 +74,40 @@ type StartPayload = {
 };
 
 type Phase = "stages" | "ready" | "play" | "result";
+
+function StageReward({
+  jobId,
+  stage,
+  clearedStage,
+  goldByStage,
+}: {
+  jobId: JobId;
+  stage: number;
+  clearedStage: number;
+  goldByStage: GoldRange[];
+}) {
+  if (jobId === "gold-vein") {
+    const range = goldByStage[stage - 1];
+    if (!range) return null;
+    return (
+      <span className={rewardStyles.reward} aria-label={`골드 ${range.min}~${range.max}`}>
+        <GameIcon id="gold" size={16} />
+        {range.min === range.max ? range.min : `${range.min}~${range.max}`}
+      </span>
+    );
+  }
+  if (jobId !== "diamond-cut") return null;
+  const range = diamondJobBounds(stage, clearedStage);
+  const fixed = range.chance >= 1;
+  const note = fixed ? "첫 클리어" : `${Math.round(range.chance * 100)}%`;
+  return (
+    <span className={rewardStyles.reward} aria-label={`다이아 ${range.max} ${note}`}>
+      <GameIcon id="diamond" size={16} />
+      {range.max}
+      <em>{note}</em>
+    </span>
+  );
+}
 
 function guideImage(mode: JobMode, step: 1 | 2 | 3) {
   return `/images/play/guide/job-guide-${mode}-${step}.webp`;
@@ -182,6 +220,7 @@ export function JobClient({ jobId }: { jobId: JobId }) {
   const [clearedStage, setClearedStage] = useState(0);
   const [stageCap, setStageCap] = useState(1);
   const [stageReady, setStageReady] = useState(false);
+  const [goldByStage, setGoldByStage] = useState<GoldRange[]>([]);
   const [stamina, setStamina] = useState<number | null>(null);
   const [staminaMax, setStaminaMax] = useState(STAMINA_MAX);
   const [jobCost, setJobCost] = useState(STAMINA_JOB_COST);
@@ -189,6 +228,7 @@ export function JobClient({ jobId }: { jobId: JobId }) {
   const [brandId, setBrandId] = useState<string>(job.brandId);
   const [startError, setStartError] = useState("");
   const [starting, setStarting] = useState(false);
+  const startingRef = useRef(false);
   const [result, setResult] = useState<(FinishResult & { label: string; score: number }) | null>(null);
 
   useEffect(() => {
@@ -218,13 +258,14 @@ export function JobClient({ jobId }: { jobId: JobId }) {
           return;
         }
         const yard = (await yardRes.json()) as {
-          officeLevel?: number;
+          yard?: { officeLevel?: number };
           jobs?: Array<{
             id: JobId;
             unlocked?: boolean;
             clearedStage?: number;
             nextStage?: number;
             stageCap?: number;
+            goldByStage?: GoldRange[];
           }>;
           energy?: { stamina?: number; staminaMax?: number; jobCost?: number };
         };
@@ -234,10 +275,11 @@ export function JobClient({ jobId }: { jobId: JobId }) {
           return;
         }
         const cleared = Math.max(0, row?.clearedStage ?? 0);
-        const cap = row?.stageCap ?? jobStageCap(yard.officeLevel ?? 1);
+        const cap = row?.stageCap ?? jobStageCap(yard.yard?.officeLevel ?? 1);
         const next = Math.min(cap, row?.nextStage ?? nextJobStage(cleared, cap));
         if (cancelled) return;
         setClearedStage(cleared);
+        setGoldByStage(row?.goldByStage ?? []);
         setStageCap(cap);
         setStage(next);
         if (typeof yard.energy?.stamina === "number") setStamina(yard.energy.stamina);
@@ -259,15 +301,18 @@ export function JobClient({ jobId }: { jobId: JobId }) {
   }, [phase, stage, stageReady]);
 
   async function beginPlay() {
-    if (starting || phase !== "ready") return;
+    if (startingRef.current || (phase !== "ready" && phase !== "result")) return;
     if (playRouteBlockedByHistory()) {
       router.replace("/yard");
       return;
     }
+    startingRef.current = true;
     setStarting(true);
     setStartError("");
+    if (phase === "result") recentStart = null;
     try {
       const start = await requestJobStart(jobId, stage);
+      setResult(null);
       setSessionId(start.sessionId);
       setStage(start.stage);
       setBrandId(start.dispatch.dispatchedBrandId);
@@ -279,30 +324,46 @@ export function JobClient({ jobId }: { jobId: JobId }) {
       }
       setStartError(error instanceof Error ? error.message : "현장을 시작할 수 없습니다.");
     } finally {
+      startingRef.current = false;
       setStarting(false);
     }
+  }
+
+  function applyStageState(yard: StageState | undefined) {
+    if (!yard) return null;
+    if (typeof yard.energy?.stamina === "number") setStamina(yard.energy.stamina);
+    if (typeof yard.energy?.staminaMax === "number") setStaminaMax(yard.energy.staminaMax);
+    if (typeof yard.energy?.jobCost === "number") setJobCost(yard.energy.jobCost);
+    const row = yard.jobs?.find((item) => item.id === jobId);
+    if (!row) return null;
+    const cleared = Math.max(0, row.clearedStage ?? 0);
+    const cap = row.stageCap ?? jobStageCap(yard.yard?.officeLevel ?? 1);
+    setClearedStage(cleared);
+    setGoldByStage(row.goldByStage ?? []);
+    setStageCap(cap);
+    return Math.min(cap, row.nextStage ?? nextJobStage(cleared, cap));
   }
 
   async function refreshStages() {
     try {
       const yardRes = await fetch("/api/yard");
-      const yard = (await yardRes.json()) as {
-        officeLevel?: number;
-        jobs?: Array<{ id: JobId; clearedStage?: number; nextStage?: number; stageCap?: number }>;
-        energy?: { stamina?: number; staminaMax?: number; jobCost?: number };
-      };
-      const row = yard.jobs?.find((item) => item.id === jobId);
-      const cleared = Math.max(0, row?.clearedStage ?? 0);
-      const cap = row?.stageCap ?? jobStageCap(yard.officeLevel ?? 1);
-      setClearedStage(cleared);
-      setStageCap(cap);
-      setStage(Math.min(cap, row?.nextStage ?? nextJobStage(cleared, cap)));
-      if (typeof yard.energy?.stamina === "number") setStamina(yard.energy.stamina);
-      if (typeof yard.energy?.staminaMax === "number") setStaminaMax(yard.energy.staminaMax);
-      if (typeof yard.energy?.jobCost === "number") setJobCost(yard.energy.jobCost);
+      const next = applyStageState((await yardRes.json()) as StageState);
+      if (next != null) setStage(next);
     } catch {
       /* 결과 화면에서 스테이지 목록으로 돌아갈 때는 이전 값을 유지한다. */
     }
+  }
+
+  function openStages() {
+    if (startingRef.current) return;
+    recentStart = null;
+    const next = applyStageState(result?.state);
+    if (next != null) setStage(next);
+    else void refreshStages();
+    setStartError("");
+    setResult(null);
+    setSessionId(null);
+    setPhase("stages");
   }
 
   async function finish(payload: PlayDonePayload) {
@@ -322,6 +383,8 @@ export function JobClient({ jobId }: { jobId: JobId }) {
       }),
     });
     const next = (await res.json()) as FinishResult;
+    applyStageState(next.state);
+    setStartError("");
     setResult({ ...next, label: payload.label, score: payload.score });
     setPhase("result");
   }
@@ -354,6 +417,7 @@ export function JobClient({ jobId }: { jobId: JobId }) {
                 const open = jobStageUnlocked(value, clearedStage, stageCap);
                 const cleared = value <= clearedStage;
                 const officeLocked = value > stageCap;
+                const milestone = jobId === "diamond-cut" ? diamondFirstClear(value, clearedStage) : 0;
                 return (
                   <button
                     key={value}
@@ -361,8 +425,8 @@ export function JobClient({ jobId }: { jobId: JobId }) {
                     type="button"
                     aria-label={`${value}스테이지${
                       cleared && !officeLocked ? " 클리어" : open ? " 도전" : officeLocked ? ` 사무소 Lv.${jobOfficeNeed(value)} 필요` : " 잠김"
-                    }`}
-                    className={`yk-job-stage-pick${value === stage ? " is-on" : ""}${cleared ? " is-clear" : ""}${open ? "" : " is-locked"}`}
+                    }${milestone > 0 ? ` 첫 클리어 다이아 ${milestone}` : ""}`}
+                    className={`yk-job-stage-pick ${rewardStyles.pick}${value === stage ? " is-on" : ""}${cleared ? " is-clear" : ""}${open ? "" : " is-locked"}`}
                     disabled={!open || !stageReady}
                     onClick={() => {
                       setStage(value);
@@ -370,13 +434,21 @@ export function JobClient({ jobId }: { jobId: JobId }) {
                     }}
                   >
                     <b>{value}</b>
+                    {milestone > 0 ? (
+                      <span className={rewardStyles.mark} aria-hidden="true">
+                        <GameIcon id="diamond" size={12} />
+                      </span>
+                    ) : null}
                   </button>
                 );
               })}
             </div>
-            <p className="yk-job-stage-goal">
+            <p className={job.payout === "materials" ? "yk-job-stage-goal" : `yk-job-stage-goal ${rewardStyles.goal}`}>
               <span>{stage}스테이지</span>
               <b>{jobStageGoal(jobId, stage).label}</b>
+              {stageReady ? (
+                <StageReward jobId={jobId} stage={stage} clearedStage={clearedStage} goldByStage={goldByStage} />
+              ) : null}
             </p>
             {stamina != null && stamina < jobCost ? <p className="yk-job-stage-short">행동력이 부족합니다</p> : null}
             <div className="yk-job-stage-actions">
@@ -403,7 +475,10 @@ export function JobClient({ jobId }: { jobId: JobId }) {
             <p className="yk-play-kicker">{stage}스테이지 · 게임 방식</p>
             <h1 id="yk-job-ready-title">{job.name}</h1>
             </div>
-            <p className="yk-job-ready-hint">목표 · {jobStageGoal(jobId, stage).label}</p>
+            <p className={job.payout === "materials" ? "yk-job-ready-hint" : `yk-job-ready-hint ${rewardStyles.hint}`}>
+              목표 · {jobStageGoal(jobId, stage).label}
+              <StageReward jobId={jobId} stage={stage} clearedStage={clearedStage} goldByStage={goldByStage} />
+            </p>
             <JobGuideDeck slides={JOB_GUIDE[job.mode]} mode={job.mode} />
             <div className="yk-modal-job-status" data-modal-scroll>
             {startError ? <p className="yk-play-error">{startError}</p> : null}
@@ -437,19 +512,20 @@ export function JobClient({ jobId }: { jobId: JobId }) {
       ) : null}
 
       {phase === "play" && job.mode === "scoop" ? (
-        <ScoopGame stage={stage} onDone={(payload) => void finish(payload)} />
+        <ScoopGame key={sessionId} stage={stage} onDone={(payload) => void finish(payload)} />
       ) : null}
       {phase === "play" && job.mode === "puzzle" ? (
-        <PuzzleGame brandId={brandId} stage={stage} onDone={(payload) => void finish(payload)} />
+        <PuzzleGame key={sessionId} brandId={brandId} stage={stage} onDone={(payload) => void finish(payload)} />
       ) : null}
       {phase === "play" && job.mode === "runner" ? (
-        <RunnerGame stage={stage} onDone={(payload) => void finish(payload)} />
+        <RunnerGame key={sessionId} stage={stage} onDone={(payload) => void finish(payload)} />
       ) : null}
       {phase === "play" &&
       job.mode !== "scoop" &&
       job.mode !== "puzzle" &&
       job.mode !== "runner" ? (
         <BrandJobGame
+          key={sessionId}
           mode={job.mode}
           brandId={brandId}
           stage={stage}
@@ -471,13 +547,10 @@ export function JobClient({ jobId }: { jobId: JobId }) {
               stage={stage}
               mode={job.mode}
               result={result}
-              onRetry={() => {
-                recentStart = null;
-                setResult(null);
-                setSessionId(null);
-                setPhase("stages");
-                void refreshStages();
-              }}
+              starting={starting}
+              startError={startError}
+              onRetry={() => void beginPlay()}
+              onStages={openStages}
             />
           </section>
         ) : (
@@ -494,13 +567,10 @@ export function JobClient({ jobId }: { jobId: JobId }) {
               stage={stage}
               mode={job.mode}
               result={result}
-              onRetry={() => {
-                recentStart = null;
-                setResult(null);
-                setSessionId(null);
-                setPhase("stages");
-                void refreshStages();
-              }}
+              starting={starting}
+              startError={startError}
+              onRetry={() => void beginPlay()}
+              onStages={openStages}
             />
           </PlanStage>
         )
@@ -521,12 +591,18 @@ function JobResultCard({
   stage,
   mode,
   result,
+  starting,
+  startError,
   onRetry,
+  onStages,
 }: {
   stage: number;
   mode: JobMode;
   result: FinishResult & { label: string; score: number };
+  starting: boolean;
+  startError: string;
   onRetry: () => void;
+  onStages: () => void;
 }) {
   const verdict = mode === "scoop" ? scoopVerdict(result.score) : null;
   const cost = result.state?.energy?.jobCost ?? STAMINA_JOB_COST;
@@ -566,22 +642,26 @@ function JobResultCard({
         diamonds={result.diamondGained}
       />
       {result.error ? <p className="yk-play-error">{result.error}</p> : null}
+      {startError ? <p className="yk-play-error" role="alert">{startError}</p> : null}
       </div>
       <div className="yk-job-result-actions">
         <button
           type="button"
           className="yk-lux-cta"
-          disabled={(result.state?.energy?.stamina ?? 0) < cost}
+          disabled={starting || (result.state?.energy?.stamina ?? 0) < cost}
           onClick={onRetry}
         >
-          재도전
+          {starting ? "현장을 여는 중" : "재도전"}
           <span className="yk-job-ready-cost" aria-label={`행동력 ${cost}`}>
             <GameIcon id="stamina" size={18} />
             <b>{cost}</b>
           </span>
         </button>
+        <button type="button" className="yk-lux-cta is-sub" disabled={starting} onClick={onStages}>
+          스테이지 선택
+        </button>
         <Link href="/yard" replace className="yk-lux-cta is-sub">
-          기지로 이동
+          기지로 나가기
         </Link>
       </div>
     </div>

@@ -300,6 +300,15 @@ export async function finishDefense(
       }),
       refundedTicket: false,
       gearNames,
+      gearDrops: run.rewardGear.split(",").map((token) => token.trim()).filter(Boolean),
+      rewards: {
+        dirt: run.rewardDirt,
+        gravel: run.rewardGravel,
+        steel: run.rewardSteel,
+        gold: run.rewardGold,
+        diamonds: run.rewardDiamonds,
+        gear: gearNames,
+      },
       state: await getYardState(userId),
     };
   }
@@ -445,6 +454,7 @@ export async function finishDefense(
     unlockedNext,
     refundedTicket: false,
     gearNames: gearDrops.map((token) => gearRewardLabel(token)).filter(Boolean),
+    gearDrops,
     rewards: {
       ...added,
       gold: wanted.gold,

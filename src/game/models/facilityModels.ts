@@ -14,7 +14,7 @@ const BLUE = "#2868B5";
 const NAVY = "#173B68";
 
 export function facilityMaxLevel(id: BuildingId) {
-  return id === "exchange" ? 1 : id === "diamondPlant" ? 5 : 10;
+  return id === "exchange" ? 1 : id === "diamondPlant" ? 5 : id === "parking" ? 8 : 10;
 }
 
 export function facilityLevel(id: BuildingId, level: number) {

@@ -23,6 +23,7 @@ import type { CameraCue } from "@/src/game/yard/YardCamera";
 import type { SelectTarget } from "@/src/game/yard/YardCanvas";
 import Image from "next/image";
 import { BrandLogo } from "./BrandLogo";
+import { PwaInstallMenuButton } from "./PwaInstallMenuButton";
 import { ExchangeShop } from "./ExchangeTradeCard";
 import { ProfileAvatar } from "./ProfileAvatar";
 import { RankingBoard } from "./RankingBoard";
@@ -1732,7 +1733,7 @@ export function YardClient({
     : state.yard.officeLevel < 2
       ? "사무소를 키우면 정비 마당을 열 수 있습니다"
       : state.yard.officeLevel < 3
-        ? "사무소 3레벨이 되면 골재 마당을 열 수 있습니다"
+        ? "정비동과 주차장을 2레벨로 올리면 석재를 열 수 있습니다"
         : state.yard.officeLevel < 4
           ? "사무소 4레벨이 되면 철근 마당을 열 수 있습니다"
           : state.yard.officeLevel < 5
@@ -1887,6 +1888,7 @@ export function YardClient({
               <p className="yk-play-menu-note">
                 <GameIcon id="diamond" size={14} /> 다이아는 최후의 현장 · 생산소 · 상자 · 즉시 완료
               </p>
+              <PwaInstallMenuButton />
               <button
                 type="button"
                 className="is-logout"
@@ -2395,7 +2397,7 @@ export function YardClient({
                 ) : null}
                 {selectedBuilding.id === "workshop" && selectedBuilding.built && (state.gravelIdle.stage ?? 0) <= 0 ? (
                   <p className="yk-hall-note">
-                    햄 롤러를 해금하고 골재 자원수집을 끝내면 골재 작업장이 가동됩니다.
+                    정비동과 주차장을 2레벨로 올리고 햄 롤러를 해금하면 골재 작업장이 가동됩니다.
                   </p>
                 ) : null}
                 {isWarehouseId(selectedBuilding.id) ? (() => {

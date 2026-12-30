@@ -79,8 +79,8 @@ export const REGION_META: Record<
     name: "시작 마당",
     unlockHint: "YK 사무소가 있는 작은 마당입니다.",
     lockedHint: "",
-    center: [0, 0],
-    bounds: { minX: -8.4, maxX: 8.4, minZ: -7.2, maxZ: 7.2 },
+    center: [0, 0.8],
+    bounds: { minX: -10.6, maxX: 9.8, minZ: -10.8, maxZ: 12.8 },
     unlockCost: cost(),
     opens: ["YK 사무소", "흙 창고", "얀마 굴착기", "흙 더미와 주문 트럭"],
     foundation: null,
@@ -89,8 +89,8 @@ export const REGION_META: Record<
     name: "정비 마당",
     unlockHint: "사무소 2레벨이 되면 정비동이 들어설 땅을 열 수 있습니다.",
     lockedHint: "사무소 2레벨에 정비 마당을 열 수 있습니다.",
-    center: [0, 12.5],
-    bounds: { minX: -8.4, maxX: 8.4, minZ: 7.4, maxZ: 17.6 },
+    center: [0, 20.0],
+    bounds: { minX: -10.6, maxX: 9.8, minZ: 12.95, maxZ: 27.15 },
     unlockCost: cost(15),
     opens: ["YK 정비동 기초", "골재 더미", "밭길만 달리자"],
     foundation: "workshop",
@@ -99,8 +99,8 @@ export const REGION_META: Record<
     name: "브랜드 마당",
     unlockHint: "사무소 3레벨이 되면 격납고와 골재 창고가 들어설 넓은 땅을 열 수 있습니다.",
     lockedHint: "사무소 3레벨과 정비동 건설이 필요합니다.",
-    center: [18.2, 2.3],
-    bounds: { minX: 8.6, maxX: 28.2, minZ: -7.2, maxZ: 14.2 },
+    center: [19.1, 4.1],
+    bounds: { minX: 10.0, maxX: 28.2, minZ: -11.6, maxZ: 19.9 },
     unlockCost: cost(16, 10),
     opens: ["브랜드 격납고 기초", "골재 창고 기초", "철근 야적"],
     foundation: "hangar",
@@ -109,8 +109,8 @@ export const REGION_META: Record<
     name: "골재 마당",
     unlockHint: "브랜드 마당에 골재 창고 자리가 있습니다.",
     lockedHint: "브랜드 마당을 열면 골재 창고를 지을 수 있습니다.",
-    center: [21.6, 2.3],
-    bounds: { minX: 8.6, maxX: 28.2, minZ: -7.2, maxZ: 14.2 },
+    center: [19.1, 4.1],
+    bounds: { minX: 10.0, maxX: 28.2, minZ: -11.6, maxZ: 19.9 },
     unlockCost: cost(16, 10),
     opens: ["골재 창고 기초"],
     foundation: "gravelWarehouse",
@@ -119,8 +119,8 @@ export const REGION_META: Record<
     name: "철근 마당",
     unlockHint: "사무소 4레벨이 되면 철근 창고 부지를 열 수 있습니다.",
     lockedHint: "사무소 4레벨이 필요합니다.",
-    center: [-18.4, 2.3],
-    bounds: { minX: -28.2, maxX: -8.6, minZ: -7.2, maxZ: 7.2 },
+    center: [-19.1, 0.5],
+    bounds: { minX: -28.2, maxX: -10.0, minZ: -10.8, maxZ: 11.8 },
     unlockCost: cost(16, 10, 8),
     opens: ["철근 창고 기초"],
     foundation: "steelWarehouse",
@@ -129,8 +129,8 @@ export const REGION_META: Record<
     name: "생산 마당",
     unlockHint: "사무소 5레벨이 되면 골드 생산소와 교환소가 들어설 넓은 땅을 열 수 있습니다.",
     lockedHint: "사무소 5레벨이 필요합니다.",
-    center: [-14.8, -13.6],
-    bounds: { minX: -28.2, maxX: 8.4, minZ: -20.4, maxZ: -7.4 },
+    center: [-9.2, -15.7],
+    bounds: { minX: -28.2, maxX: 9.8, minZ: -20.5, maxZ: -11.0 },
     unlockCost: cost(20, 12, 8),
     opens: ["골드 생산소 기초", "교환소 기초"],
     foundation: "goldPlant",
@@ -139,8 +139,8 @@ export const REGION_META: Record<
     name: "외곽 생산 마당",
     unlockHint: "사무소 6레벨이 되면 다이아 생산소와 외곽 전시 부지를 열 수 있습니다.",
     lockedHint: "사무소 6레벨이 필요합니다.",
-    center: [18.3, -13.4],
-    bounds: { minX: 8.6, maxX: 28.2, minZ: -20.4, maxZ: -7.4 },
+    center: [18.5, -20.0],
+    bounds: { minX: 8.8, maxX: 28.2, minZ: -28.2, maxZ: -11.8 },
     unlockCost: cost(24, 14, 10),
     opens: ["다이아 생산소 기초", "외곽 브랜드 전시", "YK갤러리 Cafe"],
     foundation: "diamondPlant",
@@ -149,18 +149,18 @@ export const REGION_META: Record<
     name: "외곽 부지",
     unlockHint: "외곽 생산 마당에 전시와 YK갤러리 Cafe 자리가 있습니다.",
     lockedHint: "사무소 6레벨에 외곽 생산 마당을 열 수 있습니다.",
-    center: [22.6, -15.4],
-    bounds: { minX: 8.6, maxX: 28.2, minZ: -20.4, maxZ: -7.4 },
+    center: [18.5, -20.0],
+    bounds: { minX: 8.8, maxX: 28.2, minZ: -28.2, maxZ: -11.8 },
     unlockCost: cost(18, 14, 12),
     opens: ["외곽 브랜드 전시", "YK갤러리 Cafe"],
     foundation: null,
   },
-  north: expansion("북쪽 마당", [0, -24.4], { minX: -28.2, maxX: 28.2, minZ: -28.2, maxZ: -20.6 }, cost(22, 12, 6), "사무소 7레벨에 북쪽 마당을 열 수 있습니다."),
+  north: expansion("북쪽 마당", [-9.2, -24.4], { minX: -28.2, maxX: 9.8, minZ: -28.2, maxZ: -20.3 }, cost(22, 12, 6), "사무소 7레벨에 북쪽 마당을 열 수 있습니다."),
   northWest: expansion("북서 부지", [-15.1, -14.5], { minX: -20.6, maxX: -9.6, minZ: -20.4, maxZ: -8.6 }, cost(24, 14, 8), "북쪽 마당을 연 뒤 북서 부지를 열 수 있습니다."),
   northEast: expansion("북동 부지", [15, -14.4], { minX: 9.6, maxX: 20.4, minZ: -20.4, maxZ: -8.4 }, cost(24, 14, 8), "북쪽 마당을 연 뒤 북동 부지를 열 수 있습니다."),
-  west: expansion("서쪽 부지", [-18.4, 17.8], { minX: -28.2, maxX: -8.6, minZ: 7.4, maxZ: 28.2 }, cost(26, 16, 10), "사무소 8레벨에 서쪽 부지를 열 수 있습니다."),
-  east: expansion("동쪽 부지", [18.4, 21.3], { minX: 8.6, maxX: 28.2, minZ: 14.4, maxZ: 28.2 }, cost(26, 16, 10), "사무소 9레벨에 동쪽 부지를 열 수 있습니다."),
-  south: expansion("남쪽 마당", [0, 22.9], { minX: -8.4, maxX: 8.4, minZ: 17.8, maxZ: 28.2 }, cost(26, 16, 10), "사무소 10레벨에 남쪽 마당을 열 수 있습니다."),
+  west: expansion("서쪽 부지", [-19.1, 20.5], { minX: -28.2, maxX: -10.0, minZ: 12.95, maxZ: 28.2 }, cost(26, 16, 10), "사무소 8레벨에 서쪽 부지를 열 수 있습니다."),
+  east: expansion("동쪽 부지", [19.1, 24.1], { minX: 10.0, maxX: 28.2, minZ: 20.1, maxZ: 28.2 }, cost(26, 16, 10), "사무소 9레벨에 동쪽 부지를 열 수 있습니다."),
+  south: expansion("남쪽 마당", [0, 27.7], { minX: -10.6, maxX: 9.8, minZ: 27.3, maxZ: 28.2 }, cost(26, 16, 10), "사무소 10레벨에 남쪽 마당을 열 수 있습니다."),
   southWest: expansion("남서 부지", [-15.1, 14], { minX: -20.6, maxX: -9.6, minZ: 8.6, maxZ: 19.2 }, cost(24, 14, 8), "서쪽 부지를 연 뒤 남서 부지를 열 수 있습니다."),
   southEast: expansion("남동 부지", [15, 14], { minX: 9.6, maxX: 20.4, minZ: 8.8, maxZ: 19.2 }, cost(24, 14, 8), "동쪽 부지를 연 뒤 남동 부지를 열 수 있습니다."),
   farNorth: expansion("먼 북쪽", [0, -27.8], { minX: -9.4, maxX: 9.4, minZ: -33.6, maxZ: -20.6 }, cost(32, 22, 14), "북쪽 마당을 연 뒤 먼 북쪽을 열 수 있습니다."),
@@ -231,68 +231,122 @@ export const ACTIVE_REGION_IDS: RegionId[] = ["starter", ...LEVEL_REGION_LADDER.
 
 /**
  * 건물 기초 위치. 빈 땅에도 같은 자리를 쓴다.
- * 캠퍼스 격자: 생산 열 z=-13.6, 작업 열 z=2.3, 서측 열 x=-18.4, 동측 열 x=14.8 / 21.6.
+ * 도로 격자 옆에 블록 단위로 열을 맞춰, 해금 순서대로 본선이 이어진다.
  */
+export type YardRoadSegment = {
+  region: RegionId;
+  axis: "x" | "z";
+  /** axis x면 세로 도로의 x, axis z면 가로 도로의 z */
+  at: number;
+  min: number;
+  max: number;
+};
+
+/** 해금된 구역에서만 보이는 본선. 건물은 이 도로 옆에 둔다. */
+export const YARD_ROADS: readonly YardRoadSegment[] = [
+  { region: "starter", axis: "z", at: 0, min: -10.4, max: 11.6 },
+  { region: "starter", axis: "x", at: 0, min: -8.4, max: 12.2 },
+  { region: "workshop", axis: "x", at: 0, min: 11.6, max: 25.4 },
+  { region: "hangar", axis: "z", at: 0, min: 8.4, max: 25.6 },
+  { region: "hangar", axis: "x", at: 19.25, min: -8.8, max: 16.6 },
+  { region: "hangar", axis: "z", at: 9.7, min: 14.3, max: 25.6 },
+  { region: "steelYard", axis: "z", at: 0, min: -25.6, max: -8.4 },
+  { region: "steelYard", axis: "x", at: -19.25, min: -8.4, max: 8.4 },
+  { region: "goldYard", axis: "x", at: 0, min: -12.8, max: -10.4 },
+  { region: "goldYard", axis: "z", at: -11.7, min: -25.6, max: 8.2 },
+  { region: "diamondYard", axis: "x", at: 19.25, min: -25.6, max: -8.8 },
+  { region: "diamondYard", axis: "z", at: -11.7, min: 8.2, max: 25.6 },
+  { region: "north", axis: "x", at: 0, min: -25.2, max: -12.8 },
+  { region: "west", axis: "x", at: -19.25, min: 8.4, max: 22.8 },
+  { region: "east", axis: "x", at: 19.25, min: 16.6, max: 25.6 },
+  { region: "south", axis: "x", at: 0, min: 25.4, max: 26.8 },
+];
+
+export const YARD_ROAD_HALF_WIDTH = 0.96;
+
+export function yardRoadVisible(segment: YardRoadSegment, unlocked: readonly string[]) {
+  return regionIsOpen(unlocked, segment.region);
+}
+
+export function nearestYardRoad(x: number, z: number, unlocked?: readonly string[]) {
+  let best: { x: number; z: number; dist: number } | null = null;
+  for (const road of YARD_ROADS) {
+    if (unlocked && !yardRoadVisible(road, unlocked)) continue;
+    if (road.axis === "x") {
+      if (z < road.min - 1.2 || z > road.max + 1.2) continue;
+      const hitZ = Math.min(road.max, Math.max(road.min, z));
+      const dist = Math.hypot(x - road.at, z - hitZ);
+      if (!best || dist < best.dist) best = { x: road.at, z: hitZ, dist };
+    } else {
+      if (x < road.min - 1.2 || x > road.max + 1.2) continue;
+      const hitX = Math.min(road.max, Math.max(road.min, x));
+      const dist = Math.hypot(x - hitX, z - road.at);
+      if (!best || dist < best.dist) best = { x: hitX, z: road.at, dist };
+    }
+  }
+  return best;
+}
+
 export const LOTS: Record<
   BuildingId,
   { region: RegionId; x: number; z: number }
 > = {
-  office: { region: "starter", x: -3.6, z: -2.2 },
-  warehouse: { region: "starter", x: 5.2, z: 3.5 },
-  gravelWarehouse: { region: "hangar", x: 22.4, z: 2.3 },
-  steelWarehouse: { region: "steelYard", x: -18.4, z: 2.3 },
-  goldPlant: { region: "goldYard", x: -11.2, z: -13.6 },
-  diamondPlant: { region: "diamondYard", x: 14.8, z: -13.6 },
-  workshop: { region: "workshop", x: 0, z: 12.2 },
-  hangar: { region: "hangar", x: 14.8, z: 2.3 },
-  exchange: { region: "goldYard", x: -18.8, z: -13.6 },
-  cafe: { region: "diamondYard", x: 18.8, z: -20.0 },
-  parking: { region: "starter", x: -6.1, z: 5.0 },
-  dirtWarehouse2: { region: "workshop", x: -7.0, z: 14.0 },
-  dirtWarehouse3: { region: "north", x: 0, z: -22.8 },
-  gravelWarehouse2: { region: "goldYard", x: -3.8, z: -13.6 },
-  gravelWarehouse3: { region: "west", x: -22.0, z: 20.6 },
-  steelWarehouse2: { region: "diamondYard", x: 25.2, z: -17.8 },
-  steelWarehouse3: { region: "east", x: 22.0, z: 21.2 },
-  yanmarYard: { region: "starter", x: 6.5, z: -5.3 },
-  hammYard: { region: "hangar", x: 23.9, z: -5.2 },
-  manitouYard: { region: "hangar", x: 10.85, z: 10.85 },
-  johndeereYard: { region: "hangar", x: 24.12, z: 11.0 },
-  wirtgenYard: { region: "workshop", x: 7.0, z: 17.2 },
-  voegleYard: { region: "hangar", x: 17.48, z: 11.0 },
-  gehlYard: { region: "steelYard", x: -24.0, z: -5.2 },
-  kleemannYard: { region: "steelYard", x: -11.8, z: -5.2 },
+  office: { region: "starter", x: -5.9, z: -5.7 },
+  warehouse: { region: "starter", x: 5.9, z: -5.7 },
+  gravelWarehouse: { region: "hangar", x: 23.65, z: -6.2 },
+  steelWarehouse: { region: "steelYard", x: -14.35, z: -5.7 },
+  goldPlant: { region: "goldYard", x: -14.35, z: -16.45 },
+  diamondPlant: { region: "diamondYard", x: 14.45, z: -16.15 },
+  workshop: { region: "workshop", x: 5.9, z: 16.5 },
+  hangar: { region: "hangar", x: 14.3, z: -6.2 },
+  exchange: { region: "goldYard", x: -22.05, z: -16.45 },
+  cafe: { region: "diamondYard", x: 14.45, z: -23.68 },
+  parking: { region: "starter", x: -5.9, z: 4.55 },
+  dirtWarehouse2: { region: "workshop", x: -5.9, z: 16.5 },
+  dirtWarehouse3: { region: "north", x: 4.6, z: -23.9 },
+  gravelWarehouse2: { region: "goldYard", x: -6.05, z: -16.45 },
+  gravelWarehouse3: { region: "west", x: -14.35, z: 20.5 },
+  steelWarehouse2: { region: "diamondYard", x: 23.65, z: -16.15 },
+  steelWarehouse3: { region: "east", x: 23.65, z: 23.9 },
+  yanmarYard: { region: "starter", x: 5.9, z: 4.55 },
+  hammYard: { region: "hangar", x: 14.3, z: 5.05 },
+  manitouYard: { region: "hangar", x: 14.3, z: 14.45 },
+  johndeereYard: { region: "hangar", x: 23.65, z: 14.45 },
+  wirtgenYard: { region: "workshop", x: 5.9, z: 23.5 },
+  voegleYard: { region: "hangar", x: 23.65, z: 5.05 },
+  gehlYard: { region: "steelYard", x: -14.35, z: 5.15 },
+  kleemannYard: { region: "steelYard", x: -23.65, z: -5.7 },
 };
 
-export const EXCAVATOR_PAD = { x: 0.15, z: 0.35 };
-export const COLLECTOR_PAD = { x: 6.04, z: 3.67 };
-export const TRUCK_PAD = { x: 3.95, z: -3.3 };
-export const GRAVEL_PAD = { x: 5.3, z: 10.4 };
-export const STEEL_PAD = { x: 10.85, z: 10.85 };
-export const CAFE_PAD = { x: 18.8, z: -20.0 };
-export const OUTER_DISPLAY = { x: 21.8, z: -12.6 };
+export const EXCAVATOR_PAD = { x: 2.55, z: 2.35 };
+export const COLLECTOR_PAD = { x: -3.2, z: 8.7 };
+export const TRUCK_PAD = { x: -3.35, z: 10.55 };
+export const GRAVEL_PAD = { x: -5.9, z: 23.5 };
+export const STEEL_PAD = { x: 14.3, z: 14.45 };
+export const CAFE_PAD = { x: 14.45, z: -23.68 };
+export const OUTER_DISPLAY = { x: 23.65, z: -23.68 };
 
 /** 해금된 라인업을 세워 두는 자리. 얀마는 마당을 돌아다니므로 전시에서 빠질 수 있다. */
 export const HANGAR_LINEUP_SLOTS = [
-  { x: 11.4, z: -3.8 },
-  { x: 13.4, z: -3.8 },
-  { x: 15.4, z: -3.8 },
-  { x: 17.4, z: -3.8 },
-  { x: 11.4, z: -5.6 },
-  { x: 13.4, z: -5.6 },
-  { x: 15.4, z: -5.6 },
-  { x: 17.4, z: -5.6 },
+  { x: 11.3, z: 18.9 },
+  { x: 12.9, z: 18.9 },
+  { x: 14.7, z: 18.9 },
+  { x: 16.5, z: 18.9 },
+  { x: 21.5, z: 18.9 },
+  { x: 23.3, z: 18.9 },
+  { x: 25.1, z: 18.9 },
+  { x: 26.7, z: 18.9 },
 ] as const;
 
 export const OUTER_LINEUP_SLOTS = [
-  { x: 11.6, z: -17.6 },
-  { x: 13.8, z: -17.6 },
-  { x: 16.0, z: -17.6 },
-  { x: 18.2, z: -17.6 },
-  { x: 11.6, z: -10.2 },
-  { x: 13.8, z: -10.2 },
-  { x: 16.0, z: -10.2 },
-  { x: 18.2, z: -10.2 },
+  { x: 9.65, z: -14.6 },
+  { x: 9.65, z: -16.5 },
+  { x: 9.65, z: -18.4 },
+  { x: 9.65, z: -20.4 },
+  { x: 9.65, z: -22.4 },
+  { x: 9.65, z: -24.4 },
+  { x: 26.7, z: -20.3 },
+  { x: 26.7, z: -22.5 },
 ] as const;
 
 export type LayoutSnapshot = {

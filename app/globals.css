@@ -5005,11 +5005,20 @@ body:has(.yk-login) {
   color: #b91c1c;
 }
 
+.yk-play-menu .is-installed {
+  color: #6b5428;
+  opacity: 0.78;
+}
+
 .yk-play-menu-note {
   margin: 2px 4px 0;
   font-size: 11px;
   font-weight: 700;
   color: #6b5428;
+}
+
+.yk-play-menu-install-guide {
+  line-height: 1.45;
 }
 
 .yk-resource-hud {
@@ -6446,7 +6455,7 @@ body:has(.yk-login) {
 .yk-expo-truck {
   position: absolute;
   right: 3%;
-  bottom: 28%;
+  bottom: 10%;
   width: 54%;
   height: auto;
   aspect-ratio: 5 / 4;
@@ -6454,7 +6463,7 @@ body:has(.yk-login) {
   pointer-events: none;
 }
 .yk-expo-stage > .yk-expo-truck {
-  bottom: 28%;
+  bottom: 10%;
 }
 .yk-expo-truck img {
   display: block;
@@ -7880,7 +7889,7 @@ body:has(.yk-login) {
 .yk-expo-cast-unit.is-yanmar.is-haul { transform: translate(90%, 1.2%); }
 .yk-expo-cast-unit.is-dump {
   right: 3%;
-  bottom: 28%;
+  bottom: 10%;
   width: 54%;
   height: auto;
   aspect-ratio: 5 / 4;

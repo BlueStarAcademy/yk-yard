@@ -20,6 +20,8 @@ import {
   LOTS,
   OUTER_DISPLAY,
   REGION_META,
+  YARD_ROAD_HALF_WIDTH,
+  nearestYardRoad,
   regionIsOpen,
   type RegionId,
 } from "@/src/lib/layout";
@@ -426,11 +428,11 @@ const UPGRADE_MARK: Record<BuildingId, { x: number; y: number; z: number }> = {
 };
 
 function lotPadSize(id: BuildingId) {
-  if (id === "office") return { w: 6.6, d: 5.7 };
-  if (id === "hangar") return { w: 6.3, d: 5.5 };
-  if (id === "parking") return { w: 5.9, d: 5.1 };
-  if (id === "cafe") return { w: 5.7, d: 5.1 };
-  return { w: 5.5, d: 4.9 };
+  if (id === "office") return { w: 6.4, d: 5.5 };
+  if (id === "hangar") return { w: 6.1, d: 5.3 };
+  if (id === "parking") return { w: 5.7, d: 4.9 };
+  if (id === "cafe") return { w: 5.5, d: 4.9 };
+  return { w: 5.2, d: 4.6 };
 }
 
 function UpgradeMark({
@@ -559,14 +561,14 @@ function WalkingCast({
   const group = useRef<Group>(null);
   const start = useMemo(() => {
     const homes = [
-      { x: 0.2, z: 0.3 },
-      { x: -1.1, z: -4.8 },
-      { x: 6.15, z: -2.55 },
-      { x: -6.4, z: 1.6 },
-      { x: 1.2, z: 5.6 },
-      { x: -6.6, z: -5.2 },
-      { x: 6.6, z: 0.8 },
-      { x: -1.8, z: 6.1 },
+      { x: 0.2, z: 0.4 },
+      { x: -1.2, z: -2.4 },
+      { x: 1.4, z: -2.2 },
+      { x: -1.3, z: 2.6 },
+      { x: 1.3, z: 2.8 },
+      { x: 0.1, z: -4.6 },
+      { x: 2.6, z: 0.6 },
+      { x: -2.5, z: 0.8 },
     ];
     const home = homes[lane % homes.length] ?? EXCAVATOR_PAD;
     return walkable(home.x, home.z, unlockedRegions) ? home : EXCAVATOR_PAD;
@@ -874,6 +876,39 @@ function WalkingCast({
   );
 }
 
+function LotDrive({
+  x,
+  z,
+  unlocked,
+  reach = 3.15,
+}: {
+  x: number;
+  z: number;
+  unlocked: readonly string[];
+  reach?: number;
+}) {
+  const road = nearestYardRoad(x, z, unlocked);
+  if (!road || road.dist < 2.15 || road.dist > 9.2) return null;
+  const start = Math.min(reach, road.dist - YARD_ROAD_HALF_WIDTH - 0.35);
+  const end = road.dist - YARD_ROAD_HALF_WIDTH;
+  const length = end - start;
+  if (length < 0.35) return null;
+  const dx = (road.x - x) / road.dist;
+  const dz = (road.z - z) / road.dist;
+  const mid = (start + end) / 2;
+  const yaw = Math.atan2(road.x - x, road.z - z);
+  return (
+    <mesh
+      rotation={[-Math.PI / 2, 0, yaw]}
+      position={[dx * mid, 0.05, dz * mid]}
+      receiveShadow
+    >
+      <planeGeometry args={[1.55, length]} />
+      <meshStandardMaterial color="#6d655b" roughness={0.92} metalness={0.02} />
+    </mesh>
+  );
+}
+
 function LotBuilding({
   id,
   view,
@@ -964,6 +999,12 @@ function LotBuilding({
         onSelect(id);
       }}
     >
+      <LotDrive
+        x={lot.x}
+        z={lot.z}
+        unlocked={view.unlockedRegions}
+        reach={id === "office" || id === "hangar" ? 3.7 : 3.15}
+      />
       <FoundationPad w={lotPadSize(id).w} d={lotPadSize(id).d} />
       {!present && !previewing ? (
         <EmptyLot highlight={nextBuild === id || highlightLot === id} />

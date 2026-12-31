@@ -11,13 +11,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BUILDING_MARKS, BUILDING_META, isWarehouseId, warehouseMaterial, type BuildingId, type JobId } from "@/src/lib/balance";
+import { BUILDING_MARKS, BUILDING_META, COLLECT_COOLDOWN_MS, isWarehouseId, warehouseMaterial, type BuildingId, type JobId } from "@/src/lib/balance";
 import { cafeGiftHint, type CafeGiftGrant } from "@/src/lib/cafe";
 import { GEAR_BOXES, GEAR_GRADES } from "@/src/lib/gear";
 import { truckDurationLabel } from "@/src/lib/truck";
 import { BRAND_LINEUP, COMPANY } from "@/src/lib/company";
 import { LOTS, REGION_META, type RegionId, type RegionStatus } from "@/src/lib/layout";
-import { MATERIAL_META, canAfford, isMaterialId, type CollectKind, type Cost } from "@/src/lib/materials";
+import { MATERIAL_META, canAfford, isMaterialId, COLLECT_KINDS, type CollectKind, type Cost } from "@/src/lib/materials";
 import { clearPlayHistoryBlock } from "@/src/lib/play-history";
 import type { CameraCue } from "@/src/game/yard/YardCamera";
 import type { SelectTarget } from "@/src/game/yard/YardCanvas";
@@ -180,9 +180,13 @@ type YardState = {
     pileCap: number;
     paused: boolean;
     lastIdleAt: string;
+    lastCollectedAt: string;
+    collectCooldownMs: number;
+    fillSec: number;
     ratePerMin: number;
     stage: number;
   };
+  collect?: Record<CollectKind, { lastAt: string | null; cooldownMs: number }>;
   gravelIdle: IdleBank;
   steelIdle: IdleBank;
   goldIdle: IdleBank & { perDay: number };
@@ -736,6 +740,15 @@ export function YardClient({
   const prevRef = useRef<YardState | null>(null);
   const timers = useRef<number[]>([]);
   const collectingRef = useRef(false);
+  const harvestPopSeq = useRef(0);
+  const [harvestPops, setHarvestPops] = useState<Array<{ id: number; kind: CollectKind; amount: number }>>([]);
+  const [rushConfirm, setRushConfirm] = useState(false);
+  const [enhanceFx, setEnhanceFx] = useState<{
+    kind: "gear" | "part";
+    title: string;
+    phase: "gauge" | "done";
+    rows: Array<{ label: string; from: string; to: string }>;
+  } | null>(null);
   const [truckSwap, setTruckSwap] = useState<{ phase: "out" | "in"; token: number } | null>(null);
   const truckBusyRef = useRef(false);
   const truckSwapRef = useRef(0);
@@ -894,6 +907,25 @@ export function YardClient({
           showToast(`얀마 굴착기 레벨 ${next.yard.excavatorLevel}! 타이밍 창이 넓어졌습니다.`);
           window.setTimeout(() => setCelebrate(false), 900);
         }
+        for (const machine of next.machines) {
+          const old = prev.machines.find((item) => item.brandId === machine.brandId);
+          if (!old) continue;
+          for (const part of machine.parts) {
+            const before = old.parts.find((item) => item.id === part.id);
+            if (before && part.level > before.level) {
+              setEnhanceFx({
+                kind: "part",
+                title: `${machine.brandKo} ${PART_LABEL[part.id] ?? part.id} 강화 성공`,
+                phase: "done",
+                rows: before.effects.map((effect) => ({
+                  label: effect.label,
+                  from: effect.now,
+                  to: effect.next,
+                })),
+              });
+            }
+          }
+        }
         if (!opts?.skipUnlockToast) {
           const ready = next.unlockableRegion;
           const becameUnlockable =
@@ -1042,18 +1074,47 @@ export function YardClient({
         state.diamondIdle.pileCap,
       ].join("|")
     : "";
+  const collectWaitLeftMs = useMemo(() => {
+    const wait: Record<CollectKind, number> = {
+      dirt: 0,
+      gravel: 0,
+      steel: 0,
+      gold: 0,
+      diamond: 0,
+    };
+    if (!state) return wait;
+    for (const kind of COLLECT_KINDS) {
+      const lastAt = state.collect?.[kind]?.lastAt;
+      if (!lastAt) continue;
+      const last = Date.parse(lastAt);
+      if (!Number.isFinite(last)) {
+        wait[kind] = Math.max(0, state.collect?.[kind]?.cooldownMs ?? 0);
+        continue;
+      }
+      wait[kind] = Math.max(0, COLLECT_COOLDOWN_MS - (now - last));
+    }
+    return wait;
+  }, [now, state]);
+  const harvestReady: Record<CollectKind, boolean> = {
+    dirt: collectWaitLeftMs.dirt <= 0,
+    gravel: collectWaitLeftMs.gravel <= 0,
+    steel: collectWaitLeftMs.steel <= 0,
+    gold: collectWaitLeftMs.gold <= 0,
+    diamond: collectWaitLeftMs.diamond <= 0,
+  };
+  const harvestReadyKey = COLLECT_KINDS.map((kind) => (harvestReady[kind] ? "1" : "0")).join("");
   const canvasHarvest = useMemo(() => {
     if (!harvestKey) return undefined;
     const [dirt, dirtCap, gravel, gravelCap, steel, steelCap, gold, goldCap, diamond, diamondCap] =
       harvestKey.split("|").map(Number);
     return {
-      dirt: { amount: dirt, cap: dirtCap },
-      gravel: { amount: gravel, cap: gravelCap },
-      steel: { amount: steel, cap: steelCap },
-      gold: { amount: gold, cap: goldCap },
-      diamond: { amount: diamond, cap: diamondCap },
+      dirt: { amount: dirt, cap: dirtCap, ready: harvestReady.dirt },
+      gravel: { amount: gravel, cap: gravelCap, ready: harvestReady.gravel },
+      steel: { amount: steel, cap: steelCap, ready: harvestReady.steel },
+      gold: { amount: gold, cap: goldCap, ready: harvestReady.gold },
+      diamond: { amount: diamond, cap: diamondCap, ready: harvestReady.diamond },
     };
-  }, [harvestKey]);
+  }, [harvestKey, harvestReadyKey, harvestReady.dirt, harvestReady.gravel, harvestReady.steel, harvestReady.gold, harvestReady.diamond]);
 
   const selectedBuilding = useMemo(
     () =>
@@ -1261,7 +1322,9 @@ export function YardClient({
       }
     }
     if (!res.ok || !data) {
-      setError(data?.error ?? "요청 실패");
+      const message = data?.error ?? "요청 실패";
+      if (url === "/api/yard/collect" && message.includes("다시 모을 수 있습니다")) return null;
+      setError(message);
       return null;
     }
     mutationRef.current += 1;
@@ -1281,8 +1344,19 @@ export function YardClient({
   }
 
   async function upgradePart(brandId: string, part: string) {
+    const machine = state?.machines.find((item) => item.brandId === brandId);
+    const picked = machine?.parts.find((item) => item.id === part);
+    if (!machine || !picked || picked.max || picked.upgradingUntil) return;
+    setEnhanceFx({
+      kind: "part",
+      title: `${machine.brandKo} ${PART_LABEL[part] ?? part}`,
+      phase: "gauge",
+      rows: picked.effects.map((effect) => ({ label: effect.label, from: effect.now, to: effect.next })),
+    });
+    await new Promise((resolve) => window.setTimeout(resolve, 3000));
     const data = await post("/api/yard/part", { brandId, part });
     if (data) applyState(data as YardState);
+    setEnhanceFx(null);
   }
 
   async function unlockMachine(brandId: string) {
@@ -1319,8 +1393,14 @@ export function YardClient({
     }
   }
 
+  function requestRushBuild() {
+    if (!selectedBuilding?.upgradingUntil) return;
+    setRushConfirm(true);
+  }
+
   async function rushBuild() {
     if (!selectedBuilding?.upgradingUntil) return;
+    setRushConfirm(false);
     const data = await post("/api/yard/rush", { buildingId: selectedBuilding.id });
     if (data) {
       applyState(data as YardState);
@@ -1364,11 +1444,38 @@ export function YardClient({
   }
 
   async function upgradeGear(gearId: string, grade: string) {
+    const current = state?.gear.find((item) => item.gearId === gearId && item.grade === grade);
+    if (!current) return;
+    const before = current.effects.map((marker) => ({
+      label: marker.label,
+      from: marker.value,
+      to: marker.delta ? `${marker.value} ${marker.delta}` : marker.value,
+    }));
+    setEnhanceFx({
+      kind: "gear",
+      title: current.name,
+      phase: "gauge",
+      rows: before,
+    });
+    await new Promise((resolve) => window.setTimeout(resolve, 3000));
     const data = await post("/api/yard/gear", { gearId, grade });
-    if (data) {
-      applyState(data as YardState);
-      showToast("부품을 강화했습니다");
+    if (!data) {
+      setEnhanceFx(null);
+      return;
     }
+    applyState(data as YardState);
+    const next = (data as YardState).gear.find((item) => item.gearId === gearId && item.grade === grade);
+    const rows = (next?.effects ?? current.effects).map((marker, index) => ({
+      label: marker.label,
+      from: before[index]?.from ?? marker.value,
+      to: marker.value,
+    }));
+    setEnhanceFx({
+      kind: "gear",
+      title: `${current.name} 강화 성공`,
+      phase: "done",
+      rows,
+    });
   }
 
   async function tradeMarket(side: "sell" | "buy", material: string, amount: number, gold: number) {
@@ -1432,8 +1539,26 @@ export function YardClient({
     if (!showRewards(gained)) showToast("미션 완료");
   }
 
+  const showHarvestPop = useCallback((kind: CollectKind, amount: number) => {
+    if (amount <= 0) {
+      setHarvestPops((prev) => prev.filter((pop) => pop.kind !== kind));
+      return 0;
+    }
+    const id = ++harvestPopSeq.current;
+    setHarvestPops((prev) => [...prev.filter((pop) => pop.kind !== kind), { id, kind, amount }]);
+    window.setTimeout(() => {
+      setHarvestPops((prev) => prev.filter((pop) => pop.id !== id));
+    }, 1700);
+    return id;
+  }, []);
+
+  function collectWaitMs(kind: CollectKind) {
+    return collectWaitLeftMs[kind] ?? 0;
+  }
+
   async function collect(kind: CollectKind) {
     if (collectingRef.current) return 0;
+    if (collectWaitMs(kind) > 0) return 0;
     collectingRef.current = true;
     try {
       const data = await post("/api/yard/collect", { kind });
@@ -1441,7 +1566,7 @@ export function YardClient({
       if (data.state) applyState(data.state);
       const gained = data.collected ?? 0;
       if (gained <= 0) showToast(data.label ?? "아직 쌓인 재료가 적습니다.");
-      else showRewards(resourceRewards({ [kind]: gained }));
+      else if (kind === "gold" || kind === "diamond") showRewards(resourceRewards({ [kind]: gained }));
       return gained;
     } finally {
       collectingRef.current = false;
@@ -1680,7 +1805,9 @@ export function YardClient({
 
   function onSelect(id: SelectTarget) {
     if (id === "collector") {
-      void collect("dirt");
+      void collect("dirt").then((gained) => {
+        if (gained > 0) showHarvestPop("dirt", gained);
+      });
       return;
     }
     if (id === "truck") {
@@ -1690,11 +1817,15 @@ export function YardClient({
       return;
     }
     if (id === "gravel") {
-      void collect("gravel");
+      void collect("gravel").then((gained) => {
+        if (gained > 0) showHarvestPop("gravel", gained);
+      });
       return;
     }
     if (id === "steel") {
-      void collect("steel");
+      void collect("steel").then((gained) => {
+        if (gained > 0) showHarvestPop("steel", gained);
+      });
       return;
     }
     if (id.startsWith("brand:")) {
@@ -1804,6 +1935,8 @@ export function YardClient({
           ownedBrandIds={ownedBrandIds}
           harvest={canvasHarvest}
           onHarvest={stableHarvest}
+          harvestPops={harvestPops}
+          onHarvestPop={showHarvestPop}
           upgradeReady={canvasUpgradeReady}
           onCompleteConstruction={completeBuild}
           nextBuild={state.nextBuild}
@@ -2618,7 +2751,7 @@ export function YardClient({
                     focusOfficePreview(selectedBuilding.id);
                   }}
                 />
-              {selectedBuilding.built && !selectedBuilding.upgradingUntil && (selectedBuilding.id === "goldPlant" || selectedBuilding.id === "diamondPlant") ? (
+              {selectedBuilding.built && !selectedBuilding.upgradingUntil && ((selectedBuilding.id === "goldPlant" && harvestReady.gold) || (selectedBuilding.id === "diamondPlant" && harvestReady.diamond)) ? (
                 <button
                   className="yk-hall-sub"
                   type="button"
@@ -2666,7 +2799,7 @@ export function YardClient({
                       variant="rush"
                       label="즉시 완료"
                       disabled={!selectedBuilding.canRush}
-                      onClick={() => void rushBuild()}
+                      onClick={() => requestRushBuild()}
                     >
                       <span
                         className={`${shortage.part}${!selectedBuilding.canRush ? ` ${shortage.chip}` : ""}`}
@@ -3817,6 +3950,62 @@ export function YardClient({
             </div>
             {error ? <p data-modal-error className="yk-build-error">{error}</p> : null}
           </div>
+        </div>
+      ) : null}
+      {rushConfirm && selectedBuilding ? (
+        <div className="yk-confirm-backdrop" role="presentation" onClick={() => setRushConfirm(false)}>
+          <div
+            data-modal="rush-confirm"
+            className="yk-confirm-dialog"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="rush-confirm-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2 id="rush-confirm-title">즉시 완료 확인</h2>
+            <p>
+              다이아 {selectedBuilding.rushDiamonds}개를 사용해 {BUILDING_META[selectedBuilding.id as BuildingId].name}{" "}
+              {selectedBuilding.constructing ? "건설" : "레벨업"}을 바로 끝낼까요?
+            </p>
+            <div className="yk-confirm-actions">
+              <button type="button" className="yk-confirm-cancel" onClick={() => setRushConfirm(false)}>
+                취소
+              </button>
+              <button type="button" className="yk-confirm-ok" onClick={() => void rushBuild()}>
+                즉시 완료
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+      {enhanceFx ? (
+        <div className="yk-enhance-layer" role="dialog" aria-modal="true" aria-label={enhanceFx.title}>
+          {enhanceFx.phase === "gauge" ? (
+            <div className="yk-enhance-gauge-card">
+              <strong>{enhanceFx.title} 강화 중</strong>
+              <div className="yk-enhance-gauge" aria-hidden="true">
+                <i />
+              </div>
+              <span>3초</span>
+            </div>
+          ) : (
+            <div className="yk-enhance-result-card">
+              <h2>{enhanceFx.title}</h2>
+              <ul>
+                {enhanceFx.rows.map((row) => (
+                  <li key={row.label}>
+                    <span>{row.label}</span>
+                    <b>
+                      {row.from} → {row.to}
+                    </b>
+                  </li>
+                ))}
+              </ul>
+              <button type="button" onClick={() => setEnhanceFx(null)}>
+                확인
+              </button>
+            </div>
+          )}
         </div>
       ) : null}
       {cafeConfirm ? <CafeGiftConfirmModal onConfirm={confirmCafeGift} onCancel={cancelCafeGift} /> : null}

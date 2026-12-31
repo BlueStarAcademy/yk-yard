@@ -163,6 +163,7 @@ function HarvestBadge({
   offsetX = 0,
   offsetZ = 0,
   kind,
+  ready = true,
   pops,
   onHarvest,
   onHarvestPop,
@@ -174,6 +175,7 @@ function HarvestBadge({
   offsetX?: number;
   offsetZ?: number;
   kind: CollectKind;
+  ready?: boolean;
   pops: Array<{ id: number; amount: number }>;
   onHarvest: (kind: CollectKind) => void | Promise<number>;
   onHarvestPop: (kind: CollectKind, amount: number) => number;
@@ -197,7 +199,7 @@ function HarvestBadge({
   return (
     <CanvasHtml position={[offsetX, height, offsetZ]} center pointerEvents="none">
       <div className="yk-harvest-anchor">
-        {shown > 0 ? (
+        {ready && shown > 0 ? (
           <button
             type="button"
             className={`yk-harvest${tone}`}
@@ -231,8 +233,9 @@ function HarvestBadge({
           </button>
         ) : null}
         {pops.map((pop) => (
-          <span key={pop.id} className="yk-harvest-pop">
-            +{pop.amount}
+          <span key={pop.id} className="yk-harvest-burst">
+            <img className="yk-harvest-fly" src={icon} alt="" width={36} height={36} />
+            <span className="yk-harvest-pop">+{pop.amount}</span>
           </span>
         ))}
       </div>
@@ -1165,11 +1168,12 @@ export const YardCanvas = memo(function YardCanvas({
   onClaimCafeGift?: () => void;
   ownedBrandIds?: string[];
   harvest?: {
-    dirt: { amount: number; cap: number };
-    gravel: { amount: number; cap: number };
-    steel: { amount: number; cap: number };
-    gold: { amount: number; cap: number };
-    diamond: { amount: number; cap: number };
+    ready?: boolean;
+    dirt: { amount: number; cap: number; ready?: boolean };
+    gravel: { amount: number; cap: number; ready?: boolean };
+    steel: { amount: number; cap: number; ready?: boolean };
+    gold: { amount: number; cap: number; ready?: boolean };
+    diamond: { amount: number; cap: number; ready?: boolean };
   };
   upgradeReady?: Partial<Record<BuildingId, boolean>>;
   nextBuild: BuildingId | null;
@@ -1211,7 +1215,7 @@ export const YardCanvas = memo(function YardCanvas({
         shadows
         dpr={[2, 3]}
         gl={{ antialias: true, powerPreference: "high-performance", alpha: false }}
-        camera={{ position: [0, 128, 68], fov: 50, near: 2, far: 980 }}
+        camera={{ position: [0, 128, 68], fov: 50, near: 0.6, far: 980 }}
         style={{ width: "100%", height: "100%", touchAction: "none" }}
       >
       <YardMonthProvider month={bgMonth}>
@@ -1305,6 +1309,7 @@ export const YardCanvas = memo(function YardCanvas({
             offsetX={0}
             offsetZ={0.9}
             kind="dirt"
+            ready={harvest.dirt.ready ?? harvest.ready !== false}
             pops={harvestPops.filter((pop) => pop.kind === "dirt")}
             onHarvest={onHarvest}
             onHarvestPop={showHarvestPop}
@@ -1359,6 +1364,7 @@ export const YardCanvas = memo(function YardCanvas({
               offsetX={0}
               offsetZ={0}
               kind="gravel"
+              ready={harvest.gravel.ready ?? harvest.ready !== false}
               pops={harvestPops.filter((pop) => pop.kind === "gravel")}
               onHarvest={onHarvest}
               onHarvestPop={showHarvestPop}
@@ -1390,6 +1396,7 @@ export const YardCanvas = memo(function YardCanvas({
               offsetX={0}
               offsetZ={0}
               kind="steel"
+              ready={harvest.steel.ready ?? harvest.ready !== false}
               pops={harvestPops.filter((pop) => pop.kind === "steel")}
               onHarvest={onHarvest}
               onHarvestPop={showHarvestPop}
@@ -1408,6 +1415,7 @@ export const YardCanvas = memo(function YardCanvas({
               offsetX={0}
               offsetZ={0}
               kind="gold"
+              ready={harvest.gold.ready ?? harvest.ready !== false}
               pops={harvestPops.filter((pop) => pop.kind === "gold")}
               onHarvest={onHarvest}
               onHarvestPop={showHarvestPop}
@@ -1426,6 +1434,7 @@ export const YardCanvas = memo(function YardCanvas({
               offsetX={0}
               offsetZ={0}
               kind="diamond"
+              ready={harvest.diamond.ready ?? harvest.ready !== false}
               pops={harvestPops.filter((pop) => pop.kind === "diamond")}
               onHarvest={onHarvest}
               onHarvestPop={showHarvestPop}

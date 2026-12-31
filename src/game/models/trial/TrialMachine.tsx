@@ -338,10 +338,13 @@ export function TrialMachine({
           dirt.scale.setScalar(0.42 + fill * 0.78);
         }
       } else if (scoop === "dump") {
-        poseJoint(boom, rest.boom, scoopGround ? -0.5 : 0.18);
-        poseJoint(arm, rest.arm, scoopGround ? -0.16 : -0.04);
-        poseJoint(bucket, rest.bucket, scoopGround ? -1.02 : -0.9);
-        if (dirt) dirt.visible = false;
+        poseJoint(boom, rest.boom, scoopGround ? -0.36 : 0.18);
+        poseJoint(arm, rest.arm, scoopGround ? 0.02 : -0.04);
+        poseJoint(bucket, rest.bucket, scoopGround ? -1.58 : -0.9);
+        if (dirt) {
+          dirt.visible = scoopGround && fill > 0.04;
+          if (dirt.visible) dirt.scale.setScalar(0.32 + fill * 0.62);
+        }
       } else {
         poseJoint(boom, rest.boom, scoopGround ? -1.08 : -0.78);
         poseJoint(arm, rest.arm, scoopGround ? 0.24 : 0.02);

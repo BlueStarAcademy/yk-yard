@@ -3,6 +3,7 @@
 import { CircleGeometry } from "three";
 import {
   ACTIVE_REGION_IDS,
+  DECOR_YARD_SCALE,
   REGION_META,
   nextSignRegion,
   regionLockedSignLabel,
@@ -69,7 +70,7 @@ function regionTrees(
     trees.push({
       x,
       z,
-      scale: (tall ? 1.7 : 1.9) + ((seed >>> (i + 2)) % 6) * 0.12,
+      scale: ((tall ? 1.7 : 1.9) + ((seed >>> (i + 2)) % 6) * 0.12) * DECOR_YARD_SCALE,
       flip: ((seed >>> (i + 3)) & 1) === 1,
       kind,
     });
@@ -261,28 +262,28 @@ export function YardWorld({
       ) : null}
 
       {[
-        [-29.4, -10.2, 2.5, false, "pine"],
-        [-29.1, 9.6, 2.15, true, "birch"],
-        [-29.3, 20.4, 2.05, false, "oak"],
-        [29.4, -10.4, 2.45, true, "cypress"],
-        [29.1, 10.2, 2.3, false, "autumn"],
-        [29.3, 20.8, 2.1, true, "willow"],
-        [-12.4, -29.2, 2.25, false, "blossom"],
-        [12.6, -29.1, 2.15, true, "pine"],
+        [-34.8, -10.2, 2.5, false, "pine"],
+        [-34.5, 9.6, 2.15, true, "birch"],
+        [-34.7, 20.4, 2.05, false, "oak"],
+        [34.8, -10.4, 2.45, true, "cypress"],
+        [34.5, 10.2, 2.3, false, "autumn"],
+        [34.7, 20.8, 2.1, true, "willow"],
+        [-12.4, -34.6, 2.25, false, "blossom"],
+        [12.6, -34.5, 2.15, true, "pine"],
       ].map(([x, z, s, flip, kind]) => (
         <YardTree
           key={`${x}-${z}`}
           x={x as number}
           z={z as number}
-          scale={s as number}
+          scale={(s as number) * DECOR_YARD_SCALE}
           flip={Boolean(flip)}
           kind={kind as YardTreeKind}
         />
       ))}
-      <YardTree x={-9.5} z={-10.35} scale={2.2} kind="oak" />
-      <YardTree x={8.9} z={-10.3} scale={2.1} flip kind="pine" />
-      <YardTree x={-9.3} z={11.7} scale={2.05} kind="blossom" />
-      <YardTree x={1.8} z={11.8} scale={2.0} flip kind="birch" />
+      <YardTree x={-9.5} z={-10.35} scale={2.2 * DECOR_YARD_SCALE} kind="oak" />
+      <YardTree x={8.9} z={-10.3} scale={2.1 * DECOR_YARD_SCALE} flip kind="pine" />
+      <YardTree x={-9.3} z={11.7} scale={2.05 * DECOR_YARD_SCALE} kind="blossom" />
+      <YardTree x={1.8} z={11.8} scale={2.0 * DECOR_YARD_SCALE} flip kind="birch" />
       <Bush position={[-9.55, 0, 11.9]} />
       <Bush position={[9.2, 0, -0.4]} scale={1.05} />
       <Rock position={[-9.4, 0.1, 11.6]} scale={1.1} rot={0.3} />
@@ -324,11 +325,11 @@ export function Lights() {
         castShadow
         shadow-mapSize-width={2048}
         shadow-mapSize-height={2048}
-        shadow-camera-far={140}
-        shadow-camera-left={-64}
-        shadow-camera-right={64}
-        shadow-camera-top={64}
-        shadow-camera-bottom={-64}
+        shadow-camera-far={180}
+        shadow-camera-left={-80}
+        shadow-camera-right={80}
+        shadow-camera-top={80}
+        shadow-camera-bottom={-80}
         shadow-bias={-0.00025}
       />
       <ambientLight intensity={0.18} />

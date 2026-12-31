@@ -100,7 +100,7 @@ export const REGION_META: Record<
     unlockHint: "사무소 3레벨이 되면 격납고와 골재 창고가 들어설 넓은 땅을 열 수 있습니다.",
     lockedHint: "사무소 3레벨과 정비동 건설이 필요합니다.",
     center: [19.1, 4.1],
-    bounds: { minX: 10.0, maxX: 28.2, minZ: -11.6, maxZ: 19.9 },
+    bounds: { minX: 10.0, maxX: 33.6, minZ: -11.6, maxZ: 19.9 },
     unlockCost: cost(16, 10),
     opens: ["브랜드 격납고 기초", "골재 창고 기초", "철근 야적"],
     foundation: "hangar",
@@ -110,7 +110,7 @@ export const REGION_META: Record<
     unlockHint: "브랜드 마당에 골재 창고 자리가 있습니다.",
     lockedHint: "브랜드 마당을 열면 골재 창고를 지을 수 있습니다.",
     center: [19.1, 4.1],
-    bounds: { minX: 10.0, maxX: 28.2, minZ: -11.6, maxZ: 19.9 },
+    bounds: { minX: 10.0, maxX: 33.6, minZ: -11.6, maxZ: 19.9 },
     unlockCost: cost(16, 10),
     opens: ["골재 창고 기초"],
     foundation: "gravelWarehouse",
@@ -120,7 +120,7 @@ export const REGION_META: Record<
     unlockHint: "사무소 4레벨이 되면 철근 창고 부지를 열 수 있습니다.",
     lockedHint: "사무소 4레벨이 필요합니다.",
     center: [-19.1, 0.5],
-    bounds: { minX: -28.2, maxX: -10.0, minZ: -10.8, maxZ: 11.8 },
+    bounds: { minX: -33.6, maxX: -10.0, minZ: -10.8, maxZ: 11.8 },
     unlockCost: cost(16, 10, 8),
     opens: ["철근 창고 기초"],
     foundation: "steelWarehouse",
@@ -130,7 +130,7 @@ export const REGION_META: Record<
     unlockHint: "사무소 5레벨이 되면 골드 생산소와 교환소가 들어설 넓은 땅을 열 수 있습니다.",
     lockedHint: "사무소 5레벨이 필요합니다.",
     center: [-9.2, -15.7],
-    bounds: { minX: -28.2, maxX: 9.8, minZ: -20.5, maxZ: -11.0 },
+    bounds: { minX: -33.6, maxX: 9.8, minZ: -20.5, maxZ: -11.0 },
     unlockCost: cost(20, 12, 8),
     opens: ["골드 생산소 기초", "교환소 기초"],
     foundation: "goldPlant",
@@ -140,7 +140,7 @@ export const REGION_META: Record<
     unlockHint: "사무소 6레벨이 되면 다이아 생산소와 외곽 전시 부지를 열 수 있습니다.",
     lockedHint: "사무소 6레벨이 필요합니다.",
     center: [18.5, -20.0],
-    bounds: { minX: 8.8, maxX: 28.2, minZ: -28.2, maxZ: -11.8 },
+    bounds: { minX: 8.8, maxX: 33.6, minZ: -33.6, maxZ: -11.8 },
     unlockCost: cost(24, 14, 10),
     opens: ["다이아 생산소 기초", "외곽 브랜드 전시", "YK갤러리 Cafe"],
     foundation: "diamondPlant",
@@ -150,17 +150,17 @@ export const REGION_META: Record<
     unlockHint: "외곽 생산 마당에 전시와 YK갤러리 Cafe 자리가 있습니다.",
     lockedHint: "사무소 6레벨에 외곽 생산 마당을 열 수 있습니다.",
     center: [18.5, -20.0],
-    bounds: { minX: 8.8, maxX: 28.2, minZ: -28.2, maxZ: -11.8 },
+    bounds: { minX: 8.8, maxX: 33.6, minZ: -33.6, maxZ: -11.8 },
     unlockCost: cost(18, 14, 12),
     opens: ["외곽 브랜드 전시", "YK갤러리 Cafe"],
     foundation: null,
   },
-  north: expansion("북쪽 마당", [-9.2, -24.4], { minX: -28.2, maxX: 9.8, minZ: -28.2, maxZ: -20.3 }, cost(22, 12, 6), "사무소 7레벨에 북쪽 마당을 열 수 있습니다."),
+  north: expansion("북쪽 마당", [-9.2, -26.8], { minX: -33.6, maxX: 9.8, minZ: -33.6, maxZ: -20.3 }, cost(22, 12, 6), "사무소 7레벨에 북쪽 마당을 열 수 있습니다."),
   northWest: expansion("북서 부지", [-15.1, -14.5], { minX: -20.6, maxX: -9.6, minZ: -20.4, maxZ: -8.6 }, cost(24, 14, 8), "북쪽 마당을 연 뒤 북서 부지를 열 수 있습니다."),
   northEast: expansion("북동 부지", [15, -14.4], { minX: 9.6, maxX: 20.4, minZ: -20.4, maxZ: -8.4 }, cost(24, 14, 8), "북쪽 마당을 연 뒤 북동 부지를 열 수 있습니다."),
-  west: expansion("서쪽 부지", [-19.1, 20.5], { minX: -28.2, maxX: -10.0, minZ: 12.95, maxZ: 28.2 }, cost(26, 16, 10), "사무소 8레벨에 서쪽 부지를 열 수 있습니다."),
-  east: expansion("동쪽 부지", [19.1, 24.1], { minX: 10.0, maxX: 28.2, minZ: 20.1, maxZ: 28.2 }, cost(26, 16, 10), "사무소 9레벨에 동쪽 부지를 열 수 있습니다."),
-  south: expansion("남쪽 마당", [0, 27.7], { minX: -10.6, maxX: 9.8, minZ: 27.3, maxZ: 28.2 }, cost(26, 16, 10), "사무소 10레벨에 남쪽 마당을 열 수 있습니다."),
+  west: expansion("서쪽 부지", [-21.6, 22.8], { minX: -33.6, maxX: -10.0, minZ: 12.95, maxZ: 33.6 }, cost(26, 16, 10), "사무소 8레벨에 서쪽 부지를 열 수 있습니다."),
+  east: expansion("동쪽 부지", [21.6, 26.6], { minX: 10.0, maxX: 33.6, minZ: 20.1, maxZ: 33.6 }, cost(26, 16, 10), "사무소 9레벨에 동쪽 부지를 열 수 있습니다."),
+  south: expansion("남쪽 마당", [0, 30.4], { minX: -10.6, maxX: 9.8, minZ: 27.3, maxZ: 33.6 }, cost(26, 16, 10), "사무소 10레벨에 남쪽 마당을 열 수 있습니다."),
   southWest: expansion("남서 부지", [-15.1, 14], { minX: -20.6, maxX: -9.6, minZ: 8.6, maxZ: 19.2 }, cost(24, 14, 8), "서쪽 부지를 연 뒤 남서 부지를 열 수 있습니다."),
   southEast: expansion("남동 부지", [15, 14], { minX: 9.6, maxX: 20.4, minZ: 8.8, maxZ: 19.2 }, cost(24, 14, 8), "동쪽 부지를 연 뒤 남동 부지를 열 수 있습니다."),
   farNorth: expansion("먼 북쪽", [0, -27.8], { minX: -9.4, maxX: 9.4, minZ: -33.6, maxZ: -20.6 }, cost(32, 22, 14), "북쪽 마당을 연 뒤 먼 북쪽을 열 수 있습니다."),
@@ -246,23 +246,23 @@ export type YardRoadSegment = {
 export const YARD_ROADS: readonly YardRoadSegment[] = [
   { region: "starter", axis: "z", at: 0, min: -10.4, max: 11.6 },
   { region: "starter", axis: "x", at: 0, min: -8.4, max: 12.2 },
-  { region: "workshop", axis: "x", at: 0, min: 11.6, max: 25.4 },
-  { region: "hangar", axis: "z", at: 0, min: 8.4, max: 25.6 },
+  { region: "workshop", axis: "x", at: 0, min: 11.6, max: 30.8 },
+  { region: "hangar", axis: "z", at: 0, min: 8.4, max: 31.0 },
   { region: "hangar", axis: "x", at: 19.25, min: -8.8, max: 16.6 },
-  { region: "hangar", axis: "z", at: 9.7, min: 14.3, max: 25.6 },
-  { region: "steelYard", axis: "z", at: 0, min: -25.6, max: -8.4 },
+  { region: "hangar", axis: "z", at: 9.7, min: 14.3, max: 31.0 },
+  { region: "steelYard", axis: "z", at: 0, min: -31.0, max: -8.4 },
   { region: "steelYard", axis: "x", at: -19.25, min: -8.4, max: 8.4 },
   { region: "goldYard", axis: "x", at: 0, min: -12.8, max: -10.4 },
-  { region: "goldYard", axis: "z", at: -11.7, min: -25.6, max: 8.2 },
-  { region: "diamondYard", axis: "x", at: 19.25, min: -25.6, max: -8.8 },
-  { region: "diamondYard", axis: "z", at: -11.7, min: 8.2, max: 25.6 },
-  { region: "north", axis: "x", at: 0, min: -25.2, max: -12.8 },
-  { region: "west", axis: "x", at: -19.25, min: 8.4, max: 22.8 },
-  { region: "east", axis: "x", at: 19.25, min: 16.6, max: 25.6 },
-  { region: "south", axis: "x", at: 0, min: 25.4, max: 26.8 },
+  { region: "goldYard", axis: "z", at: -11.7, min: -31.0, max: 8.2 },
+  { region: "diamondYard", axis: "x", at: 19.25, min: -31.0, max: -8.8 },
+  { region: "diamondYard", axis: "z", at: -11.7, min: 8.2, max: 31.0 },
+  { region: "north", axis: "x", at: 0, min: -30.6, max: -12.8 },
+  { region: "west", axis: "x", at: -19.25, min: 8.4, max: 28.4 },
+  { region: "east", axis: "x", at: 19.25, min: 16.6, max: 31.0 },
+  { region: "south", axis: "x", at: 0, min: 25.4, max: 32.2 },
 ];
 
-export const YARD_ROAD_HALF_WIDTH = 0.96;
+export const YARD_ROAD_HALF_WIDTH = 1.18;
 
 export function yardRoadVisible(segment: YardRoadSegment, unlocked: readonly string[]) {
   return regionIsOpen(unlocked, segment.region);
@@ -520,7 +520,9 @@ export const YARD_ZOOM = {
 } as const;
 
 /** 마당 건물 공통 배율. 사무소는 OFFICE_YARD_SCALE을 따로 쓴다. */
-export const FACILITY_YARD_SCALE = 1.58;
+export const FACILITY_YARD_SCALE = 1.76;
+/** 콘·드럼·나무 등 마당 조형물 배율. */
+export const DECOR_YARD_SCALE = 1.16;
 
 export function cameraLimits(regions: readonly string[]) {
   const b = unlockedBounds(regions);

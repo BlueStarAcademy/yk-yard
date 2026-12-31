@@ -64,6 +64,8 @@ import {
   gravelOpened,
   gravelRatePerSec,
   idleRatePerSec,
+  COLLECT_COOLDOWN_MS,
+  IDLE_FILL_SEC,
   isJobId,
   JOB_LEVEL_MAX,
   applyJobXp,
@@ -180,6 +182,7 @@ import {
 import {
   canAfford,
   cost,
+  COLLECT_KINDS,
   formatCost,
   isCollectKind,
   isMaterialId,
@@ -1581,9 +1584,12 @@ export async function getYardState(userId: string) {
       pileCap: idle.pileCap,
       paused: yard.materials >= caps.dirt,
       lastIdleAt: yard.lastIdleAt.toISOString(),
-      lastCollectedAt: yard.lastCollectedAt.toISOString(),
+      lastCollectedAt: readCollectAt(yard.collectAt).dirt ?? new Date(0).toISOString(),
+      collectCooldownMs: collectCooldownLeftMs(yard, "dirt", now),
+      fillSec: IDLE_FILL_SEC,
       stage: idle.stages.dirt,
     },
+    collect: collectCooldownState(yard, now),
     gravelIdle: {
       bank: yard.idleGravel,
       ratePerSec: idle.gravelRate,
@@ -2207,10 +2213,53 @@ function liveBank(bank: number, lastAt: Date, rate: number, pileCap: number, pau
   return Math.min(pileCap, bank + Math.max(0, extra));
 }
 
+type CollectAtMap = Partial<Record<CollectKind, string>>;
+
+function readCollectAt(raw: Prisma.JsonValue | null | undefined): CollectAtMap {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const source = raw as Record<string, unknown>;
+  const next: CollectAtMap = {};
+  for (const kind of COLLECT_KINDS) {
+    const value = source[kind];
+    if (typeof value === "string" && Number.isFinite(Date.parse(value))) next[kind] = value;
+  }
+  return next;
+}
+
+function collectCooldownLeftMs(yard: Yard, kind: CollectKind, now: Date) {
+  const iso = readCollectAt(yard.collectAt)[kind];
+  if (!iso) return 0;
+  return Math.max(0, COLLECT_COOLDOWN_MS - (now.getTime() - Date.parse(iso)));
+}
+
+function nextCollectAt(yard: Yard, kind: CollectKind, now: Date): Prisma.InputJsonValue {
+  return {
+    ...readCollectAt(yard.collectAt),
+    [kind]: now.toISOString(),
+  } as Prisma.InputJsonValue;
+}
+
+function collectCooldownState(yard: Yard, now: Date) {
+  const stamps = readCollectAt(yard.collectAt);
+  const next = {} as Record<CollectKind, { lastAt: string | null; cooldownMs: number }>;
+  for (const kind of COLLECT_KINDS) {
+    const lastAt = stamps[kind] ?? null;
+    next[kind] = {
+      lastAt,
+      cooldownMs: lastAt ? Math.max(0, COLLECT_COOLDOWN_MS - (now.getTime() - Date.parse(lastAt))) : 0,
+    };
+  }
+  return next;
+}
+
 export async function collectYard(userId: string, kind: CollectKind = "dirt") {
   if (!isCollectKind(kind)) throw new Error("알 수 없는 수거입니다.");
   const yard = await ensureYard(userId);
   const now = new Date();
+  const waitMs = collectCooldownLeftMs(yard, kind, now);
+  if (waitMs > 0) {
+    throw new Error(`재료는 획득 후 1분이 지나야 다시 모을 수 있습니다. ${Math.ceil(waitMs / 1000)}초 남았습니다.`);
+  }
   const machines = await ensureMachines(yard);
   const idle = await settleIdle(yard, now, machines, await loadGear(yard.id));
   const caps = idle.caps;
@@ -2247,6 +2296,7 @@ export async function collectYard(userId: string, kind: CollectKind = "dirt") {
               idleGold: 0,
               lastGoldAt: now,
               lastCollectedAt: now,
+              collectAt: nextCollectAt(yard, kind, now),
               collectCount: { increment: 1 },
             }
           : {
@@ -2254,6 +2304,7 @@ export async function collectYard(userId: string, kind: CollectKind = "dirt") {
               idleDiamonds: 0,
               lastDiamondAt: now,
               lastCollectedAt: now,
+              collectAt: nextCollectAt(yard, kind, now),
               collectCount: { increment: 1 },
             },
     });
@@ -2357,6 +2408,7 @@ export async function collectYard(userId: string, kind: CollectKind = "dirt") {
       [source.bankField]: source.bank - take,
       [source.timeField]: now,
       lastCollectedAt: now,
+      collectAt: nextCollectAt(yard, kind, now),
       collectCount: { increment: 1 },
     },
   });

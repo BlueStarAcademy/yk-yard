@@ -2,6 +2,9 @@
 
 import { YARD_ROADS, YARD_ROAD_HALF_WIDTH, yardRoadVisible } from "@/src/lib/layout";
 
+const SKIP = () => null;
+
+/** 축소해도 도로가 읽히도록 두께·대비·깊이 오프셋을 준다. */
 export function YardRoads({ unlockedRegions }: { unlockedRegions: readonly string[] }) {
   return (
     <group>
@@ -13,13 +16,23 @@ export function YardRoads({ unlockedRegions }: { unlockedRegions: readonly strin
         const depth = road.axis === "z" ? YARD_ROAD_HALF_WIDTH * 2 : length;
         return (
           <group key={`${road.region}-${road.axis}-${road.at}-${road.min}`}>
-            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, 0.048, cz]} receiveShadow raycast={() => null}>
-              <planeGeometry args={[width + 0.42, depth + 0.42]} />
-              <meshStandardMaterial color="#8d8274" roughness={0.94} metalness={0.02} />
+            <mesh position={[cx, 0.07, cz]} receiveShadow raycast={SKIP} renderOrder={2}>
+              <boxGeometry args={[width + 0.56, 0.08, depth + 0.56]} />
+              <meshBasicMaterial
+                color="#d2c4ae"
+                polygonOffset
+                polygonOffsetFactor={-8}
+                polygonOffsetUnits={-8}
+              />
             </mesh>
-            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, 0.056, cz]} receiveShadow raycast={() => null}>
-              <planeGeometry args={[width, depth]} />
-              <meshStandardMaterial color="#5f584f" roughness={0.9} metalness={0.03} />
+            <mesh position={[cx, 0.13, cz]} receiveShadow raycast={SKIP} renderOrder={3}>
+              <boxGeometry args={[width, 0.1, depth]} />
+              <meshBasicMaterial
+                color="#3a342e"
+                polygonOffset
+                polygonOffsetFactor={-10}
+                polygonOffsetUnits={-10}
+              />
             </mesh>
           </group>
         );

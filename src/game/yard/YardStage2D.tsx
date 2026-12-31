@@ -56,15 +56,17 @@ function Harvest({
   amount,
   cap,
   hidden,
+  ready = true,
   onClick,
 }: {
   amount: number;
   cap: number;
   hidden: boolean;
+  ready?: boolean;
   onClick: () => void;
 }) {
   const shown = Math.min(Math.max(0, Math.floor(amount)), Math.max(0, cap));
-  if (hidden || shown <= 0) return null;
+  if (hidden || !ready || shown <= 0) return null;
   return (
     <button type="button" className="yk-harvest-badge yk-harvest-2d" onClick={onClick}>
       <img src="/images/harvest.svg" alt="" width={18} height={18} />
@@ -96,10 +98,11 @@ export function YardStage2D({
   cafeGiftReady?: boolean;
   ownedBrandIds?: string[];
   harvest?: {
-    dirt: { amount: number; cap: number };
+    ready?: boolean;
+    dirt: { amount: number; cap: number; ready?: boolean };
     truck: { amount: number; cap: number };
-    gravel: { amount: number; cap: number };
-    steel: { amount: number; cap: number };
+    gravel: { amount: number; cap: number; ready?: boolean };
+    steel: { amount: number; cap: number; ready?: boolean };
     cafe?: { amount: number; cap: number };
   };
   upgradeReady?: Partial<Record<BuildingId, boolean>>;
@@ -327,7 +330,7 @@ export function YardStage2D({
             </button>
           ))}
         <div className="yk-yard-pile" style={{ left: "46%", top: "64%" }}>
-          <Harvest amount={harvest?.dirt.amount ?? 0} cap={harvest?.dirt.cap ?? 1} hidden={worldUiHidden} onClick={() => onHarvest?.("dirt")} />
+          <Harvest amount={harvest?.dirt.amount ?? 0} cap={harvest?.dirt.cap ?? 1} hidden={worldUiHidden} ready={harvest?.dirt.ready ?? harvest?.ready !== false} onClick={() => onHarvest?.("dirt")} />
         </div>
         <div className="yk-yard-pile" style={{ left: "62%", top: "70%" }}>
           <PlayMachine brandId="truck" size={78} />
@@ -337,12 +340,12 @@ export function YardStage2D({
         </div>
         {yard.unlockedRegions.includes("workshop") ? (
           <div className="yk-yard-pile" style={{ left: "64%", top: "22%" }}>
-            <Harvest amount={harvest?.gravel.amount ?? 0} cap={harvest?.gravel.cap ?? 1} hidden={worldUiHidden} onClick={() => onHarvest?.("gravel")} />
+            <Harvest amount={harvest?.gravel.amount ?? 0} cap={harvest?.gravel.cap ?? 1} hidden={worldUiHidden} ready={harvest?.gravel.ready ?? harvest?.ready !== false} onClick={() => onHarvest?.("gravel")} />
           </div>
         ) : null}
         {yard.unlockedRegions.includes("hangar") ? (
           <div className="yk-yard-pile" style={{ left: "72%", top: "36%" }}>
-            <Harvest amount={harvest?.steel.amount ?? 0} cap={harvest?.steel.cap ?? 1} hidden={worldUiHidden} onClick={() => onHarvest?.("steel")} />
+            <Harvest amount={harvest?.steel.amount ?? 0} cap={harvest?.steel.cap ?? 1} hidden={worldUiHidden} ready={harvest?.steel.ready ?? harvest?.ready !== false} onClick={() => onHarvest?.("steel")} />
           </div>
         ) : null}
         {yard.unlockedRegions.includes("outer") || yard.unlockedRegions.includes("diamondYard") ? (

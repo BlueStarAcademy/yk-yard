@@ -136,6 +136,8 @@ model Yard {
   lastDiamondAt      DateTime   @default(now())
   lastTruckAt        DateTime   @default(now())
   lastCollectedAt    DateTime   @default(now())
+  /// 재료별 수거 시각. CollectKind → ISO datetime. 없는 칸은 쿨다운 없음.
+  collectAt          Json       @default("{}")
   lastSalvageAt      DateTime?
   lastCafeGiftAt     DateTime?
   updatedAt          DateTime   @updatedAt

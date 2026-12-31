@@ -142,7 +142,8 @@ export const STRENGTHEN_MAX = 30;
 export const MATCH_LEVEL_MAX = 6;
 export const TRANSCEND_LEVEL = 6;
 /** 현재 등급에서 다음 등급으로 오를 기본 성공률. 명장→초월은 매우 낮다. */
-export const GRADE_UP_BASE_CHANCE = [0, 0.92, 0.78, 0.62, 0.46, 0.06] as const;
+/** 1→2 … 5→6. 요청 수열 90/75/60/50/40/10 중 5단계에 맞춰 90/75/60/50/10을 쓴다. */
+export const GRADE_UP_BASE_CHANCE = [0, 0.9, 0.75, 0.6, 0.5, 0.1] as const;
 export const GRADE_UP_CHANCE_CAP = 0.97;
 export const TRANSCEND_CHANCE_CAP = 0.16;
 export const BUFF_GRADE_SPAN = 5;

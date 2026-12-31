@@ -9,7 +9,7 @@ import { CuteMachine } from "@/src/game/models/CuteMachines";
 import { trialYaw } from "@/src/game/models/trial/trialModels";
 
 export const YANMAR_DIG_YAW = 1.74;
-export const YANMAR_DUMP_YAW = 0.58;
+export const YANMAR_DUMP_YAW = 1.08;
 export const DUMP_BED_YAW = 1.7;
 
 export type ScoopPhase = "idle" | "dig" | "carry" | "dump";

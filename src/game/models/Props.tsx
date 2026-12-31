@@ -18,6 +18,7 @@ import { Tire } from "./cast/CastParts";
 import { SoftBox } from "./CuteBits";
 import { BUILDING_YAW } from "./buildingKit";
 import { ToonMat } from "./ToonMat";
+import { DECOR_YARD_SCALE } from "@/src/lib/layout";
 
 const SKIP = () => null;
 
@@ -46,7 +47,7 @@ export function Flag({ color, tall = 1.4 }: { color: string; tall?: number }) {
 export function Cone({ position }: { position: [number, number, number] }) {
   return (
     <group position={position}>
-      <YardSprite src={YARD_MAPS.cone} position={[0, 0.02, 0]} scale={0.62} aspect={240 / 180} anchor="bottom" />
+      <YardSprite src={YARD_MAPS.cone} position={[0, 0.02, 0]} scale={0.62 * DECOR_YARD_SCALE} aspect={240 / 180} anchor="bottom" />
     </group>
   );
 }
@@ -54,7 +55,7 @@ export function Cone({ position }: { position: [number, number, number] }) {
 export function Barrier({ position, rot = 0 }: { position: [number, number, number]; rot?: number }) {
   return (
     <group position={position} rotation={[0, rot, 0]}>
-      <YardSprite src={YARD_MAPS.barrier} position={[0, 0.02, 0]} scale={1.35} aspect={200 / 320} anchor="bottom" />
+      <YardSprite src={YARD_MAPS.barrier} position={[0, 0.02, 0]} scale={1.35 * DECOR_YARD_SCALE} aspect={200 / 320} anchor="bottom" />
     </group>
   );
 }
@@ -65,7 +66,7 @@ export function Lamp({ position, on = true }: { position: [number, number, numbe
       <YardSprite
         src={on ? YARD_MAPS.lampOn : YARD_MAPS.lampOff}
         position={[0, 0.02, 0]}
-        scale={0.72}
+        scale={0.72 * DECOR_YARD_SCALE}
         aspect={320 / 180}
         anchor="bottom"
       />
@@ -84,7 +85,7 @@ export function Flower({
     color === "#FDE68A" ? YARD_MAPS.flowerYellow : color === "#F9A8D4" ? YARD_MAPS.flowerRose : YARD_MAPS.flowerPink;
   return (
     <group position={position}>
-      <YardSprite src={src} position={[0, 0.02, 0]} scale={0.55} aspect={1} anchor="bottom" />
+      <YardSprite src={src} position={[0, 0.02, 0]} scale={0.55 * DECOR_YARD_SCALE} aspect={1} anchor="bottom" />
     </group>
   );
 }
@@ -164,7 +165,7 @@ export function Bush({
       <YardSprite
         src={yardBushSrc(month)}
         position={[0, 0.02, 0]}
-        scale={1.15 * scale}
+        scale={1.15 * scale * DECOR_YARD_SCALE}
         aspect={200 / 280}
         anchor="bottom"
         color={yardBushTint(month)}
@@ -187,7 +188,7 @@ export function Rock({
       <YardSprite
         src={YARD_MAPS.rock}
         position={[0, 0.02, 0]}
-        scale={0.7 * scale}
+        scale={0.7 * scale * DECOR_YARD_SCALE}
         aspect={180 / 240}
         flip={rot > 1}
         anchor="bottom"
@@ -207,7 +208,7 @@ export function Drum({
     color === PALETTE.ykBlue ? YARD_MAPS.drumBlue : color === PALETTE.ykRed ? YARD_MAPS.drumRed : YARD_MAPS.drumYellow;
   return (
     <group position={position}>
-      <YardSprite src={src} position={[0, 0.02, 0]} scale={0.58} aspect={220 / 180} anchor="bottom" />
+      <YardSprite src={src} position={[0, 0.02, 0]} scale={0.58 * DECOR_YARD_SCALE} aspect={220 / 180} anchor="bottom" />
     </group>
   );
 }
@@ -215,7 +216,7 @@ export function Drum({
 export function Pallet({ position }: { position: [number, number, number] }) {
   return (
     <group position={position}>
-      <YardSprite src={YARD_MAPS.pallet} position={[0, 0.02, 0]} scale={0.95} aspect={160 / 260} anchor="bottom" />
+      <YardSprite src={YARD_MAPS.pallet} position={[0, 0.02, 0]} scale={0.95 * DECOR_YARD_SCALE} aspect={160 / 260} anchor="bottom" />
     </group>
   );
 }

@@ -938,8 +938,15 @@ export function excavatorUpgradeDurationMs(level: number) {
   return EXCAVATOR_UPGRADE_SEC[index] * 1000;
 }
 
-/** 기본 자동 생산 속도. 더미와 창고가 너무 빨리 차지 않게 늦춘다. */
-const IDLE_PACE = 0.16;
+/** 더미가 비어 있을 때 Max까지 차는 시간. 서버와 UI가 같이 쓴다. */
+export const IDLE_FILL_SEC = 2 * 60 * 60;
+/** 한 번 재료를 획득한 뒤 다시 줍기까지 기다리는 시간. */
+export const COLLECT_COOLDOWN_MS = 60_000;
+
+function fillRatePerSec(pileCap: number) {
+  if (pileCap <= 0) return 0;
+  return pileCap / IDLE_FILL_SEC;
+}
 
 function previewRatePerMin(rate: number) {
   const value = rate * 60;
@@ -950,35 +957,21 @@ function previewRatePerMin(rate: number) {
 export function idleRatePerSec(yard: YardPowerInput) {
   const stage = stageOf(yard.dirtStage);
   if (stage <= 0) return 0;
-  const hangar = yard.hangarBuilt ? yard.hangarLevel : 0;
-  const shop = yard.workshopBuilt ? yard.workshopLevel : 0;
-  const office = yard.officeBuilt ? yard.officeLevel : 1;
-  const base =
-    0.03 +
-    yard.engineLevel * 0.014 +
-    hangar * 0.018 +
-    shop * 0.012 +
-    Math.max(0, office - 1) * 0.006 +
-    (yard.gearIdle ?? 0) * 0.014;
-  return base * collectStageMul(stage) * speedMul(yard) * IDLE_PACE * extraWarehouseBoost(yard.dirtExtraWarehouses);
+  return fillRatePerSec(collectorCap(yard));
 }
 
 /** 골재 작업 단계를 올린 뒤에만 골재 더미가 쌓인다. */
 export function gravelRatePerSec(yard: YardPowerInput, workshopOpen: boolean) {
   const stage = stageOf(yard.gravelStage);
   if (!workshopOpen || stage <= 0) return 0;
-  const shop = yard.workshopBuilt ? yard.workshopLevel : 0;
-  const base = 0.018 + shop * 0.016 + yard.engineLevel * 0.006 + (yard.gearIdle ?? 0) * 0.01;
-  return base * collectStageMul(stage) * speedMul(yard) * IDLE_PACE * extraWarehouseBoost(yard.gravelExtraWarehouses);
+  return fillRatePerSec(regionPileCap(yard));
 }
 
 /** 철근 작업 단계를 올린 뒤에만 철근 야적이 쌓인다. */
 export function steelRatePerSec(yard: YardPowerInput, hangarOpen: boolean) {
   const stage = stageOf(yard.steelStage);
   if (!hangarOpen || stage <= 0) return 0;
-  const hangar = yard.hangarBuilt ? yard.hangarLevel : 0;
-  const base = 0.014 + hangar * 0.014 + yard.engineLevel * 0.005 + (yard.gearIdle ?? 0) * 0.008;
-  return base * collectStageMul(stage) * speedMul(yard) * IDLE_PACE * extraWarehouseBoost(yard.steelExtraWarehouses);
+  return fillRatePerSec(regionPileCap(yard));
 }
 
 export function goldPlantPerDay(level: number) {
@@ -1013,8 +1006,7 @@ export function diamondPlantCap(level: number, built: boolean) {
 export function truckRatePerSec(yard: YardPowerInput) {
   const stage = stageOf(yard.dirtStage);
   if (stage <= 0) return 0;
-  const base = 0.02 + yard.engineLevel * 0.01 + (yard.gearIdle ?? 0) * 0.008;
-  return base * collectStageMul(stage) * speedMul(yard) * IDLE_PACE;
+  return fillRatePerSec(truckCap(yard));
 }
 
 export function collectorCap(yard: YardPowerInput) {

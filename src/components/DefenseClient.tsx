@@ -267,7 +267,8 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
   const [bossMenuOpen, setBossMenuOpen] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [hint, setHint] = useState("입장하면 출동 티켓 1장을 사용합니다");
-  const [upgradeFx, setUpgradeFx] = useState<{ slot: number; nonce: number } | null>(null);
+  const [upgradeFx, setUpgradeFx] = useState<{ slot: number; nonce: number; success: boolean } | null>(null);
+  const [upgradeToast, setUpgradeToast] = useState("");
   const [lobby, setLobby] = useState<DefenseLobby | null>(null);
   const [starting, setStarting] = useState(false);
   const [mapReady, setMapReady] = useState(false);
@@ -606,19 +607,22 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
     if (resultUpgrade?.success && next) {
       const ability = next.level >= MATCH_LEVEL_MAX ? ` · ${transcendAbilityOf(next.brandId).name}` : "";
       setHint(`${next.brandKo} ${LEVEL_NAMES[next.level]} 강화 성공 · 성공률 ${chanceText} · ${price} 중장비코인${ability}`);
-      flashUpgrade(selectedSlot);
+      flashUpgrade(selectedSlot, true);
       return;
     }
     setHint(
       `${unit.brandKo} ${preview?.nextName ?? "다음"} 강화 실패 · 성공률 ${chanceText} · 등급 ${LEVEL_NAMES[unit.level]} 유지 · ${price} 중장비코인 소모`,
     );
+    setUpgradeToast("업그레이드 실패");
+    window.setTimeout(() => setUpgradeToast(""), 1800);
+    flashUpgrade(selectedSlot, false);
   }
 
-  function flashUpgrade(slot: number) {
+  function flashUpgrade(slot: number, success: boolean) {
     if (upgradeFxTimer.current != null) window.clearTimeout(upgradeFxTimer.current);
     setUpgradeFx(null);
     upgradeFxTimer.current = window.setTimeout(() => {
-      setUpgradeFx({ slot, nonce: Date.now() });
+      setUpgradeFx({ slot, nonce: Date.now(), success });
       upgradeFxTimer.current = window.setTimeout(() => setUpgradeFx(null), 860);
     }, 20);
   }
@@ -810,6 +814,11 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
             : undefined,
       }}
     >
+      {upgradeToast ? (
+        <div className="yk-defense-upgrade-toast" role="status">
+          {upgradeToast}
+        </div>
+      ) : null}
       <div className="yk-defense-top">
         <div className="yk-defense-wavebar">
           <div className="yk-defense-wavebar-main">
@@ -1028,7 +1037,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
                   type="button"
                   className={`yk-defense-slot${occupant ? ` is-filled ${defenseGradeClass(occupant.level)}` : ""}${
                     selectedSlot === slot.id ? " is-selected" : ""
-                  }${upgradeFx?.slot === slot.id ? " is-upgraded" : ""}`}
+                  }${upgradeFx?.slot === slot.id ? (upgradeFx.success ? " is-upgraded" : " is-upgrade-fail") : ""}`}
                   data-slot={slot.id}
                   style={{ left: `${slot.x}%`, top: `${slot.y}%` }}
                   onClick={() => tapSlot(slot.id)}
@@ -1066,7 +1075,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
             ref={bubbleRef}
             className={`yk-defense-bubble${bubbleBox?.below === false ? " is-above" : " is-below"} ${
               selectedUnit ? defenseGradeClass(selectedUnit.level) : "is-grade-1"
-            }${upgradeFx && selectedSlot === upgradeFx.slot ? " is-upgraded" : ""}`}
+            }${upgradeFx && selectedSlot === upgradeFx.slot ? (upgradeFx.success ? " is-upgraded" : " is-upgrade-fail") : ""}`}
             style={{
               left: bubbleBox?.left ?? 0,
               top: bubbleBox?.top ?? 0,
@@ -1131,7 +1140,7 @@ export function DefenseClient({ difficulty }: { difficulty: DefenseDifficulty })
               data-modal-scroll
               className={`yk-defense-info ${
                 selectedUnit ? defenseGradeClass(selectedUnit.level) : "is-grade-1"
-              }${upgradeFx && selectedSlot === upgradeFx.slot ? " is-upgraded" : ""}`}
+              }${upgradeFx && selectedSlot === upgradeFx.slot ? (upgradeFx.success ? " is-upgraded" : " is-upgrade-fail") : ""}`}
             >
               {selectedUnit && selectedCatalog ? (
                 <>
